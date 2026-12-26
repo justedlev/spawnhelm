@@ -2,6 +2,7 @@
 
 - [Create a server](#create-a-server)
 - [Add a server you already have](#add-a-server-you-already-have)
+- [Move a server to another computer](#move-a-server-to-another-computer)
 - [Start and stop](#start-and-stop)
 - [Dashboard](#dashboard)
 - [Invite players](#invite-players)
@@ -103,6 +104,51 @@ made to the script, such as another Java, do not apply. Set them in **Launch set
 
 Options for Java in `user_jvm_args.txt` still apply, except the memory: Spawnkeeper takes it over when you add the server,
 and then only **Launch settings** counts. If an option is in both places, **Launch settings** wins.
+
+## Move a server to another computer
+
+Spawnkeeper can save a whole server as one `.zip` file and import it on another computer.
+
+### Export a server
+
+1. Stop the server.
+2. Choose **Export server** in the **Server** menu or in the [menu of the server](#menu-of-a-server).
+3. Choose whether to include the `backups` and `logs` folders. Both are left out at first. The window shows how large
+   the files are before they are compressed.
+4. Click **Export** and choose where to save the file. It cannot be in a folder that is exported itself.
+
+The file contains the settings that you last saved in **Launch settings**, the schedule of the automatic backups, and
+everything else in the folder of the server. If you added a server from a folder with other files, these are in it too.
+
+**The file can contain private data:** passwords, such as `rcon.password` in `server.properties`, IP addresses, and
+names of players. Only give it to people you trust, and do not publish it.
+
+If the folder contains links, the file contains what they lead to. If a link is broken, or leads to a folder around the
+server, nothing is exported, and a message names the link.
+
+### Import a server
+
+**Only import a file from somebody you trust.** A server is a program that can do anything on your computer that you can
+do.
+
+1. Open the application menu and choose **File** > **Import server**. This is not the same as
+   [**Add existing**](#add-a-server-you-already-have), which adds a server from a folder on this computer.
+2. Choose the file. Spawnkeeper shows its server file, memory, and arguments. Nothing has been written yet.
+3. Check the name and the place, and click **Import**. Spawnkeeper creates a new folder with the name of the server.
+
+The server is added to the list, but not started. Some settings only fit the old computer, so Spawnkeeper changes them:
+
+- **Java program:** the server uses the same Java as Spawnkeeper. If it needs another one, choose it in **Launch
+  settings**.
+- **Memory:** the limit is lowered if it would leave less than 2 GB for your system.
+- **Port:** the server gets another port if a server in the list already uses its port.
+- **Address:** `server-ip` is cleared if this computer does not have the address.
+- **Minecraft EULA:** Spawnkeeper asks you to accept it at the first start, even if it was accepted before.
+
+Start scripts in the folder still contain the paths of the old computer, so create them again.
+
+If you cancel an export or import, or if it fails, Spawnkeeper deletes the unfinished file or folder. A file from a
+newer version of Spawnkeeper may need that version.
 
 ## Start and stop
 
@@ -513,10 +559,10 @@ The button in the upper-left corner of the window opens the application menu.
 
 | Menu | What it contains |
 |---|---|
-| File | Create or add a server, save the changes in the open tab, and exit |
+| File | Create, add, or import a server, save the changes in the open tab, and exit |
 | Edit | Undo, redo, cut, copy, paste, and select all, for text fields and the console, and the search in the console |
 | View | The dashboard, the tabs, and full screen |
-| Server | Start, stop, back up, remove, or delete the selected server, and more |
+| Server | Start, stop, back up, export, remove, or delete the selected server, and more |
 | Window | Minimize and maximize |
 | Language | The available languages |
 | Theme | The look of Spawnkeeper: **System**, **Light**, or **Dark** |

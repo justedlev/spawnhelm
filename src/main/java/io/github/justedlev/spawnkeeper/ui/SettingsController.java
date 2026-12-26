@@ -122,6 +122,14 @@ public class SettingsController {
         maxRam.textProperty().addListener((observable, old, value) -> showMemory());
     }
 
+    /**
+     * The most memory for a server that leaves enough for the system. Ends at a step of the slider.
+     */
+    static int recommendedRamMb() {
+        long steps = (SYSTEM_RAM_MB - SYSTEM_RESERVE_MB) / RAM_STEP_MB;
+        return (int) Math.clamp(steps * RAM_STEP_MB, ServerProfile.LOWEST_RAM_MB, Integer.MAX_VALUE);
+    }
+
     private void showMemory() {
         int min = memorySize.parse(minRam.getText()).orElse(ram.low());
         int max = memorySize.parse(maxRam.getText()).orElse(ram.high());
