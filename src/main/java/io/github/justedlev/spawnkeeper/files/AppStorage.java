@@ -12,6 +12,7 @@ import io.github.justedlev.spawnkeeper.model.Theme;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 import java.io.File;
 import java.io.IOException;
@@ -30,6 +31,7 @@ import java.util.function.UnaryOperator;
  * <p>The portable version keeps everything in its own folder. Paths inside that folder are saved relative to it, so
  * they stay correct when the folder is moved.
  */
+@Slf4j
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class AppStorage {
 
@@ -116,7 +118,7 @@ public final class AppStorage {
      */
     private final Path portableRoot;
     /**
-     * Kept for as long as this object exists, because an unreachable channel is closed and loses its lock.
+     * Holds the lock, or null if the data is not reserved. An unreachable channel would be closed and lose its lock.
      */
     private FileChannel lockChannel;
 
@@ -179,14 +181,21 @@ public final class AppStorage {
     }
 
     /**
-     * Reserves the data for this copy of the application until its process ends. Call it once, before reading any data.
+     * Reserves the data for this copy of the application until {@link #unlock} or the end of its process. Call it
+     * before reading any data or opening the log files.
      *
      * <p>The operating system releases the lock, also after a crash. The file itself stays: if it were deleted, two
      * copies could lock different files with the same name.
      *
+     * <p>If the file system reports that it cannot lock, the data counts as reserved, without any protection from
+     * another copy. Every other failure refuses the start.
+     *
      * @throws UserException if another copy uses the data, or if the lock file cannot be created
      */
     public void lock() throws UserException {
+        if (lockChannel != null) {
+            throw new IllegalStateException("The data is already reserved");
+        }
         FileChannel channel;
         try {
             Files.createDirectories(directory);
@@ -194,7 +203,6 @@ public final class AppStorage {
         } catch (IOException e) {
             throw new UserException("error.data.read-only", directory);
         }
-        lockChannel = channel;
         boolean locked;
         try {
             locked = channel.tryLock() != null;
@@ -203,7 +211,28 @@ public final class AppStorage {
             locked = true;
         }
         if (!locked) {
+            close(channel);
             throw new UserException("error.already-open", directory);
+        }
+        lockChannel = channel;
+    }
+
+    /**
+     * Lets another copy use the data, after a start that failed. Does nothing if the data is not reserved.
+     */
+    public void unlock() {
+        if (lockChannel != null) {
+            close(lockChannel);
+            lockChannel = null;
+        }
+    }
+
+    private static void close(FileChannel channel) {
+        try {
+            channel.close();
+        } catch (IOException e) {
+            // Nothing was written, and the lock ends with the process at the latest.
+            LOG.warn("The lock file was not closed", e);
         }
     }
 
