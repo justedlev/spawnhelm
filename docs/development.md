@@ -53,12 +53,13 @@ and the texts are in `src/main/resources/i18n`.
 ## Technical settings
 
 `Configuration` contains the technical settings, such as time limits and the addresses of the services. The defaults and
-the explanation of each value are in `src/main/resources/spawnkeeper.properties`. A file in the data folder can change
-single values: `spawnkeeper.properties`, `spawnkeeper.yml`, or `spawnkeeper.yaml`. Only the first one that exists is
-used, in this order, and the log gets a warning about the others. The files are only read, never written.
+the explanation of each value are in `src/main/resources/spawnkeeper.yml`. A file in the data folder can change single
+values: `spawnkeeper.properties`, `spawnkeeper.yml`, or `spawnkeeper.yaml`. Only the first one that exists is used, in
+this order, and the log gets a warning about the others. The files are only read, never written.
 
-`YamlSettings` turns the nested names of a YAML file into names with dots, so `Configuration` checks both formats in the
-same way. It reads the file piece by piece with the YAML module of Jackson. A tree would hide names that appear twice.
+`YamlSettings` turns the nested names of a YAML file, including the default file, into names with dots, so
+`Configuration` checks both formats in the same way. It reads the file piece by piece with the YAML module of Jackson. A
+tree would hide names that appear twice.
 
 - A list, an alias, or nested names in place of a value count as a wrong value. Aliases are never expanded.
 - A setting that appears twice uses its default. A section may appear twice, if its settings are different.

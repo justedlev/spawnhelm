@@ -10,12 +10,13 @@ import java.util.HashSet;
 import java.util.Properties;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 
 /**
- * Turns the nested names of a YAML file into names with dots, as in {@code spawnkeeper.properties}.
+ * Turns the nested names of a YAML file into names with dots, such as {@code console.lines}.
  *
  * <p>It reads the file piece by piece, instead of as a tree, to notice names that appear twice. This also never follows
- * aliases, which could make a small file very large, and it ignores everything below a name that is not a setting. The
+ * aliases, which could make a small file very large, and it ignores everything below a name that is not a section. The
  * library stops at 1000 levels. Its own size limit does not count everything, so the caller has to check the size.
  */
 @RequiredArgsConstructor
@@ -24,25 +25,26 @@ final class YamlSettings {
     private static final YAMLFactory YAML = new YAMLFactory();
 
     /**
-     * The names of all settings.
+     * Whether a name can have other names below it.
      */
-    private final Set<String> known;
+    private final Predicate<String> section;
     private final Properties values = new Properties();
     private final Set<String> found = new HashSet<>();
     private final Set<String> repeated = new TreeSet<>();
 
     /**
      * @param values   an empty text stands for something that cannot be a value, such as a list
-     * @param repeated settings that appear more than once, which are not part of the values
+     * @param repeated names that appear more than once, of which the values contain only the last one
      */
     record Result(Properties values, Set<String> repeated) {
     }
 
     /**
+     * @param section whether a name with dots can have other names below it
      * @throws IOException if the text is not valid YAML or does not consist of names and values
      */
-    static Result read(String text, Set<String> known) throws IOException {
-        YamlSettings settings = new YamlSettings(known);
+    static Result read(String text, Predicate<String> section) throws IOException {
+        YamlSettings settings = new YamlSettings(section);
         try (YAMLParser parser = YAML.createParser(text)) {
             JsonToken start = parser.nextToken();
             if (start == JsonToken.START_OBJECT) {
@@ -54,7 +56,6 @@ final class YamlSettings {
                 throw new IOException("More than one document");
             }
         }
-        settings.repeated.forEach(settings.values::remove);
         return new Result(settings.values, settings.repeated);
     }
 
@@ -62,21 +63,17 @@ final class YamlSettings {
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
             String name = prefix + parser.currentName();
             JsonToken value = parser.nextToken();
-            if (isSection(name) && value == JsonToken.START_OBJECT) {
+            if (section.test(name) && value == JsonToken.START_OBJECT) {
                 readSection(parser, name + ".");
-            } else if (!isSection(name) || value != JsonToken.VALUE_NULL) {
+            } else if (!section.test(name) || value != JsonToken.VALUE_NULL) {
                 // A section is empty if all its lines are comments, which is not a mistake.
                 add(name, parser);
             }
         }
     }
 
-    private boolean isSection(String name) {
-        return known.stream().anyMatch(setting -> setting.startsWith(name + "."));
-    }
-
     private void add(String name, YAMLParser parser) throws IOException {
-        if (!found.add(name) && known.contains(name)) {
+        if (!found.add(name)) {
             repeated.add(name);
         }
         values.setProperty(name, isValue(parser) ? parser.getText() : "");

@@ -4,8 +4,6 @@ import lombok.RequiredArgsConstructor;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.Reader;
 import java.io.StringReader;
 import java.io.UncheckedIOException;
 import java.net.URI;
@@ -23,7 +21,7 @@ import java.util.function.Function;
 import java.util.stream.Stream;
 
 /**
- * Technical settings that have no place in the interface. The defaults are in {@code spawnkeeper.properties} in the
+ * Technical settings that have no place in the interface. The defaults are in {@code spawnkeeper.yml} in the
  * application, which also explains each value. A file in the data folder can change some of them.
  *
  * <p>Rules that protect data or check downloads do not belong here.
@@ -62,7 +60,7 @@ public record Configuration(
      */
     public static final List<String> FILES = List.of("spawnkeeper.properties", "spawnkeeper.yml", "spawnkeeper.yaml");
 
-    private static final String DEFAULTS_FILE = "spawnkeeper.properties";
+    private static final String DEFAULTS_FILE = "spawnkeeper.yml";
     /**
      * In bytes. Much more than all settings need, but a damaged file cannot use up the memory.
      */
@@ -132,9 +130,11 @@ public record Configuration(
         List<String> problems = new ArrayList<>();
         try {
             if (file.endsWith(".yml") || file.endsWith(".yaml")) {
-                YamlSettings.Result yaml = YamlSettings.read(content, Values.DEFAULTS.stringPropertyNames());
+                YamlSettings.Result yaml = YamlSettings.read(content, Values::isSection);
                 custom = yaml.values();
-                yaml.repeated().stream()
+                List<String> repeated = yaml.repeated().stream().filter(Values.DEFAULTS::containsKey).toList();
+                repeated.forEach(custom::remove);
+                repeated.stream()
                         .map(key -> file + ": " + key + " appears more than once, so the default is used")
                         .forEach(problems::add);
             } else {
@@ -177,16 +177,16 @@ public record Configuration(
         private final List<String> problems;
 
         private static Properties readDefaults() {
-            Properties defaults = new Properties();
-            try (
-                    InputStream input = Configuration.class.getResourceAsStream("/" + DEFAULTS_FILE);
-                    Reader reader = new InputStreamReader(input, StandardCharsets.UTF_8)
-            ) {
-                defaults.load(reader);
+            try (InputStream input = Configuration.class.getResourceAsStream("/" + DEFAULTS_FILE)) {
+                String text = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+                return YamlSettings.read(text, name -> true).values();
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
             }
-            return defaults;
+        }
+
+        private static boolean isSection(String name) {
+            return DEFAULTS.stringPropertyNames().stream().anyMatch(key -> key.startsWith(name + "."));
         }
 
         private Configuration configuration() {

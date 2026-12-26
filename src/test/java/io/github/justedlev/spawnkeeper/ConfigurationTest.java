@@ -7,6 +7,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.io.InputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -179,6 +180,17 @@ class ConfigurationTest {
         assertEquals(Duration.ofMinutes(5), loaded.configuration().saveTimeout());
         assertEquals(10_000, loaded.configuration().consoleLines());
         assertEquals(Configuration.defaults().stallTimeout(), loaded.configuration().stallTimeout());
+    }
+
+    /**
+     * Users can start with a copy of it.
+     */
+    @Test
+    void acceptsCopyOfDefaultFile() throws Exception {
+        try (InputStream input = Configuration.class.getResourceAsStream("/spawnkeeper.yml")) {
+            String text = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+            assertEquals(new Configuration.Loaded(Configuration.defaults(), List.of()), parseYaml(text));
+        }
     }
 
     @Test
