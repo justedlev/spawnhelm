@@ -1,5 +1,29 @@
 # Changelog
 
+## [1.2.0](https://github.com/justedlev/spawnkeeper/compare/v1.1.0...v1.2.0) (2026-12-26)
+
+
+### 🚀 Features
+
+* add a button to collapse the server list ([#198](https://github.com/justedlev/spawnkeeper/issues/198)) ([44a6835](https://github.com/justedlev/spawnkeeper/commit/44a6835661893ea2b3c7873655f180324771e958)), refs [#174](https://github.com/justedlev/spawnkeeper/issues/174)
+* create a server from a Minecraft client ([#204](https://github.com/justedlev/spawnkeeper/issues/204)) ([9797135](https://github.com/justedlev/spawnkeeper/commit/9797135ff3096e2e146242f9db22a044564ab4a7)), refs [#175](https://github.com/justedlev/spawnkeeper/issues/175)
+* export a server to a file and import it again ([#196](https://github.com/justedlev/spawnkeeper/issues/196)) ([c78f206](https://github.com/justedlev/spawnkeeper/commit/c78f206ea95a17e82005752cdccc87c0dbe7e0d2)), refs [#173](https://github.com/justedlev/spawnkeeper/issues/173)
+* restore a backup without keeping the current world ([#180](https://github.com/justedlev/spawnkeeper/issues/180)) ([33b5c80](https://github.com/justedlev/spawnkeeper/commit/33b5c80e22f8ecf9ca5da7ddcfc24e88dee2f71c)), refs [#177](https://github.com/justedlev/spawnkeeper/issues/177)
+* set the memory of a server with a range slider ([#181](https://github.com/justedlev/spawnkeeper/issues/181)) ([1657c1c](https://github.com/justedlev/spawnkeeper/commit/1657c1cc33f9d5efac1fdda263c0a440b523d708))
+* show the delete option in the server menus in red ([#182](https://github.com/justedlev/spawnkeeper/issues/182)) ([a8761b8](https://github.com/justedlev/spawnkeeper/commit/a8761b81d23fbaf172555a60af34f23ac181bb41))
+* show the name and icon in the title bar, with the menu on the right ([#205](https://github.com/justedlev/spawnkeeper/issues/205)) ([18842e0](https://github.com/justedlev/spawnkeeper/commit/18842e01536efc2f3bc933837d4da77a5b9eb3fe)), refs [#201](https://github.com/justedlev/spawnkeeper/issues/201)
+* support YAML for the technical settings ([#193](https://github.com/justedlev/spawnkeeper/issues/193)) ([8263299](https://github.com/justedlev/spawnkeeper/commit/82632993300d8a03b597897a4f38bfe845f5b28f))
+* **ui:** choose which log levels the console shows ([#183](https://github.com/justedlev/spawnkeeper/issues/183)) ([7a5ed98](https://github.com/justedlev/spawnkeeper/commit/7a5ed9884878e8ae1821eb42df802839d4108d63)), refs [#178](https://github.com/justedlev/spawnkeeper/issues/178)
+* **ui:** collapse the list of players next to the console ([#192](https://github.com/justedlev/spawnkeeper/issues/192)) ([09169a4](https://github.com/justedlev/spawnkeeper/commit/09169a44043d3e7288dff4682a598c77d0694070)), refs [#179](https://github.com/justedlev/spawnkeeper/issues/179)
+
+
+### ♻️ Refactoring
+
+* replace the remaining ternaries around Optional ([#191](https://github.com/justedlev/spawnkeeper/issues/191)) ([ffe7852](https://github.com/justedlev/spawnkeeper/commit/ffe785243ae060b2309fbf7286b8d5546be44018))
+* set up logging as in Spring Boot ([#184](https://github.com/justedlev/spawnkeeper/issues/184)) ([8af231e](https://github.com/justedlev/spawnkeeper/commit/8af231ec9b43d5a47397da166462e087f6a14be2))
+* use Optional chains instead of ternaries ([#188](https://github.com/justedlev/spawnkeeper/issues/188)) ([007813d](https://github.com/justedlev/spawnkeeper/commit/007813dd896fbc7432f63c60e2e09b67179c3ea4))
+* write Optional and Try as method chains ([#185](https://github.com/justedlev/spawnkeeper/issues/185)) ([7dd8c3a](https://github.com/justedlev/spawnkeeper/commit/7dd8c3a5b4dd836aca0cf58c6634389acd56e76d))
+
 ## [1.1.0](https://github.com/justedlev/spawnkeeper/compare/v1.0.0...v1.1.0) (2026-12-26)
 
 
