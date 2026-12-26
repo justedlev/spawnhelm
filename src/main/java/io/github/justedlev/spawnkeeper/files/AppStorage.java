@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.UnaryOperator;
+import java.util.stream.Stream;
 
 /**
  * Saves the application data as JSON files in one directory.
@@ -144,6 +145,13 @@ public final class AppStorage {
      */
     public Path logDirectory() {
         return directory;
+    }
+
+    /**
+     * Whether Spawnkeeper keeps data in a file with this name. Windows does not distinguish upper and lower case.
+     */
+    static boolean isDataFile(String name) {
+        return Stream.of(SERVERS, BACKUPS, SETTINGS, LOCK, Configuration.FILE).anyMatch(name::equalsIgnoreCase);
     }
 
     /**
