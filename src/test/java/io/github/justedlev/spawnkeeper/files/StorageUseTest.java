@@ -1,5 +1,6 @@
 package io.github.justedlev.spawnkeeper.files;
 
+import io.github.justedlev.spawnkeeper.UserException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -50,6 +51,19 @@ class StorageUseTest {
         assertEquals(OptionalLong.of(5400), use.backups());
         assertEquals(OptionalLong.of(1230 + 5400 + 7 + 15), use.total());
         assertTrue(use.free().orElseThrow() > 0);
+    }
+
+    @Test
+    void refusesFilesThatWouldFillTheDisk() throws Exception {
+        long free = ServerArchive.FREE_RESERVE + 5_000_000;
+        StorageUse.checkSpace(5_000_000, free);
+        UserException error = assertThrows(UserException.class, () -> StorageUse.checkSpace(5_000_001, free));
+        assertEquals("error.client.space", error.key());
+
+        Path missing = server.resolve("new/folder");
+        StorageUse.checkSpace(missing, 1);
+        assertThrows(UserException.class, () -> StorageUse.checkSpace(missing, Long.MAX_VALUE / 2));
+        assertTrue(Files.notExists(missing.getParent()));
     }
 
     @Test

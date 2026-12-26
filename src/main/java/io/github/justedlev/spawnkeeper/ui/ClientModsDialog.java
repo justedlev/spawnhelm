@@ -65,6 +65,13 @@ final class ClientModsDialog extends Dialog<Void> {
     private Future<?> scanning;
 
     ClientModsDialog(UiContext context, Server server) {
+        this(context, server, null);
+    }
+
+    /**
+     * @param client the client to begin with, or null to suggest one
+     */
+    ClientModsDialog(UiContext context, Server server, Path client) {
         this.context = context;
         this.texts = context.texts();
         this.server = server;
@@ -97,6 +104,10 @@ final class ClientModsDialog extends Dialog<Void> {
         setBusy(false);
         status.setText(texts.get("mods.choose"));
         folder.valueProperty().addListener((property, old, chosen) -> scan(chosen));
+        if (client != null) {
+            folder.getItems().add(client);
+            folder.setValue(client);
+        }
         findClients();
     }
 

@@ -1383,7 +1383,9 @@ class InterfaceTest {
         assertEquals(action, window.menuItem(item -> "toggleServers".equals(item.getId())).getText());
         assertEquals(shown, window.isShown("brandText"));
         Map<String, String> buttons = Map.of(
-                "newServerButton", "sidebar.create", "addExistingButton", "sidebar.import");
+                "newServerButton", "sidebar.create", "addExistingButton", "sidebar.import",
+                "fromClientButton", "sidebar.client"
+        );
         for (String id : buttons.keySet()) {
             Labeled button = window.read(id, Labeled.class, node -> node);
             // The text stays for screen readers.
@@ -1455,7 +1457,8 @@ class InterfaceTest {
                 assertFalse(window.isDisabled("saveButton"));
                 // The scroll bar does not cover the servers.
                 window.await("serverList", ListView.class, InterfaceTest::isBarBesideServers);
-                for (String button : List.of("serversButton", "newServerButton", "addExistingButton")) {
+                for (String button : List.of(
+                        "serversButton", "newServerButton", "addExistingButton", "fromClientButton")) {
                     window.await(
                             button, Node.class, node -> node.getScene().getRoot().getLayoutBounds()
                                     .contains(node.localToScene(node.getLayoutBounds()))
@@ -2982,6 +2985,73 @@ class InterfaceTest {
             assertEquals(
                     texts.get("error.import.unknown"), TestWindow.onInterface(() -> dialog().getContentText()));
             TestWindow.answer(texts.get("error.title"), texts.get("action.close"));
+        }
+    }
+
+    /**
+     * {@link ClientImportDialogTest} creates servers. Here, the client has nothing to import, because the list of
+     * versions would come from the internet.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "ru"})
+    void opensImportFromClient(String language) throws Exception {
+        Texts texts = new Texts(language);
+        String title = texts.get("client.title");
+        String realHome = System.getProperty("user.home");
+        // Otherwise, the dialog would find the real client of the developer.
+        System.setProperty("user.home", home.toString());
+        try (TestWindow window = open(language)) {
+            window.fireMenuItem("importFromClient");
+            TestWindow.awaitDialog(title, texts.get("client.button"));
+            assertEquals(texts.get("client.choose"), TestWindow.onInterface(() -> dialogText("transferStatus")));
+            TestWindow.onInterface(() -> {
+                chooseClient(home);
+                return null;
+            });
+            TestWindow.awaitTrue(
+                    "The folder is not refused",
+                    () -> dialogText("transferStatus").equals(texts.get("error.client.folder", home))
+            );
+            TestWindow.answer(title, texts.get("action.cancel"));
+            TestWindow.awaitNoDialogs();
+
+            ButtonBase button = window.read("fromClientButton", ButtonBase.class, found -> found);
+            Platform.runLater(button::fire);
+            TestWindow.answer(title, texts.get("action.cancel"));
+            TestWindow.awaitNoDialogs();
+            assertEquals(List.of(), savedNames());
+        } finally {
+            System.setProperty("user.home", realHome);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void chooseClient(Path client) {
+        ((ComboBox<Path>) dialog().lookup("#clientFolder")).setValue(client);
+    }
+
+    /**
+     * The mods that do not say whether a server needs them are left to the user.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "ru"})
+    void offersUndecidedModsOfClient(String language) throws Exception {
+        Texts texts = new Texts(language);
+        Path client = Files.createDirectories(home.resolve("client/mods")).getParent();
+        String title = texts.get("mods.title", "Second");
+        try (TestWindow window = open(language, "First", "Second")) {
+            MainController main = window.main();
+            Server created = window.read(
+                    "serverList", ListView.class, list -> (Server) ((ListView<?>) list).getItems().get(1));
+            for (String answer : List.of("client.undecided.later", "client.undecided.choose")) {
+                // Only returns when the dialogs are closed.
+                Platform.runLater(() -> main.showImported(new ClientImportDialog.Imported(created, 0, client)));
+                TestWindow.answer("Spawnkeeper", texts.get(answer));
+            }
+            window.awaitText("serverName", "Second");
+            TestWindow.awaitDialog(title, texts.get("action.close"));
+            TestWindow.answer(title, texts.get("action.close"));
+            TestWindow.awaitNoDialogs();
         }
     }
 

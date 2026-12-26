@@ -46,6 +46,14 @@ public final class ModCopy {
         return result;
     }
 
+    /**
+     * Copies mods into the folder of a new server, which nothing else uses yet.
+     */
+    public static void copyToNew(Path serverDirectory, List<ModFile> mods)
+            throws UserException, IOException, InterruptedException {
+        copy(ServerLayout.mods(serverDirectory), mods);
+    }
+
     private static Result copy(Path target, List<ModFile> mods)
             throws UserException, IOException, InterruptedException {
         for (ModFile mod : mods) {

@@ -1,12 +1,6 @@
 package io.github.justedlev.spawnkeeper.ui;
 
 import io.github.justedlev.spawnkeeper.UserException;
-import io.github.justedlev.spawnkeeper.download.FabricCatalog;
-import io.github.justedlev.spawnkeeper.download.ForgeCatalog;
-import io.github.justedlev.spawnkeeper.download.NeoForgeCatalog;
-import io.github.justedlev.spawnkeeper.download.PaperCatalog;
-import io.github.justedlev.spawnkeeper.download.PurpurCatalog;
-import io.github.justedlev.spawnkeeper.download.QuiltCatalog;
 import io.github.justedlev.spawnkeeper.download.ServerSource;
 import io.github.justedlev.spawnkeeper.download.ServerSource.Download;
 import io.github.justedlev.spawnkeeper.download.ServerSource.Version;
@@ -35,7 +29,6 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.Future;
 
 /**
@@ -44,15 +37,10 @@ import java.util.concurrent.Future;
 @Slf4j
 final class NewServerDialog extends Dialog<ServerProfile> {
 
-    /**
-     * The names are part of the text keys.
-     */
-    private enum Type {VANILLA, PAPER, FOLIA, PURPUR, FABRIC, QUILT, FORGE, NEOFORGE}
-
     private final UiContext context;
     private final Texts texts;
     private final MFXTextField name = new MFXTextField("Survival");
-    private final ComboBox<Type> type = new ComboBox<>();
+    private final ComboBox<ServerType> type = new ComboBox<>();
     private final ComboBox<Version> version = new ComboBox<>();
     private final MFXToggleButton snapshots = new MFXToggleButton();
     private final Label note = new Label();
@@ -98,9 +86,9 @@ final class NewServerDialog extends Dialog<ServerProfile> {
             field.setFloatMode(FloatMode.DISABLED);
             field.setMaxWidth(Double.MAX_VALUE);
         }
-        type.getItems().setAll(Type.values());
+        type.getItems().setAll(ServerType.values());
         type.getSelectionModel().selectFirst();
-        type.setConverter(new DisplayConverter<>(item -> text("create.type", item)));
+        type.setConverter(new DisplayConverter<>(item -> texts.get(item.key("create.type"))));
         type.setMaxWidth(Double.MAX_VALUE);
         type.setOnAction(event -> {
             snapshots.setSelected(false);
@@ -137,29 +125,16 @@ final class NewServerDialog extends Dialog<ServerProfile> {
         return grid;
     }
 
-    private String text(String key, Type item) {
-        return texts.get(key + "." + item.name().toLowerCase(Locale.ROOT));
-    }
-
     private ServerSource source() {
-        return switch (type.getValue()) {
-            case VANILLA -> context.catalog();
-            case PAPER -> new PaperCatalog(PaperCatalog.Project.PAPER, context.configuration());
-            case FOLIA -> new PaperCatalog(PaperCatalog.Project.FOLIA, context.configuration());
-            case PURPUR -> new PurpurCatalog(context.configuration(), context.catalog());
-            case FABRIC -> new FabricCatalog(context.configuration(), context.catalog());
-            case QUILT -> new QuiltCatalog(context.configuration(), context.catalog());
-            case FORGE -> new ForgeCatalog(context.configuration(), context.catalog());
-            case NEOFORGE -> new NeoForgeCatalog(context.configuration(), context.catalog());
-        };
+        return type.getValue().source(context);
     }
 
     private void loadVersions() {
         // Versions of another type must not stay selectable if loading fails.
         versions = List.of();
         showVersions();
-        note.setText(text("create.note", type.getValue()));
-        snapshots.setText(text("create.unstable", type.getValue()));
+        note.setText(texts.get(type.getValue().key("create.note")));
+        snapshots.setText(texts.get(type.getValue().key("create.unstable")));
         setBusy(true, texts.get("create.loading"));
         work = context.background().run(
                 source()::versions, loaded -> {
@@ -202,7 +177,7 @@ final class NewServerDialog extends Dialog<ServerProfile> {
         setBusy(true, texts.get("create.downloading"));
         progress.setProgress(0);
         ServerSource source = source();
-        Type selectedType = type.getValue();
+        ServerType selectedType = type.getValue();
         work = context.background().run(
                 () -> {
                     Download download = source.download(selected, directory, new DownloadProgress());

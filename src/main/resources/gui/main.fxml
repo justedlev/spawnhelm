@@ -37,6 +37,7 @@
                         <Menu text="%menu.file">
                             <MenuItem id="createServer" text="%sidebar.create" accelerator="Shortcut+N" onAction="#createServer"/>
                             <MenuItem id="importServer" text="%sidebar.import" accelerator="Shortcut+O" onAction="#importServer"/>
+                            <MenuItem id="importFromClient" text="%client.menu" onAction="#importFromClient"/>
                             <MenuItem id="importServerFile" text="%import-file.menu" onAction="#importServerFile"/>
                             <SeparatorMenuItem/>
                             <MenuItem fx:id="saveItem" id="save" text="%action.save" accelerator="Shortcut+S" onAction="#save"/>
@@ -116,6 +117,7 @@
             <Hyperlink fx:id="newVersionLink" onAction="#openNewVersion" maxWidth="Infinity" alignment="CENTER"><graphic><MFXFontIcon description="fas-circle-up" size="14"/></graphic></Hyperlink>
             <MFXButton fx:id="newServerButton" text="%sidebar.create" onAction="#createServer" maxWidth="Infinity" styleClass="button, mfx-button, primary"><graphic><MFXFontIcon description="fas-plus" size="14"/></graphic></MFXButton>
             <MFXButton fx:id="addExistingButton" text="%sidebar.import" onAction="#importServer" maxWidth="Infinity"><graphic><MFXFontIcon description="fas-file-import" size="14"/></graphic></MFXButton>
+            <MFXButton fx:id="fromClientButton" text="%sidebar.client" onAction="#importFromClient" maxWidth="Infinity"><graphic><MFXFontIcon description="fas-gamepad" size="14"/></graphic></MFXButton>
         </VBox>
     </left>
     <center>
@@ -128,6 +130,7 @@
                     <MFXButton text="%sidebar.create" onAction="#createServer" styleClass="button, mfx-button, primary"><graphic><MFXFontIcon description="fas-plus" size="14"/></graphic></MFXButton>
                     <MFXButton text="%sidebar.import" onAction="#importServer"><graphic><MFXFontIcon description="fas-file-import" size="14"/></graphic></MFXButton>
                 </HBox>
+                <MFXButton text="%client.menu" onAction="#importFromClient"><graphic><MFXFontIcon description="fas-gamepad" size="14"/></graphic></MFXButton>
             </VBox>
             <VBox fx:id="serverPane">
                 <HBox styleClass="header" alignment="CENTER_LEFT" spacing="8">
