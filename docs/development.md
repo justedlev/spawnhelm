@@ -75,9 +75,10 @@ these rules, so update both together.
 **Optional.** A method returns `Optional` if it may find nothing. Fields, parameters, and record components do not use
 it: they can be null, and their comment says so. Use the result as one chain of methods, from the source to the final
 value: `filter` and `map` for the steps, then `orElse`, `orElseThrow`, or `ifPresentOrElse`. Do not store it in a
-variable only to call `isPresent` and `get`, unless the next step throws a checked exception. Never choose between an
-empty and a filled `Optional` with a ternary: use `filter`, or an `if` with an early return. For a simple condition
-without an `Optional`, use `if`.
+variable only to call `isPresent` and `get`, unless the next step throws a checked exception. Never create or read
+an `Optional` with a ternary: use `filter`, `map`, and `orElse`, or an `if` with an early return. `OptionalInt`,
+`OptionalLong`, and `OptionalDouble` have no `map`, so continue with their `stream`. For a simple condition without an
+`Optional`, use `if`.
 
 **Streams.** They replace loops that only filter, map, or collect. Keep a loop if its body throws a checked exception,
 stops early to report a problem, or tracks several values. Close streams over files, such as those of `Files.list`.

@@ -129,10 +129,10 @@ public final class SafeThrowableConverter extends LogEventPatternConverter {
             case MissingResourceException e -> Optional.of(message);
             case NoClassDefFoundError e -> Optional.of(message);
             case OutOfMemoryError e -> Optional.of(message);
-            default -> {
-                Matcher code = CODE.matcher(message);
-                yield code.lookingAt() ? Optional.of(code.group()) : Optional.of(message).filter(SYSTEM::contains);
-            }
+            default -> Optional.of(CODE.matcher(message))
+                    .filter(Matcher::lookingAt)
+                    .map(Matcher::group)
+                    .or(() -> Optional.of(message).filter(SYSTEM::contains));
         };
     }
 

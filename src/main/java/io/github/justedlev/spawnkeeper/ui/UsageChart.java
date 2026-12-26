@@ -215,8 +215,9 @@ public class UsageChart extends Region {
 
     private void layoutCursor() {
         long range = Duration.ofMinutes(ChartLines.minutes(points, now)).toNanos();
-        ChartLines.Position nearest = Double.isNaN(mouse) ? null : drawn.stream()
+        ChartLines.Position nearest = drawn.stream()
                 .flatMap(List::stream)
+                .filter(position -> !Double.isNaN(mouse))
                 .min((a, b) -> Double.compare(Math.abs(x(a, range) - mouse), Math.abs(x(b, range) - mouse)))
                 .orElse(null);
         cursor.setVisible(nearest != null);

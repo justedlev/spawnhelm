@@ -25,11 +25,17 @@ final class UsageTexts {
      * @param share from 0 to 1
      */
     String cpu(OptionalDouble share) {
-        return share.isEmpty() ? UNKNOWN : String.format(locale, "%.1f%%", share.getAsDouble() * 100);
+        return share.stream()
+                .mapToObj(value -> String.format(locale, "%.1f%%", value * 100))
+                .findFirst()
+                .orElse(UNKNOWN);
     }
 
     String memory(OptionalLong bytes, int maximumMb) {
-        String used = bytes.isEmpty() ? UNKNOWN : String.valueOf(Math.round((double) bytes.getAsLong() / MB));
+        String used = bytes.stream()
+                .mapToObj(value -> String.valueOf(Math.round((double) value / MB)))
+                .findFirst()
+                .orElse(UNKNOWN);
         return texts.get("unit.mb", used + " / " + maximumMb);
     }
 

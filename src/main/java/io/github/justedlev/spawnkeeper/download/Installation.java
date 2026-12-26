@@ -116,7 +116,10 @@ final class Installation {
         } finally {
             stop(process);
         }
-        Path start = exitCode == 0 ? server.find().orElse(null) : null;
+        Path start = null;
+        if (exitCode == 0) {
+            start = server.find().orElse(null);
+        }
         if (start == null) {
             LOG.warn("The server was not installed. Exit code of the installer: " + exitCode);
             throw new UserException("error.install.failed", lastMessages(output));

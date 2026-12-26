@@ -41,7 +41,9 @@ public record PlayerAddress(Kind kind, String host, int port, String adapter) {
         }
         Optional<InetAddress> ip = ServerAddress.parseIp(server.ip());
         if (!server.ip().isEmpty() && ip.filter(InetAddress::isAnyLocalAddress).isEmpty()) {
-            Kind kind = ip.filter(InetAddress::isLoopbackAddress).isPresent() ? Kind.COMPUTER : Kind.SERVER_IP;
+            Kind kind = ip.filter(InetAddress::isLoopbackAddress)
+                    .map(address -> Kind.COMPUTER)
+                    .orElse(Kind.SERVER_IP);
             return List.of(new PlayerAddress(kind, server.ip(), port, ""));
         }
         // With 0.0.0.0, the server does not accept players over IPv6.

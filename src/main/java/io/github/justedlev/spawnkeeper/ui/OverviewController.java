@@ -20,7 +20,6 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalDouble;
-import java.util.OptionalLong;
 
 /**
  * The dashboard: cards and charts with the players and resource usage of the selected server.
@@ -283,11 +282,11 @@ public class OverviewController {
         memoryChart.show(points, now, OptionalDouble.of(server.profile().maxRamMb() * MB));
         networkChart.show(points, now, OptionalDouble.empty());
         highestCpu.setText(texts.get("chart.highest", usageTexts.cpu(history.highestCpu())));
-        OptionalLong memory = history.highestMemory();
-        highestMemory.setText(texts.get(
-                "chart.highest",
-                memory.isEmpty() ? UNKNOWN : megabytes(memory.getAsLong())
-        ));
+        String memory = history.highestMemory().stream()
+                .mapToObj(this::megabytes)
+                .findFirst()
+                .orElse(UNKNOWN);
+        highestMemory.setText(texts.get("chart.highest", memory));
     }
 
     private String megabytes(double bytes) {

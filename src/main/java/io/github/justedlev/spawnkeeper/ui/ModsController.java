@@ -448,11 +448,14 @@ public class ModsController {
             Optional<ModVersion> newer = Optional.ofNullable(overview).flatMap(shown -> shown.update(mod));
             boolean blocked = modList.getProperties().containsKey("blocked");
             title.setText(mod.title());
-            details.setText(!mod.isKnown() ? texts.get("catalog.unknown", mod.entry().fileName())
-                    : newer.map(ModVersion::number)
-                    .map(number -> texts.get("catalog.update.available", mod.version().number(), number))
-                    .orElseGet(() -> mod.version().number() + "  \u00b7  "
-                            + texts.get("catalog.client." + mod.version().side().clientNeed())));
+            if (mod.isKnown()) {
+                details.setText(newer.map(ModVersion::number)
+                        .map(number -> texts.get("catalog.update.available", mod.version().number(), number))
+                        .orElseGet(() -> mod.version().number() + "  \u00b7  "
+                                + texts.get("catalog.client." + mod.version().side().clientNeed())));
+            } else {
+                details.setText(texts.get("catalog.unknown", mod.entry().fileName()));
+            }
             update.setVisible(newer.isPresent());
             update.setManaged(newer.isPresent());
             update.setDisable(blocked);
