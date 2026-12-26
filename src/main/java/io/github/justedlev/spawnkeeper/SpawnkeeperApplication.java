@@ -124,6 +124,7 @@ public class SpawnkeeperApplication extends Application {
         backups.setCycleCount(Animation.INDEFINITE);
         backups.play();
         finishUpdate();
+        checkFolders();
     }
 
     /**
@@ -155,6 +156,16 @@ public class SpawnkeeperApplication extends Application {
         ));
         AppUpdater.failedVersion(System.getenv(), ReleaseNotice.currentVersion())
                 .ifPresent(version -> Platform.runLater(() -> controller.showFailedUpdate(version)));
+    }
+
+    /**
+     * Not before the window opens, because a drive that is not connected can take long to answer.
+     */
+    private void checkFolders() {
+        background.run(
+                manager::findSharedFolders, shared -> controller.showSharedFolders(shared),
+                error -> LOG.error("The folders of the servers were not compared", error)
+        );
     }
 
     private void checkBackups() {

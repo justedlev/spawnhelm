@@ -12,8 +12,13 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Collectors;
 
 /**
  * The list of managed servers. Every change is saved immediately. All methods are thread-safe.
@@ -21,6 +26,11 @@ import java.util.concurrent.CopyOnWriteArrayList;
 @Slf4j
 public final class ServerManager {
 
+    /**
+     * Held while folders are compared, so no other server can get the same folder meanwhile. Separate from the lock of
+     * this object, because the interface saves changes with that one and must not wait for a slow drive.
+     */
+    private final Object folders = new Object();
     private final AppStorage storage;
     private final Configuration configuration;
     private final List<Server> servers = new CopyOnWriteArrayList<>();
@@ -30,7 +40,8 @@ public final class ServerManager {
         this.configuration = configuration;
         var schedules = storage.loadBackupSchedules();
         for (ServerProfile profile : storage.loadServers()) {
-            Server server = new Server(profile, configuration);
+            // Folders are not compared here: a disconnected drive would delay the start. See findSharedFolders.
+            Server server = new Server(profile, configuration, this::checkFolder);
             BackupSchedule schedule = schedules.get(profile.id());
             server.automaticBackups().setSchedule(schedule == null ? BackupSchedule.OFF : schedule);
             servers.add(server);
@@ -46,18 +57,22 @@ public final class ServerManager {
     }
 
     /**
-     * Adds a server that already has settings for its automatic backups.
+     * Adds a server that already has settings for its automatic backups. This compares folders, so it does not belong on
+     * the interface thread.
      */
-    public synchronized Server add(ServerProfile profile, BackupSchedule schedule) throws UserException, IOException {
+    public Server add(ServerProfile profile, BackupSchedule schedule) throws UserException, IOException {
         profile.validate();
-        for (Server server : servers) {
-            // Two servers in one directory would share, and corrupt, the same world.
-            if (server.profile().directoryPath().equals(profile.directoryPath())) {
-                throw new UserException("error.server.duplicate", server.profile().name());
-            }
+        synchronized (folders) {
+            ServerFolder folder = findFreeFolder(profile, null);
+            Server server = new Server(profile, configuration, this::checkFolder);
+            server.setFolderChecked(folder.isAvailable());
+            server.automaticBackups().setSchedule(schedule);
+            register(server, schedule);
+            return server;
         }
-        Server server = new Server(profile, configuration);
-        server.automaticBackups().setSchedule(schedule);
+    }
+
+    private synchronized void register(Server server, BackupSchedule schedule) throws IOException {
         servers.add(server);
         try {
             if (!schedule.equals(BackupSchedule.OFF)) {
@@ -69,12 +84,27 @@ public final class ServerManager {
             servers.remove(server);
             throw e;
         }
-        LOG.info(profile.logName() + ": added to the list");
-        return server;
+        LOG.info(server.profile().logName() + ": added to the list");
     }
 
-    public synchronized void update(Server server, ServerProfile profile) throws UserException, IOException {
+    /**
+     * Changes the settings of a server. Folders are only compared if the folder changes, so all other changes are quick
+     * and also possible for servers that share a folder.
+     */
+    public void update(Server server, ServerProfile profile) throws UserException, IOException {
         profile.validate();
+        if (profile.directory().equals(server.profile().directory())) {
+            replaceProfile(server, profile);
+            return;
+        }
+        synchronized (folders) {
+            ServerFolder folder = findFreeFolder(profile, server);
+            replaceProfile(server, profile);
+            server.setFolderChecked(folder.isAvailable());
+        }
+    }
+
+    private synchronized void replaceProfile(Server server, ServerProfile profile) throws IOException {
         ServerProfile previous = server.profile();
         server.setProfile(profile);
         try {
@@ -83,6 +113,76 @@ public final class ServerManager {
             server.setProfile(previous);
             throw e;
         }
+    }
+
+    /**
+     * Finds servers in the saved list that have the same folder. They stay in the list, but cannot be used until the
+     * user has removed all but one. Call it once after the start, outside the interface thread.
+     *
+     * @return the servers of each shared folder
+     */
+    public List<List<Server>> findSharedFolders() {
+        synchronized (folders) {
+            // Each folder is read only once, because a drive that is not connected can take long to answer.
+            Map<Server, ServerFolder> read = new LinkedHashMap<>();
+            servers.forEach(server -> read.put(server, ServerFolder.ofSaved(server.profile().directory())));
+            List<List<Server>> shared = new ArrayList<>();
+            read.forEach((server, folder) -> {
+                List<Server> same = read.keySet().stream()
+                        .filter(other -> other == server || folder.isSameAs(read.get(other)))
+                        .toList();
+                server.setFolderChecked(folder.isAvailable() && same.size() == 1);
+                // The others of the same folder would only repeat it.
+                if (same.size() > 1 && same.getFirst() == server) {
+                    shared.add(same);
+                    LOG.warn("The same folder belongs to: "
+                            + same.stream().map(other -> other.profile().logName()).collect(Collectors.joining(", ")));
+                }
+            });
+            return shared;
+        }
+    }
+
+    /**
+     * Fails if another server has the same folder. Compares again until the folder was available once and belonged only
+     * to this server, because a folder on a disconnected drive cannot be compared.
+     */
+    private void checkFolder(Server server) throws UserException {
+        if (server.folderChecked()) {
+            return;
+        }
+        synchronized (folders) {
+            ServerFolder folder = ServerFolder.ofSaved(server.profile().directory());
+            Optional<Server> other = findInFolder(folder, server);
+            server.setFolderChecked(folder.isAvailable() && other.isEmpty());
+            if (other.isPresent()) {
+                other.get().setFolderChecked(false);
+                throw new UserException("error.server.shared", server.profile().name(), other.get().profile().name());
+            }
+        }
+    }
+
+    /**
+     * @param server the server that gets the folder, or null if it is new
+     */
+    private ServerFolder findFreeFolder(ServerProfile profile, Server server) throws UserException {
+        ServerFolder folder = ServerFolder.of(profile.directoryPath());
+        Optional<Server> owner = findInFolder(folder, server);
+        if (owner.isPresent()) {
+            // Two servers in one directory would share, and corrupt, the same world.
+            throw new UserException("error.server.duplicate", owner.get().profile().name());
+        }
+        return folder;
+    }
+
+    /**
+     * @param except the server to leave out, or null
+     */
+    private Optional<Server> findInFolder(ServerFolder folder, Server except) {
+        return servers.stream()
+                .filter(server -> server != except)
+                .filter(server -> folder.isSameAs(ServerFolder.ofSaved(server.profile().directory())))
+                .findFirst();
     }
 
     /**
@@ -128,6 +228,10 @@ public final class ServerManager {
             if (contents.folder().getParent() == null || realPath(folder).startsWith(contents.folder())) {
                 throw new UserException("error.delete.folder", contents.folder());
             }
+        }
+        Optional<Server> owner = findInFolder(ServerFolder.of(contents.folder()), server);
+        if (owner.isPresent()) {
+            throw new UserException("error.delete.shared", owner.get().profile().name());
         }
         for (Server other : servers) {
             if (other != server && realPath(other.profile().directoryPath()).startsWith(contents.folder())) {
