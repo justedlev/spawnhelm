@@ -88,7 +88,7 @@ public final class ServerManager {
     /**
      * Changes the automatic backups of a server. Existing backups are not touched until the next one is made.
      */
-    public void updateBackups(Server server, BackupSchedule schedule) throws IOException {
+    public synchronized void updateBackups(Server server, BackupSchedule schedule) throws IOException {
         AutomaticBackups automatic = server.automaticBackups();
         BackupSchedule previous = automatic.schedule();
         automatic.setSchedule(schedule);

@@ -363,8 +363,14 @@ zip file with `spawnkeeper-server.json`, always first, and the folder of the ser
 
 Backups use `ZipFolders` too, so check them when you change it.
 
-**Files.** `SafeFiles` writes to a temporary file and then replaces the original, so an interrupted write does not
-damage it.
+**Files.** `SafeFiles` writes to a temporary file with a unique name in the same folder and then replaces the original in
+one atomic step, so an interrupted write does not damage or remove it. If the file system does not support this, the
+write fails and the original stays. The content is sent to the disk before the replacement. Whether the newest change
+survives a power failure still depends on the file system and the disk. Otherwise, the previous version is there.
+
+`SafeFiles` does not protect against two threads that read, change, and write the same file. `ServerManager` therefore
+saves the servers and the backup schedules only in synchronized methods. The settings and the properties of the servers
+in the list are only changed on the JavaFX thread.
 
 **One copy per data folder.** `AppStorage.lock` locks `spawnkeeper.lock` in the data folder before any data is read, and
 holds it until the process ends. A second copy with the same folder shows a message and exits. The operating system
