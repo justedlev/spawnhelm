@@ -33,6 +33,8 @@ jobs:
           client-id: ${{ secrets.GH_APP_CLIENT_ID }}
           private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
           permission-contents: write
+          # Without it, GitHub probably ignores `Closes: #1` in the commits that a release brings to main
+          permission-issues: write
           permission-pull-requests: write
           # Required to merge PRs that change files under .github/workflows
           permission-workflows: write
