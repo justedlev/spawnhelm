@@ -67,13 +67,16 @@ mod files may come from, checksums, limits for archives, and the `User-Agent`.
 
 ## Code style
 
+IntelliJ IDEA finds the shared formatting settings in `.idea/codeStyles` and uses them for this project.
+
 The code uses a functional style where it makes the code clearer, not everywhere. `AGENTS.md` has the short form of
 these rules, so update both together.
 
 **Optional.** A method returns `Optional` if it may find nothing. Fields, parameters, and record components do not use
 it: they can be null, and their comment says so. Use the result as one chain of methods, from the source to the final
 value: `filter` and `map` for the steps, then `orElse`, `orElseThrow`, or `ifPresentOrElse`. Do not store it in a
-variable only to call `isPresent` and `get`, unless the next step throws a checked exception. For a simple condition
+variable only to call `isPresent` and `get`, unless the next step throws a checked exception. Never choose between an
+empty and a filled `Optional` with a ternary: use `filter`, or an `if` with an early return. For a simple condition
 without an `Optional`, use `if`.
 
 **Streams.** They replace loops that only filter, map, or collect. Keep a loop if its body throws a checked exception,
@@ -329,8 +332,8 @@ libraries only go to the standard error stream.
 
 - **Events.** Log the main events with `info`, and failures that Spawnkeeper handles with `warn`. Use `debug` for
   details that only help to find an error. The setting `logging.level` decides what is written.
-- **Errors.** `LogSystem` logs uncaught exceptions, and `Texts.describe` logs every error it describes, so do not log the
-  stack trace of an error that you also show. An error that is not shown needs `error`, or `warn` with a message. A
+- **Errors.** `LogSystem` logs uncaught exceptions, and `Texts.describe` logs every error it describes, so do not log
+  the stack trace of an error that you also show. An error that is not shown needs `error`, or `warn` with a message. A
   `UserException` is logged as its text key, without a stack trace.
 - **Private data.** Users attach this file to public reports. Never log passwords, console commands, server output,
   player names, IP addresses, server names, or paths. Use `ServerProfile.logName` for a server and `Backups.logName` for
