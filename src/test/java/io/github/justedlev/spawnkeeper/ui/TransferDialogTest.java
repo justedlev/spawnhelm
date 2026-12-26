@@ -84,6 +84,7 @@ class TransferDialogTest {
         }, Map.of(), shortcuts -> {
         }, true, wrap -> {
         }, true, show -> {
+        }, true, show -> {
         }, themes, null
         );
     }

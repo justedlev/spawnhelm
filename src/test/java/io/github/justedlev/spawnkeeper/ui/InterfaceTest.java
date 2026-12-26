@@ -30,6 +30,7 @@ import javafx.scene.control.ButtonBase;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.DialogPane;
 import javafx.scene.control.IndexedCell;
@@ -64,6 +65,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.io.TempDirDeletionStrategy;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
@@ -1308,6 +1310,179 @@ class InterfaceTest {
         assertEquals(action, window.read("playersButton", ButtonBase.class, button -> button.getTooltip().getText()));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "ru"})
+    void collapsesServers(String language) throws Exception {
+        Texts texts = new Texts(language);
+        try (TestWindow window = open(language, "First", "Second world")) {
+            assertServersShown(window, texts, true);
+            assertEquals(List.of("First", "Second world"), serverTexts(window, ".section"));
+            double width = window.read("tabs", Region.class, Region::getWidth);
+
+            window.click("serversButton");
+            assertServersShown(window, texts, false);
+            window.await("tabs", Region.class, tabs -> tabs.getWidth() > width + 150);
+            assertFalse(AppStorage.inHome(home).loadSettings().showServers());
+            TestWindow.awaitTrue(
+                    "The servers have no initials",
+                    () -> List.of("F", "SW").equals(serverTexts(window, ".section"))
+            );
+
+            // Selecting a server and its menu work like in the full list.
+            window.pressInServerList(KeyCode.DOWN, false);
+            window.awaitText("serverName", "Second world");
+            window.pressInServerList(KeyCode.F10, true);
+            assertEquals(List.of("Second world"), awaitMarked(window));
+            hideServerMenu();
+            window.rightClickServer("First");
+            TestWindow.fireServerMenuItem("start");
+            window.awaitText("serverName", "First");
+            window.awaitText("stateLabel", texts.get("state.RUNNING"));
+            List<String> descriptions = List.of(
+                    texts.get("sidebar.server", "First", texts.get("state.RUNNING")),
+                    texts.get("sidebar.server", "Second world", texts.get("state.STOPPED"))
+            );
+            TestWindow.awaitTrue(
+                    "The servers are not described",
+                    () -> descriptions.equals(serverCells(window).stream().map(Node::getAccessibleText).toList())
+                            && descriptions.equals(serverCells(window).stream()
+                            .map(cell -> cell.getTooltip().getText())
+                            .toList())
+            );
+
+            window.fireMenuItem("toggleServers");
+            window.await("tabs", Region.class, tabs -> Math.abs(tabs.getWidth() - width) <= 1);
+            assertServersShown(window, texts, true);
+            assertEquals(descriptions, serverCells(window).stream().map(Node::getAccessibleText).toList());
+            assertTrue(serverCells(window).stream().allMatch(cell -> cell.getTooltip() == null));
+            assertTrue(AppStorage.inHome(home).loadSettings().showServers());
+            window.click("serversButton");
+        }
+        Path next = copyData();
+        try (TestWindow window = TestWindow.open(next)) {
+            assertServersShown(window, texts, false);
+            cancelNewServer(window, texts);
+            window.click("serversButton");
+            assertServersShown(window, texts, true);
+        }
+        assertTrue(AppStorage.inHome(next).loadSettings().showServers());
+    }
+
+    private static void cancelNewServer(TestWindow window, Texts texts) throws Exception {
+        ButtonBase create = window.read("createButton", ButtonBase.class, button -> button);
+        // Pressing the button only returns when the dialog is closed.
+        Platform.runLater(create::fire);
+        TestWindow.answer(texts.get("create.title"), texts.get("action.cancel"));
+        TestWindow.awaitNoDialog(texts.get("create.title"));
+    }
+
+    private static void assertServersShown(TestWindow window, Texts texts, boolean shown) throws Exception {
+        String action = texts.get(shown ? "sidebar.collapse" : "sidebar.expand");
+        assertEquals(action, window.read("serversButton", Node.class, Node::getAccessibleText));
+        assertEquals(action, window.read("serversButton", ButtonBase.class, button -> button.getTooltip().getText()));
+        assertEquals(action, window.menuItem(item -> "toggleServers".equals(item.getId())).getText());
+        assertEquals(shown, window.isShown("brandText"));
+        for (String key : List.of("create", "import")) {
+            Labeled button = window.read(key + "Button", Labeled.class, node -> node);
+            // The text stays for screen readers.
+            assertEquals(texts.get("sidebar." + key), button.getText());
+            assertEquals(shown ? ContentDisplay.LEFT : ContentDisplay.GRAPHIC_ONLY, button.getContentDisplay());
+            assertEquals(shown, button.getTooltip() == null);
+            assertTrue(shown || button.getText().equals(button.getTooltip().getText()));
+        }
+    }
+
+    /**
+     * The cells of the servers in view, from top to bottom.
+     */
+    private static List<ServerCell> serverCells(TestWindow window) throws Exception {
+        return window.read(
+                "serverList", ListView.class, list -> {
+                    list.layout();
+                    VirtualFlow<?> flow = flow(list);
+                    return IntStream.rangeClosed(
+                                    flow.getFirstVisibleCell().getIndex(),
+                                    flow.getLastVisibleCell().getIndex()
+                            )
+                            .mapToObj(index -> (ServerCell) flow.getVisibleCell(index))
+                            .toList();
+                }
+        );
+    }
+
+    private static List<String> serverTexts(TestWindow window, String style) throws Exception {
+        return serverCells(window).stream().map(cell -> ((Label) cell.lookup(style)).getText()).toList();
+    }
+
+    @Test
+    void collapsingServersKeepsPlaceAndChanges() throws Exception {
+        String[] names = IntStream.range(0, 30).mapToObj(i -> "Server " + i).toArray(String[]::new);
+        try (TestWindow window = open("en", names)) {
+            window.read(
+                    "serverList", ListView.class, list -> {
+                        Stage stage = (Stage) list.getScene().getWindow();
+                        stage.setWidth(stage.getMinWidth());
+                        stage.setHeight(stage.getMinHeight());
+                        return null;
+                    }
+            );
+            window.selectServer("Server 12");
+            window.awaitText("serverName", "Server 12");
+            window.selectTab("propertiesTab");
+            window.typeProperty("motd", "Changed");
+            window.read(
+                    "serverList", ListView.class, list -> {
+                        list.scrollTo(10);
+                        return null;
+                    }
+            );
+            // The list only has its final position after the next layouts.
+            Thread.sleep(200);
+            double top = window.read("serverList", ListView.class, list -> flow(list).getVisibleCell(12).getLayoutY());
+            for (int i = 0; i < 4; i++) {
+                window.click("serversButton");
+                Thread.sleep(200);
+                assertEquals(
+                        top, window.read(
+                                "serverList", ListView.class,
+                                list -> flow(list).getVisibleCell(12).getLayoutY()
+                        ), 1, "step " + i
+                );
+                assertEquals("Server 12", selectedServer(window));
+                window.awaitProperty("motd", "Changed");
+                assertFalse(window.isDisabled("saveButton"));
+                // The scroll bar does not cover the servers.
+                window.await("serverList", ListView.class, InterfaceTest::isBarBesideServers);
+                for (String button : List.of("serversButton", "createButton", "importButton")) {
+                    window.await(
+                            button, Node.class, node -> node.getScene().getRoot().getLayoutBounds()
+                                    .contains(node.localToScene(node.getLayoutBounds()))
+                    );
+                }
+            }
+            TestWindow.awaitNoDialogs();
+        }
+    }
+
+    private static boolean isBarBesideServers(ListView<?> list) {
+        Node tile = flow(list).getVisibleCell(12).lookup(".tile");
+        double end = tile.localToScene(tile.getLayoutBounds()).getMaxX();
+        return list.lookupAll(".scroll-bar").stream()
+                .filter(node -> node instanceof ScrollBar bar && bar.isVisible()
+                        && bar.getOrientation() == Orientation.VERTICAL)
+                .anyMatch(bar -> bar.localToScene(bar.getLayoutBounds()).getMinX() >= end);
+    }
+
+    @Test
+    void collapsesEmptyListOfServers() throws Exception {
+        try (TestWindow window = open("en")) {
+            window.click("serversButton");
+            assertServersShown(window, new Texts("en"), false);
+            window.await("emptyPane", Region.class, pane -> true);
+            cancelNewServer(window, new Texts("en"));
+        }
+    }
+
     @Test
     void colorsPartsOfConsoleLines() throws Exception {
         String info = "[12:00:00] [Server thread/INFO]: ";
@@ -2128,8 +2303,8 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void collapsingPlayersKeepsPlace(boolean wrap) throws Exception {
+    @CsvSource({"playersButton, true", "playersButton, false", "serversButton, true", "serversButton, false"})
+    void collapsingListKeepsPlace(String button, boolean wrap) throws Exception {
         try (TestWindow window = open("en", "First")) {
             window.selectTab("consoleTab");
             if (!wrap) {
@@ -2138,7 +2313,7 @@ class InterfaceTest {
             addLines(window, manyLines(0, 5000));
             awaitAtEnd(window);
             for (int i = 0; i < 4; i++) {
-                window.click("playersButton");
+                window.click(button);
                 assertEquals(
                         List.of(), drawnFrames(window, 8).stream().filter(atEnd -> !atEnd).toList(),
                         "The console left the end at step " + i
@@ -2148,11 +2323,11 @@ class InterfaceTest {
             }
 
             scroll(window, 3000);
-            assertCollapsingKeepsFirstLine(window);
+            assertCollapsingKeepsFirstLine(window, button);
             // Unlike the wheel, the keyboard moves the list only with its next layout.
             for (int i = 0; i < 3; i++) {
                 window.press("lines", KeyCode.PAGE_UP, false);
-                assertCollapsingKeepsFirstLine(window);
+                assertCollapsingKeepsFirstLine(window, button);
             }
 
             window.click("findButton");
@@ -2160,22 +2335,23 @@ class InterfaceTest {
             awaitMarkInView(window);
             awaitScrolled(window);
             Object found = window.read("lines", ListView.class, list -> list.getSelectionModel().getSelectedItem());
-            assertCollapsingKeeps(window, found);
+            assertCollapsingKeeps(window, button, found);
         }
     }
 
-    private static void assertCollapsingKeepsFirstLine(TestWindow window) throws Exception {
+    private static void assertCollapsingKeepsFirstLine(TestWindow window, String button) throws Exception {
         awaitScrolled(window);
         assertFalse(isAtEnd(window));
         assertCollapsingKeeps(
-                window, window.read("lines", ListView.class, list -> flow(list).getFirstVisibleCell().getItem())
+                window, button,
+                window.read("lines", ListView.class, list -> flow(list).getFirstVisibleCell().getItem())
         );
     }
 
-    private static void assertCollapsingKeeps(TestWindow window, Object line) throws Exception {
+    private static void assertCollapsingKeeps(TestWindow window, String button, Object line) throws Exception {
         double top = topOf(window, line);
         for (int i = 0; i < 4; i++) {
-            window.click("playersButton");
+            window.click(button);
             awaitScrolled(window);
             double now = topOf(window, line);
             // A line that begins above the edge can be too low to begin as far above it as before.

@@ -60,6 +60,8 @@
                         <Menu fx:id="viewMenu" text="%menu.view">
                             <MenuItem fx:id="dashboardItem" id="dashboard" text="%pane.dashboard" accelerator="Shortcut+0" onAction="#showDashboard"/>
                             <SeparatorMenuItem/>
+                            <!-- The text changes with the list, see MainController. -->
+                            <MenuItem fx:id="serversItem" id="toggleServers" text="%sidebar.collapse" onAction="#toggleServers"/>
                             <MenuItem id="toggleFullScreen" text="%window.full-screen" accelerator="F11" onAction="#toggleFullScreen"/>
                         </Menu>
                         <Menu fx:id="serverMenu" text="%menu.server">
@@ -100,18 +102,20 @@
         </HeaderBar>
     </top>
     <left>
-        <VBox styleClass="sidebar" prefWidth="270" minWidth="270">
+        <!-- The stylesheet sets the width, which depends on whether the list is collapsed. -->
+        <VBox fx:id="sidebar" styleClass="sidebar">
             <HBox styleClass="brand" alignment="CENTER_LEFT" spacing="10">
-                <ImageView fitWidth="38" fitHeight="38"><Image url="@assets/icon.png" requestedWidth="76" requestedHeight="76" smooth="true"/></ImageView>
-                <VBox>
+                <ImageView fx:id="brandIcon" fitWidth="38" fitHeight="38"><Image url="@assets/icon.png" requestedWidth="76" requestedHeight="76" smooth="true"/></ImageView>
+                <VBox fx:id="brandText" HBox.hgrow="ALWAYS">
                     <Label text="Spawnkeeper" styleClass="brand-name"/>
                     <Label text="%app.tagline" styleClass="caption"/>
                 </VBox>
+                <MFXButton fx:id="serversButton" text="" onAction="#toggleServers" minWidth="-Infinity"><tooltip><Tooltip/></tooltip></MFXButton>
             </HBox>
             <ListView fx:id="serverList" VBox.vgrow="ALWAYS"/>
-            <Hyperlink fx:id="newVersionLink" onAction="#openNewVersion" maxWidth="Infinity" alignment="CENTER"/>
-            <MFXButton text="%sidebar.create" onAction="#createServer" maxWidth="Infinity" styleClass="button, mfx-button, primary"><graphic><MFXFontIcon description="fas-plus" size="14"/></graphic></MFXButton>
-            <MFXButton text="%sidebar.import" onAction="#importServer" maxWidth="Infinity"><graphic><MFXFontIcon description="fas-file-import" size="14"/></graphic></MFXButton>
+            <Hyperlink fx:id="newVersionLink" onAction="#openNewVersion" maxWidth="Infinity" alignment="CENTER"><graphic><MFXFontIcon description="fas-circle-up" size="14"/></graphic></Hyperlink>
+            <MFXButton fx:id="createButton" text="%sidebar.create" onAction="#createServer" maxWidth="Infinity" styleClass="button, mfx-button, primary"><graphic><MFXFontIcon description="fas-plus" size="14"/></graphic></MFXButton>
+            <MFXButton fx:id="importButton" text="%sidebar.import" onAction="#importServer" maxWidth="Infinity"><graphic><MFXFontIcon description="fas-file-import" size="14"/></graphic></MFXButton>
         </VBox>
     </left>
     <center>

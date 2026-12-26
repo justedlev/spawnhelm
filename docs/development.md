@@ -411,6 +411,12 @@ follow the Minecraft server's own code. `PropertiesController` checks only the s
 **Unsaved changes.** Call `UnsavedChanges.canLeave` before an action that loads another server into the forms or closes
 them. The server in the forms is `selected()`, not the selection in the list, which changes before the user has answered.
 
+**List of servers.** `MainController.showServers` switches between the full list and the narrow bar. It sets the
+pseudo-class `collapsed` of the sidebar, which decides the widths in `style.css`, and `ServerCell` shows its other
+content. The rows and the parts above and below the list must keep their heights, so the list does not move. To add a
+button below the list, give it an icon and pass it to `showText`, which hides the text in the bar and shows it as a
+tooltip. A new state of a server needs an icon in `ServerCell.badgeIcon`, because colors alone are not enough.
+
 **Menu of a server.** `ServerContextMenu` repeats the items of the **Server** menu in `main.fxml`, so add a new action
 only there. If it is not always possible, add its rule to `MainController.rules`, which both menus use. The actions work
 on the shown server. The context menu therefore shows the clicked server first, and stops if the user cancels. The

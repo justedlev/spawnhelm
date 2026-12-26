@@ -173,6 +173,23 @@ which shows the dashboard or a tab of the server. Actions that are not possible 
 An action always applies to the server you clicked, and selects it. If the server you were working on has unsaved
 changes, Spawnkeeper asks about them first. If you then choose **Keep editing**, nothing happens to either server.
 
+### Collapse the list of servers
+
+To make more room for the console and the settings, click the arrow button above the list of servers, or choose
+**View** > **Collapse the list of servers**. A narrow bar stays with one icon for each server:
+
+- The letters are the first ones of the first two words of its name, for example `SW` for "Survival world". Point to the
+  icon to see the whole name and the state.
+- The small icon in the lower corner shows the state: a triangle for running, a square for stopped, an arrow up for
+  starting, an arrow down for stopping, and a cross for crashed.
+- A warning sign in the upper corner means that there is a problem with the automatic backups.
+
+You can select a server and open its menu as in the full list. The buttons below, **New server** and **Add existing**,
+show only their icons, and so does the link to a [new version](#new-versions). Click the arrow button again to expand
+the list. The choice stays after a restart.
+
+The action has no keyboard shortcut at first, but you can [give it one](#application-menu).
+
 ## Dashboard
 
 ![The dashboard of a running server with its charts](images/dashboard.png)
@@ -561,7 +578,7 @@ The button in the upper-left corner of the window opens the application menu.
 |---|---|
 | File | Create, add, or import a server, save the changes in the open tab, and exit |
 | Edit | Undo, redo, cut, copy, paste, and select all, for text fields and the console, and the search in the console |
-| View | The dashboard, the tabs, and full screen |
+| View | The dashboard, the tabs, [collapsing the list of servers](#collapse-the-list-of-servers), and full screen |
 | Server | Start, stop, back up, export, remove, or delete the selected server, and more |
 | Window | Minimize and maximize |
 | Language | The available languages |
