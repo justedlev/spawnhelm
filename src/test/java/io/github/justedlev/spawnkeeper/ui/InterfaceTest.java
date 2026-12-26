@@ -374,10 +374,20 @@ class InterfaceTest {
         }
     }
 
+    /**
+     * Without their shadows, which belong to the windows of the menus and can be outside the screen. The numbers are
+     * rounded, because the positions are not exact.
+     */
     private static Stream<Rectangle2D> openMenus() {
         return List.copyOf(Window.getWindows()).stream()
                 .filter(ContextMenu.class::isInstance)
-                .map(menu -> new Rectangle2D(menu.getX(), menu.getY(), menu.getWidth(), menu.getHeight()));
+                .map(menu -> ((ContextMenu) menu).getSkin().getNode())
+                .map(menu -> menu.localToScreen(menu.getLayoutBounds()))
+                .map(menu -> {
+                    long x = Math.round(menu.getMinX());
+                    long y = Math.round(menu.getMinY());
+                    return new Rectangle2D(x, y, Math.round(menu.getMaxX()) - x, Math.round(menu.getMaxY()) - y);
+                });
     }
 
     @ParameterizedTest
