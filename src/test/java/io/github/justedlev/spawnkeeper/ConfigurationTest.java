@@ -42,7 +42,7 @@ class ConfigurationTest {
                         URI.create("https://api.github.com/repos/justedlev/spawnkeeper/releases?per_page=20"),
                         Duration.ofSeconds(30), Duration.ofSeconds(15), Duration.ofSeconds(60), Duration.ofHours(1),
                         3, Duration.ofMinutes(10), 5000, Duration.ofSeconds(1), Duration.ofSeconds(10),
-                        1024 * 1024, 2, Configuration.LogLevel.INFO
+                        "latest.log", 1024 * 1024, 2, Configuration.LogLevel.INFO
                 ), Configuration.defaults()
         );
     }
@@ -111,6 +111,52 @@ class ConfigurationTest {
                         + "so the default is used"), loaded.problems()
         );
         assertEquals(Configuration.LogLevel.INFO, loaded.configuration().logLevel());
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {"spawnkeeper.log", " my log.txt ", "log", ".hidden", "100% [a+b] (c)$&{d}.log", "log.1.txt",
+                    "servers.json.log", "console.log", "com10.log", "null.log", "2026-01-15"}
+    )
+    void readsNameOfLogFile(String value) {
+        Configuration.Loaded loaded = Configuration.parse("logging.file-name=" + value + "\n");
+        assertEquals(List.of(), loaded.problems());
+        assertEquals(value.trim(), loaded.configuration().logFileName());
+    }
+
+    /**
+     * Two backslashes are one in this file, and the last names use its notation for special characters.
+     */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {"", ".", "..", "...", "secret.", "../secret.log", "logs/secret.log", "/secret.log",
+                    "logs\\\\secret.log", "C:secret.log", "secret?.log", "secret*.log", "<secret>.log", "secret|.log",
+                    "\"secret\".log", "CON", "con.log", "Nul.secret.log", "aux .log", "prn", "COM1", "lpt9.log",
+                    "com\\u00B9.log", "CONOUT$", "servers.json", "Servers.JSON", "backups.json", "settings.json",
+                    "spawnkeeper.lock", "spawnkeeper.properties", "latest.log.1", "secret.20", "spawnkeeper.0.log",
+                    "Spawnkeeper.1.LOG", "${hostName}.log", "secret\\u0000.log", "secret\\n.log", "secret\\u007F.log",
+                    "secret.log\\u2003"}
+    )
+    void usesDefaultForWrongNameOfLogFile(String value) {
+        assertRefusesNameOfLogFile(value);
+    }
+
+    @Test
+    void limitsLengthOfNameOfLogFile() {
+        String longest = "x".repeat(200);
+        assertEquals(longest, Configuration.parse("logging.file-name=" + longest).configuration().logFileName());
+        assertRefusesNameOfLogFile(longest + "x");
+        // Linux counts bytes, and this character has two.
+        assertRefusesNameOfLogFile("\\u00E9".repeat(101));
+    }
+
+    private static void assertRefusesNameOfLogFile(String value) {
+        Configuration.Loaded loaded = Configuration.parse("logging.file-name=" + value + "\n");
+        assertEquals(
+                List.of("spawnkeeper.properties: logging.file-name must be a plain file name for Windows and Linux "
+                        + "that Spawnkeeper does not use for another file, so the default is used"), loaded.problems()
+        );
+        assertEquals("latest.log", loaded.configuration().logFileName());
     }
 
     @Test

@@ -15,12 +15,18 @@ public final class LogFile implements AutoCloseable {
 
     private final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
     private final Path directory;
+    private final String name;
 
     /**
      * Only for a log that the test starts itself.
      */
     public LogFile(Path directory) {
+        this(directory, Configuration.defaults());
+    }
+
+    private LogFile(Path directory, Configuration configuration) {
         this.directory = directory;
+        name = configuration.logFileName();
     }
 
     public static LogFile start(Path directory) {
@@ -31,19 +37,20 @@ public final class LogFile implements AutoCloseable {
      * @param settings lines of {@code spawnkeeper.properties}
      */
     public static LogFile start(Path directory, String settings) {
-        LogFile log = new LogFile(directory);
         try {
             Path file = Files.createDirectories(directory).resolve("test.properties");
             Files.writeString(file, settings);
-            LogSystem.start(directory, Configuration.load(file).configuration());
+            Configuration configuration = Configuration.load(file).configuration();
+            LogFile log = new LogFile(directory, configuration);
+            LogSystem.start(directory, configuration);
+            return log;
         } catch (IOException e) {
             throw new AssertionError(e);
         }
-        return log;
     }
 
     public String read() throws IOException {
-        return Files.readString(directory.resolve("spawnkeeper.0.log"));
+        return Files.readString(directory.resolve(name));
     }
 
     /**
