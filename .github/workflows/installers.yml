@@ -56,8 +56,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y fakeroot rpm xvfb libgtk-3-0
 
       - name: Build installer
-        # The build runs the interface tests, which need a display
-        run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} packaging/build-installer.sh ${{ matrix.type }}
+        run: packaging/build-installer.sh ${{ matrix.type }}
 
       - name: Install and start the application
         if: matrix.type == 'deb'

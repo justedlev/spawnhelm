@@ -45,5 +45,5 @@ jobs:
       - name: Build and test
         # Bash, because PowerShell on Windows could choose either mvnw or mvnw.cmd
         shell: bash
-        # The interface tests open windows, and fail in CI if there is no display
-        run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} ./mvnw -B verify
+        # Real windows, because the tests otherwise only open them in memory
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} ./mvnw -B verify -Dtests.visible=true

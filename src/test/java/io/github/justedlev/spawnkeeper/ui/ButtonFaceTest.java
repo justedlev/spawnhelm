@@ -6,6 +6,7 @@ import javafx.collections.ObservableList;
 import javafx.css.PseudoClass;
 import javafx.geometry.BoundingBox;
 import javafx.geometry.Bounds;
+import javafx.geometry.Insets;
 import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.Scene;
@@ -54,6 +55,8 @@ class ButtonFaceTest {
     private void show(Node... nodes) throws Exception {
         TestWindow.onInterface(() -> {
             VBox root = new VBox(nodes);
+            // Without a display, JavaFX puts the mouse in the corner of a new window, where it must not touch a button.
+            root.setPadding(new Insets(10));
             root.getStylesheets().addAll(Stream.of("style.css", "theme-dark.css")
                     .map(name -> Themes.class.getResource("/gui/" + name).toExternalForm())
                     .toList());
