@@ -124,6 +124,13 @@ public record BackupSchedule(int intervalHours, LocalTime time, Set<DayOfWeek> d
         return new BackupSchedule(intervalHours, time, days, keep, since);
     }
 
+    /**
+     * The same times, but those before the given moment do not count as missed.
+     */
+    public BackupSchedule withSince(Instant since) {
+        return new BackupSchedule(intervalHours, time, days, keep, since);
+    }
+
     public Mode mode() {
         if (time != null) {
             return days == null ? Mode.DAILY : Mode.WEEKLY;

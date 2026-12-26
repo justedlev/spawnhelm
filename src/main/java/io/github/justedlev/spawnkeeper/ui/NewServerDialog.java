@@ -33,13 +33,10 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.io.File;
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.Future;
-import java.util.stream.Stream;
 
 /**
  * Downloads a server into a new directory, and installs it there if it needs that.
@@ -218,34 +215,10 @@ final class NewServerDialog extends Dialog<ServerProfile> {
     }
 
     private Path directory(String serverName, Version selected) throws UserException, IOException {
-        if (serverName.isEmpty()) {
-            throw new UserException("error.name.empty");
-        }
         if (selected == null) {
             throw new UserException("error.version.empty");
         }
-        String folder = serverName.replaceAll("[^\\p{L}\\p{N} _-]", "").trim();
-        if (folder.isEmpty()) {
-            throw new UserException("error.name.invalid");
-        }
-        Path parent;
-        try {
-            parent = Path.of(location.getText().trim());
-        } catch (InvalidPathException e) {
-            throw new UserException("error.location.invalid");
-        }
-        if (!parent.isAbsolute()) {
-            throw new UserException("error.location.invalid");
-        }
-        Path directory = parent.resolve(folder);
-        if (Files.isDirectory(directory)) {
-            try (Stream<Path> files = Files.list(directory)) {
-                if (files.findAny().isPresent()) {
-                    throw new UserException("error.folder.exists", directory);
-                }
-            }
-        }
-        return directory;
+        return ServerFolder.choose(serverName, location.getText());
     }
 
     private void finish(String serverName, Download download) {

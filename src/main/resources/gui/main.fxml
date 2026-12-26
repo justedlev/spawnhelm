@@ -37,6 +37,7 @@
                         <Menu text="%menu.file">
                             <MenuItem id="createServer" text="%sidebar.create" accelerator="Shortcut+N" onAction="#createServer"/>
                             <MenuItem id="importServer" text="%sidebar.import" accelerator="Shortcut+O" onAction="#importServer"/>
+                            <MenuItem id="importServerFile" text="%import-file.menu" onAction="#importServerFile"/>
                             <SeparatorMenuItem/>
                             <MenuItem fx:id="saveItem" id="save" text="%action.save" accelerator="Shortcut+S" onAction="#save"/>
                             <SeparatorMenuItem/>
@@ -70,6 +71,7 @@
                             <MenuItem fx:id="backupItem" id="backUp" text="%backups.create" onAction="#backUp"/>
                             <MenuItem fx:id="addModsItem" id="addMods" text="%mods.add" onAction="#addMods"/>
                             <MenuItem id="createScript" text="%settings.script" onAction="#createScript"/>
+                            <MenuItem fx:id="exportItem" id="exportServer" text="%export.menu" onAction="#exportServer"/>
                             <MenuItem id="openFolder" text="%action.folder" onAction="#openFolder"/>
                             <SeparatorMenuItem/>
                             <MenuItem fx:id="removeItem" id="removeServer" text="%settings.remove" onAction="#removeServer"/>

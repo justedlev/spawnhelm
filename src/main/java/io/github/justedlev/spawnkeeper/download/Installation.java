@@ -1,6 +1,7 @@
 package io.github.justedlev.spawnkeeper.download;
 
 import io.github.justedlev.spawnkeeper.UserException;
+import io.github.justedlev.spawnkeeper.files.NewFolder;
 import io.github.justedlev.spawnkeeper.files.ServerFiles;
 import io.github.justedlev.spawnkeeper.server.LaunchCommand;
 import lombok.AccessLevel;
@@ -11,7 +12,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -35,8 +35,6 @@ final class Installation {
      */
     private static final String TEMPORARY = "installer-tmp";
     private static final String README = "README.txt";
-    private static final int DELETION_ATTEMPTS = 20;
-    private static final Duration DELETION_DELAY = Duration.ofMillis(250);
     private static final int SHOWN_LINES = 3;
     private static final int SHOWN_LENGTH = 200;
 
@@ -61,24 +59,7 @@ final class Installation {
      * the installer is stopped and the directory is as before.
      */
     static <T> T create(Path directory, Steps<T> steps) throws IOException, InterruptedException, UserException {
-        boolean created = Files.notExists(directory);
-        Files.createDirectories(directory);
-        // A failure deletes everything in the folder, so nothing else may be there.
-        try (Stream<Path> files = Files.list(directory)) {
-            if (files.findAny().isPresent()) {
-                throw new UserException("error.folder.exists", directory);
-            }
-        }
-        boolean installed = false;
-        try {
-            T result = steps.run(new Installation(directory));
-            installed = true;
-            return result;
-        } finally {
-            if (!installed) {
-                discard(directory, created);
-            }
-        }
+        return NewFolder.fill(directory, () -> steps.run(new Installation(directory)));
     }
 
     /**
@@ -123,7 +104,7 @@ final class Installation {
         }
         // The readme explains how to start the server by hand. It would stay when the user deletes the server, because
         // files with such a name can also belong to the user.
-        retry(() -> {
+        NewFolder.retry(() -> {
             for (String file : List.of(INSTALLER, INSTALLER_LOG, OUTPUT, README)) {
                 Files.deleteIfExists(directory.resolve(file));
             }
@@ -155,44 +136,5 @@ final class Installation {
         return lines.isEmpty() ? "-" : lines.stream()
                 .skip(Math.max(0, lines.size() - SHOWN_LINES))
                 .collect(Collectors.joining("\n"));
-    }
-
-    /**
-     * The reason of the failure is more useful than a problem here, so that one is only logged.
-     */
-    private static void discard(Path directory, boolean created) {
-        try {
-            retry(() -> {
-                ServerFiles.discard(directory);
-                if (created) {
-                    Files.deleteIfExists(directory);
-                }
-            });
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        } catch (IOException e) {
-            LOG.error("The files of the failed installation were not deleted", e);
-        }
-    }
-
-    private interface Deletion {
-        void run() throws IOException;
-    }
-
-    /**
-     * Windows can keep the files of a process in use for a moment after it has ended.
-     */
-    private static void retry(Deletion deletion) throws IOException, InterruptedException {
-        for (int attempt = 1; ; attempt++) {
-            try {
-                deletion.run();
-                return;
-            } catch (IOException e) {
-                if (attempt == DELETION_ATTEMPTS) {
-                    throw e;
-                }
-                Thread.sleep(DELETION_DELAY);
-            }
-        }
     }
 }

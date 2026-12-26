@@ -40,8 +40,8 @@ All packages are inside `io.github.justedlev.spawnkeeper`:
 |---|---|
 | The package itself | The start of the application, `Configuration`, and `UserException` |
 | `model` | `ServerProfile`: the saved settings of a server and their validation. `Arguments` splits custom arguments, and `NeoForgeVersion` derives the Minecraft version of NeoForge |
-| `server` | Server processes, log parsing, the list of servers, and backups of running servers |
-| `files` | Reading and writing files: application data, `server.properties`, `eula.txt`, scripts, backups, and deleting a server |
+| `server` | Server processes, log parsing, the list of servers, backups of running servers, and exporting and importing servers |
+| `files` | Reading and writing files: application data, `server.properties`, `eula.txt`, scripts, backups, exported servers, and deleting a server |
 | `download` | Version lists, server downloads, and running the installers of Quilt, Forge, and NeoForge |
 | `mods.catalog` | Finding mods on Modrinth, installing them on a server, and copying them to a client |
 | `mods.local` | Reading mod files of clients and servers, and copying mods to a server |
@@ -350,6 +350,26 @@ libraries only go to the standard error stream.
   player names, IP addresses, server names, or paths. Use `ServerProfile.logName` for a server and `Backups.logName` for
   a backup, and only names from Modrinth for mods. The names of threads are in the file too.
   `SafeThrowableConverter` leaves out the messages of exceptions, except for a few that are known to be harmless.
+
+**Export and import.** `ServerTransfer` exports a stopped server and imports it. `ServerArchive` contains the format: a
+zip file with `spawnkeeper-server.json`, always first, and the folder of the server as `server/`.
+
+- **Format.** The JSON file has the number of the format. If older versions cannot import new files correctly, increase
+  `ServerArchive.FORMAT` and keep reading the older ones. The name of the JSON file, its place, and the field `format`
+  must never change, because older versions need them to refuse a newer file with a clear message.
+- **Settings.** `ServerArchive.Settings` is separate from `ServerProfile`, so that a new field of the profile does not
+  get into the file by itself. It has no folder and no Java program: they do not fit another computer, and their paths
+  often contain the name of the user.
+- **Untrusted files.** The settings are read once, shown to the user, and then used for the import, so nothing else can
+  take their place. `ZipFolders.extract` refuses paths out of the folder and never creates links: an entry that is
+  marked as one becomes a file. The import counts what it really extracts, because the sizes in an archive can be wrong,
+  and leaves some disk space free.
+- **All or nothing.** The export writes to a temporary file next to the chosen one. `NewFolder` deletes the new folder
+  again if any step fails, also if the list of servers cannot be saved. `Installation` uses it too.
+- **Canceling.** `TransferProgress` is called for every small part of the work and throws an exception to cancel it.
+  `TransferDialog` stays open until everything is undone, because the application could otherwise end before that.
+
+Backups use `ZipFolders` too, so check them when you change it.
 
 **Files.** `SafeFiles` writes to a temporary file and then replaces the original, so an interrupted write does not
 damage it.

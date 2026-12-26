@@ -41,7 +41,14 @@ public final class ServerManager {
         return List.copyOf(servers);
     }
 
-    public synchronized Server add(ServerProfile profile) throws UserException, IOException {
+    public Server add(ServerProfile profile) throws UserException, IOException {
+        return add(profile, BackupSchedule.OFF);
+    }
+
+    /**
+     * Adds a server that already has settings for its automatic backups.
+     */
+    public synchronized Server add(ServerProfile profile, BackupSchedule schedule) throws UserException, IOException {
         profile.validate();
         for (Server server : servers) {
             // Two servers in one directory would share, and corrupt, the same world.
@@ -50,8 +57,13 @@ public final class ServerManager {
             }
         }
         Server server = new Server(profile, configuration);
+        server.automaticBackups().setSchedule(schedule);
         servers.add(server);
         try {
+            if (!schedule.equals(BackupSchedule.OFF)) {
+                // Saved first: settings without a server are ignored, but a server without its settings has no backups.
+                storage.saveBackupSchedules(AutomaticBackups.schedules(servers));
+            }
             save();
         } catch (IOException e) {
             servers.remove(server);

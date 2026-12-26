@@ -6,16 +6,11 @@ import lombok.NoArgsConstructor;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
-import java.nio.file.FileSystemLoopException;
-import java.nio.file.FileVisitOption;
-import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Clock;
 import java.time.Instant;
@@ -33,7 +28,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import java.util.zip.ZipEntry;
 import java.util.zip.ZipException;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipInputStream;
@@ -277,7 +271,8 @@ public final class Backups {
         deleteLeftovers(directory);
         // Check first, so that a link to a large folder around the world does not fill the disk before it is noticed.
         for (Path world : worlds) {
-            checkLinks(world, directory);
+            ZipFolders.check(world, directory, path -> false, "error.backup", bytes -> {
+            });
         }
         Path target = unused(directory, prefix + time.format(TIMESTAMP), ".zip");
         Path temporary = target.resolveSibling(target.getFileName() + ".tmp");
@@ -285,7 +280,10 @@ public final class Backups {
             try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(temporary))) {
                 int files = 0;
                 for (Path world : worlds) {
-                    files += add(zip, serverDirectory, world);
+                    files += ZipFolders.add(
+                            zip, serverDirectory, world, "", path -> false, bytes -> {
+                            }
+                    );
                 }
                 if (files == 0) {
                     throw new UserException("error.backup.no-world");
@@ -478,7 +476,7 @@ public final class Backups {
         Path world = mainWorld(serverDirectory);
         return DIMENSION_SUFFIXES.stream()
                 .map(suffix -> world.resolveSibling(world.getFileName() + suffix))
-                .filter(path -> Files.isDirectory(path) || isBrokenLink(path))
+                .filter(path -> Files.isDirectory(path) || ZipFolders.isBrokenLink(path))
                 .toList();
     }
 
@@ -520,13 +518,6 @@ public final class Backups {
         return candidate;
     }
 
-    /**
-     * Whether this is a link to something that does not exist. Unlike a symbolic link check, it covers junctions.
-     */
-    private static boolean isBrokenLink(Path path) {
-        return Files.exists(path, LinkOption.NOFOLLOW_LINKS) && !Files.exists(path);
-    }
-
     private static boolean containsFile(Path directory) throws IOException {
         try (Stream<Path> files = Files.walk(directory)) {
             return files.anyMatch(Files::isRegularFile);
@@ -534,124 +525,14 @@ public final class Backups {
     }
 
     /**
-     * Fails if the world has broken links, or links to a directory that contains the world or its backups.
-     */
-    private static void checkLinks(Path world, Path backups) throws IOException, UserException {
-        UserException[] problem = new UserException[1];
-        walk(
-                world, new SimpleFileVisitor<>() {
-                    @Override
-                    public FileVisitResult preVisitDirectory(
-                            Path dir,
-                            BasicFileAttributes attributes
-                    ) throws IOException {
-                        // The backup would contain all older backups and the unfinished archive itself.
-                        return Files.isSameFile(dir, backups) ? stop(
-                                "error.backup.link-loop",
-                                dir
-                        ) : FileVisitResult.CONTINUE;
-                    }
-
-                    @Override
-                    public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
-                        return check(file);
-                    }
-
-                    @Override
-                    public FileVisitResult visitFileFailed(Path file, IOException e) {
-                        // Other failures are left to the copying, because a running server may just have deleted the file.
-                        return e instanceof FileSystemLoopException ? stop(
-                                "error.backup.link-loop",
-                                file
-                        ) : check(file);
-                    }
-
-                    private FileVisitResult check(Path file) {
-                        return isBrokenLink(file) ? stop("error.backup.link-broken", file) : FileVisitResult.CONTINUE;
-                    }
-
-                    private FileVisitResult stop(String key, Path link) {
-                        problem[0] = new UserException(key, link);
-                        return FileVisitResult.TERMINATE;
-                    }
-                }
-        );
-        if (problem[0] != null) {
-            throw problem[0];
-        }
-    }
-
-    /**
-     * Visits everything in a world, also behind links. A link to a directory around it is reported as a failure.
-     */
-    private static void walk(Path world, SimpleFileVisitor<Path> visitor) throws IOException {
-        Files.walkFileTree(world, Set.of(FileVisitOption.FOLLOW_LINKS), Integer.MAX_VALUE, visitor);
-    }
-
-    /**
-     * Returns the number of files added.
-     */
-    private static int add(ZipOutputStream zip, Path root, Path world) throws IOException {
-        int[] count = new int[1];
-        walk(
-                world, new SimpleFileVisitor<>() {
-                    @Override
-                    public FileVisitResult preVisitDirectory(
-                            Path dir,
-                            BasicFileAttributes attributes
-                    ) throws IOException {
-                        zip.putNextEntry(new ZipEntry(entryName(root, dir) + "/"));
-                        zip.closeEntry();
-                        return FileVisitResult.CONTINUE;
-                    }
-
-                    @Override
-                    public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
-                        if (attributes.isSymbolicLink()) {
-                            // Only links that cannot be followed get here. This one broke after the check.
-                            throw new NoSuchFileException(file.toString());
-                        }
-                        // The running server holds an exclusive lock on session.lock and recreates it on start.
-                        if (attributes.isRegularFile() && !file.endsWith("session.lock")) {
-                            zip.putNextEntry(new ZipEntry(entryName(root, file)));
-                            Files.copy(file, zip);
-                            zip.closeEntry();
-                            count[0]++;
-                        }
-                        return FileVisitResult.CONTINUE;
-                    }
-                }
-        );
-        return count[0];
-    }
-
-    private static String entryName(Path root, Path path) {
-        return root.relativize(path).toString().replace('\\', '/');
-    }
-
-    /**
      * Returns the number of entries.
      */
-    private static int extract(Path archive, Path target) throws IOException {
-        int count = 0;
+    private static int extract(Path archive, Path target) throws IOException, UserException {
         try (InputStream input = Files.newInputStream(archive); ZipInputStream zip = new ZipInputStream(input)) {
-            ZipEntry entry;
-            while ((entry = zip.getNextEntry()) != null) {
-                Path path = target.resolve(entry.getName()).normalize();
-                if (!path.startsWith(target)) {
-                    throw new IOException("Unsafe path in archive: " + entry.getName());
-                }
-                if (entry.isDirectory()) {
-                    Files.createDirectories(path);
-                } else {
-                    Files.createDirectories(path.getParent());
-                    try (OutputStream output = Files.newOutputStream(path)) {
-                        zip.transferTo(output);
+            return ZipFolders.extract(
+                    zip, target, "", bytes -> {
                     }
-                }
-                count++;
-            }
-            return count;
+            );
         }
     }
 

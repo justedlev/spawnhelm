@@ -30,6 +30,7 @@ If something does not work, please [report the problem](https://github.com/juste
   they need. Copy the ones that players need to your own game.
 - **Mods from your client.** Copy the mods that the server needs too from the Minecraft client you play with.
 - **World backups.** Back up while the server is running, and restore a world when you need it.
+- **Move a server.** Export a whole server to one file, and import it on another computer.
 - **Start scripts.** Create a `.cmd` or `.sh` file that runs a server without Spawnkeeper.
 - **English and Russian.**
 

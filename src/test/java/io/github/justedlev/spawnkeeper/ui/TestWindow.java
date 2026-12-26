@@ -226,12 +226,22 @@ final class TestWindow implements AutoCloseable {
      * For actions that begin with a dialog of the operating system, which tests cannot use.
      */
     ConsoleController console() throws Exception {
+        MainController main = main();
+        return onInterface(() -> {
+            Field console = MainController.class.getDeclaredField("consoleController");
+            console.setAccessible(true);
+            return (ConsoleController) console.get(main);
+        });
+    }
+
+    /**
+     * For the same purpose as {@link #console}.
+     */
+    MainController main() throws Exception {
         return onInterface(() -> {
             Field main = SpawnkeeperApplication.class.getDeclaredField("controller");
             main.setAccessible(true);
-            Field console = MainController.class.getDeclaredField("consoleController");
-            console.setAccessible(true);
-            return (ConsoleController) console.get(main.get(application));
+            return (MainController) main.get(application);
         });
     }
 

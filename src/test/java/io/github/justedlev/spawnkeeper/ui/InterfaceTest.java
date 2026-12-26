@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.justedlev.spawnkeeper.files.AppStorage;
 import io.github.justedlev.spawnkeeper.files.Eula;
 import io.github.justedlev.spawnkeeper.files.PropertiesFile;
+import io.github.justedlev.spawnkeeper.files.ServerArchive;
 import io.github.justedlev.spawnkeeper.model.BackupSchedule;
 import io.github.justedlev.spawnkeeper.model.BackupSchedule.Mode;
 import io.github.justedlev.spawnkeeper.model.ServerProfile;
@@ -14,6 +15,7 @@ import io.github.justedlev.spawnkeeper.server.FakeServer;
 import io.github.justedlev.spawnkeeper.server.PlayerAddress;
 import io.github.justedlev.spawnkeeper.server.Server;
 import io.github.justedlev.spawnkeeper.server.ServerState;
+import io.github.palexdev.materialfx.controls.MFXToggleButton;
 import javafx.application.ColorScheme;
 import javafx.application.Platform;
 import javafx.css.PseudoClass;
@@ -32,6 +34,7 @@ import javafx.scene.control.ContextMenu;
 import javafx.scene.control.DialogPane;
 import javafx.scene.control.IndexedCell;
 import javafx.scene.control.Label;
+import javafx.scene.control.Labeled;
 import javafx.scene.control.ListView;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuButton;
@@ -795,13 +798,14 @@ class InterfaceTest {
             assertEquals(
                     Stream.of(
                                     "action.start", "action.stop", "action.restart", "action.kill", "",
-                                    "backups.create", "mods.add", "settings.script", "action.folder", "",
+                                    "backups.create", "mods.add", "settings.script", "export.menu", "action.folder",
+                                    "",
                                     "menu.open", "", "settings.remove", "delete.menu"
                             )
                             .map(key -> key.isEmpty() ? "" : texts.get(key))
                             .toList(), itemTexts(menu.getItems())
             );
-            Menu open = (Menu) menu.getItems().get(10);
+            Menu open = (Menu) menu.getItems().get(11);
             assertEquals(
                     Stream.of(
                             "pane.dashboard", "tab.console", "tab.properties", "tab.settings", "tab.backups",
@@ -974,7 +978,8 @@ class InterfaceTest {
             window.awaitText("serverName", "First");
 
             window.rightClickServer("Second");
-            assertServerMenuDisabled(Set.of("start", "kill", "addMods", "removeServer", "deleteServer"));
+            assertServerMenuDisabled(Set.of(
+                    "start", "kill", "addMods", "exportServer", "removeServer", "deleteServer"));
             Server second = window.read("serverList", ListView.class, list -> (Server) list.getItems().get(1));
             second.process().stop();
             // The menu stays open and follows the state.
@@ -990,7 +995,7 @@ class InterfaceTest {
                 );
                 assertServerMenuDisabled(Set.of(
                         "start", "stop", "restart", "kill", "backUp", "addMods",
-                        "removeServer", "deleteServer"
+                        "exportServer", "removeServer", "deleteServer"
                 ));
                 return null;
             });
@@ -2706,6 +2711,118 @@ class InterfaceTest {
             assertEquals("old", Files.readString(level));
             window.await("backups", ListView.class, list -> list.getItems().size() == 2);
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "ru"})
+    void offersExportOfServer(String language) throws Exception {
+        Texts texts = new Texts(language);
+        prepare(language, "First", "Second");
+        Path backups = Files.createDirectory(servers.resolve("Second").resolve("backups"));
+        Files.write(backups.resolve("world.zip"), new byte[5 * 1024 * 1024]);
+        try (TestWindow window = TestWindow.open(home)) {
+            window.rightClickServer("Second");
+            TestWindow.fireServerMenuItem("exportServer");
+            String title = texts.get("export.title", "Second");
+            TestWindow.awaitDialog(title, texts.get("export.button"));
+            window.awaitText("serverName", "Second");
+            TestWindow.awaitTrue("The size is not shown", () -> dialogText("exportSize").matches(".*0[.,]0.*"));
+            // The user has to choose them.
+            assertFalse(TestWindow.onInterface(() -> dialogToggle("exportLogs").isSelected()));
+            TestWindow.onInterface(() -> {
+                dialogToggle("exportBackups").fire();
+                return null;
+            });
+            TestWindow.awaitTrue("The size does not change", () -> dialogText("exportSize").matches(".*5[.,]0.*"));
+            TestWindow.answer(title, texts.get("action.cancel"));
+            TestWindow.awaitNoDialogs();
+            window.click("startButton");
+            window.awaitText("stateLabel", texts.get("state.RUNNING"));
+            window.await("stopButton", Node.class, button -> true);
+            assertTrue(window.isMenuItemDisabled("exportServer"));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "ru"})
+    void importsServerFromFile(String language) throws Exception {
+        Texts texts = new Texts(language);
+        prepare(language, "First");
+        Path file = home.resolve("server.zip");
+        ServerProfile exported = savedServer().withPaths(servers.resolve("First").toString(), "/old/java");
+        ServerArchive.write(
+                new ServerProfile(
+                        exported.id(), "First", exported.directory(), exported.jarName(), 512, 900_000, "/old/java",
+                        "-Dhidden=\u202Etxt", "--example", false, false, false
+                ), BackupSchedule.OFF, new ServerArchive.Parts(false, false), file, share -> {
+                }
+        );
+        String title = texts.get("import-file.title");
+        try (TestWindow window = TestWindow.open(home)) {
+            assertFalse(window.isMenuItemDisabled("importServerFile"));
+            openImport(window, file);
+            TestWindow.awaitDialog(title, texts.get("import-file.button"));
+            assertEquals("-Dhidden=\\u{202E}txt", TestWindow.onInterface(() -> dialogText("importJavaArguments")));
+            assertEquals("--example", TestWindow.onInterface(() -> dialogText("importServerArguments")));
+            assertTrue(TestWindow.onInterface(() -> dialogText("importMemory"))
+                    .contains(new MemorySize(texts).format(900_000)));
+            TestWindow.answer(title, texts.get("action.cancel"));
+            TestWindow.awaitNoDialogs();
+            assertEquals(List.of("First"), savedNames());
+
+            openImport(window, file);
+            TestWindow.awaitDialog(title, texts.get("import-file.button"));
+            TestWindow.onInterface(() -> {
+                ((TextInputControl) dialog().lookup("#importLocation")).setText(servers.toString());
+                return null;
+            });
+            // The first server is already in a folder with this name.
+            TestWindow.answer(title, texts.get("import-file.button"));
+            TestWindow.awaitTrue(
+                    "The folder is not refused", () -> dialogText("transferStatus")
+                            .equals(texts.get("error.folder.exists", servers.resolve("First")))
+            );
+            TestWindow.onInterface(() -> {
+                ((TextInputControl) dialog().lookup("#importName")).setText("Copy");
+                return null;
+            });
+            TestWindow.answer(title, texts.get("import-file.button"));
+            window.awaitText("serverName", "Copy");
+            window.awaitText("stateLabel", texts.get("state.STOPPED"));
+            TestWindow.awaitNoDialogs();
+            assertEquals(List.of("First", "Copy"), savedNames());
+            assertEquals("Copy", selectedServer(window));
+            assertEquals(
+                    "25566", PropertiesFile.read(servers.resolve("Copy").resolve("server.properties"))
+                            .get("server-port")
+            );
+
+            Files.writeString(file, "damaged");
+            openImport(window, file);
+            TestWindow.awaitDialog(texts.get("error.title"), texts.get("action.close"));
+            assertEquals(
+                    texts.get("error.import.unknown"), TestWindow.onInterface(() -> dialog().getContentText()));
+            TestWindow.answer(texts.get("error.title"), texts.get("action.close"));
+        }
+    }
+
+    /**
+     * Continues after the dialog of the system in which the user chooses the file.
+     */
+    private static void openImport(TestWindow window, Path file) throws Exception {
+        MainController main = window.main();
+        TestWindow.onInterface(() -> {
+            main.importFrom(file);
+            return null;
+        });
+    }
+
+    private static String dialogText(String id) {
+        return ((Labeled) dialog().lookup("#" + id)).getText();
+    }
+
+    private static MFXToggleButton dialogToggle(String id) {
+        return (MFXToggleButton) dialog().lookup("#" + id);
     }
 
     private static void openRestoreDialog(TestWindow window) throws Exception {

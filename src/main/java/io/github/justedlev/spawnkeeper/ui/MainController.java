@@ -3,6 +3,7 @@ package io.github.justedlev.spawnkeeper.ui;
 import io.github.justedlev.spawnkeeper.UserException;
 import io.github.justedlev.spawnkeeper.files.Eula;
 import io.github.justedlev.spawnkeeper.files.FolderOpener;
+import io.github.justedlev.spawnkeeper.files.ServerArchive;
 import io.github.justedlev.spawnkeeper.model.ServerProfile;
 import io.github.justedlev.spawnkeeper.model.Theme;
 import io.github.justedlev.spawnkeeper.server.Server;
@@ -115,6 +116,8 @@ public class MainController {
     @FXML
     private MenuItem addModsItem;
     @FXML
+    private MenuItem exportItem;
+    @FXML
     private MenuItem removeItem;
     @FXML
     private MenuItem deleteItem;
@@ -211,6 +214,7 @@ public class MainController {
                 killItem, server -> server.process().state() == ServerState.STOPPING,
                 backupItem, server -> !server.isBusy(),
                 addModsItem, MainController::isIdle,
+                exportItem, MainController::isIdle,
                 removeItem, MainController::isIdle,
                 deleteItem, MainController::isIdle
         );
@@ -344,6 +348,35 @@ public class MainController {
             Path folder = jar.getParent().getFileName();
             add(ServerProfile.create(folder == null ? "Minecraft" : folder.toString(), jar), false);
         });
+    }
+
+    /**
+     * Imports a server that was exported to a file, unlike {@link #importServer}, which adds one from a folder.
+     */
+    @FXML
+    void importServerFile() {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle(texts.get("import-file.choose"));
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(texts.get("filter.server"), "*.zip"));
+        Optional.ofNullable(chooser.showOpenDialog(context.dialogs().owner()))
+                .ifPresent(file -> importFrom(file.toPath()));
+    }
+
+    void importFrom(Path file) {
+        context.background().run(
+                () -> ServerArchive.read(file), archive -> {
+                    // Asked first, because the imported server is shown afterwards.
+                    if (unsavedChanges.canLeave()) {
+                        new ImportDialog(context, archive).showAndWait().ifPresent(this::reloadServers);
+                    }
+                }, context.dialogs()::error
+        );
+    }
+
+    @FXML
+    void exportServer() {
+        new ExportDialog(context, selected()).showAndWait()
+                .ifPresent(file -> context.dialogs().info(texts.get("export.done", file)));
     }
 
     @FXML
