@@ -31,8 +31,9 @@ final class InfoPanes {
         Label name = new Label("Spawnkeeper");
         name.getStyleClass().add("brand-name");
         VBox title = new VBox(
-                name, caption(version == null ? texts.get("about.development")
-                : texts.get("about.version", version))
+                name, caption(texts.get("app.tagline")),
+                caption(version == null ? texts.get("about.development")
+                        : texts.get("about.version", version))
         );
         HBox header = new HBox(10, logo, title);
         header.setAlignment(Pos.CENTER_LEFT);

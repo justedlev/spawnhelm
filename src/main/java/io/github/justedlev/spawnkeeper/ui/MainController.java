@@ -35,7 +35,6 @@ import javafx.scene.control.TabPane;
 import javafx.scene.control.TextInputControl;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.control.Tooltip;
-import javafx.scene.image.ImageView;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.KeyCombination;
 import javafx.scene.layout.VBox;
@@ -81,10 +80,6 @@ public class MainController {
 
     @FXML
     private VBox sidebar;
-    @FXML
-    private ImageView brandIcon;
-    @FXML
-    private VBox brandText;
     @FXML
     private MFXButton serversButton;
     @FXML
@@ -572,10 +567,6 @@ public class MainController {
     private void showServers(boolean shown) {
         serversShown = shown;
         sidebar.pseudoClassStateChanged(COLLAPSED, !shown);
-        Stream.of(brandIcon, brandText).forEach(node -> {
-            node.setVisible(shown);
-            node.setManaged(shown);
-        });
         Stream.of(newServerButton, addExistingButton, fromClientButton, newVersionLink)
                 .forEach(button -> showText(button, shown));
         String action = texts.get(shown ? "sidebar.collapse" : "sidebar.expand");

@@ -21,10 +21,13 @@ import javafx.application.Platform;
 import javafx.css.PseudoClass;
 import javafx.event.ActionEvent;
 import javafx.event.Event;
+import javafx.geometry.Bounds;
 import javafx.geometry.Orientation;
+import javafx.geometry.Rectangle2D;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
+import javafx.scene.TraversalDirection;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBase;
 import javafx.scene.control.CheckBox;
@@ -51,12 +54,15 @@ import javafx.scene.control.skin.VirtualFlow;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.DataFormat;
 import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.input.ScrollEvent;
 import javafx.scene.layout.HeaderBar;
+import javafx.scene.layout.HeaderDragType;
 import javafx.scene.layout.Region;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.MoveTo;
 import javafx.scene.text.Text;
+import javafx.stage.Screen;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 import org.junit.jupiter.api.Test;
@@ -91,6 +97,7 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -266,16 +273,128 @@ class InterfaceTest {
         }
     }
 
-    /**
-     * Without a header bar at the top, users could not move the window.
-     */
-    @Test
-    void hasMenuInTitleBar() throws Exception {
-        try (TestWindow window = open("en")) {
-            window.await(
-                    "appMenu", MenuButton.class, menu -> menu.getParent() instanceof HeaderBar bar
-                            && bar.localToScene(0, 0).getY() == 0 && bar.getWidth() == menu.getScene().getWidth()
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "ru"})
+    void showsBrandAndMenuInTitleBar(String language) throws Exception {
+        try (TestWindow window = open(language, "First")) {
+            for (int i = 0; i < 2; i++) {
+                assertTitleBar(window);
+                window.click("serversButton");
+                assertTitleBar(window);
+                makeSmallest(window);
+            }
+            // The title bar comes before the list in the order of the focus.
+            assertEquals(
+                    List.of("serversButton", "appMenu"), window.read(
+                            "appMenu", MenuButton.class, menu -> {
+                                menu.requestFocus();
+                                menu.requestFocusTraversal(TraversalDirection.NEXT);
+                                Node next = menu.getScene().getFocusOwner();
+                                next.requestFocusTraversal(TraversalDirection.PREVIOUS);
+                                return List.of(next.getId(), menu.getScene().getFocusOwner().getId());
+                            }
+                    )
             );
+        }
+    }
+
+    /**
+     * Without a header bar at the top, users could not move the window. They can also use the icon and the name for it.
+     */
+    private static void assertTitleBar(TestWindow window) throws Exception {
+        window.await(
+                "appMenu", MenuButton.class, menu -> menu.getParent() instanceof HeaderBar bar
+                        && bar.localToScene(0, 0).getY() == 0 && bar.getWidth() == menu.getScene().getWidth()
+        );
+        assertEquals(HeaderDragType.DRAGGABLE_SUBTREE, window.read("brand", Node.class, HeaderBar::getDragType));
+        assertNull(window.read("appMenu", Node.class, HeaderBar::getDragType));
+        assertEquals("Spawnkeeper", window.read("brandName", Label.class, Label::getText));
+        double middle = window.read("brand", Node.class, brand -> brand.getScene().getWidth() / 2);
+        Bounds icon = window.read("brandIcon", Node.class, InterfaceTest::inScene);
+        Bounds name = window.read("brandName", Node.class, InterfaceTest::inScene);
+        Bounds menu = window.read("appMenu", Node.class, InterfaceTest::inScene);
+        assertTrue(icon.getMinX() >= 0 && icon.getMaxX() <= name.getMinX(), icon + " " + name);
+        assertTrue(name.getMaxX() < middle && menu.getMinX() > middle, name + " " + menu);
+        assertTrue(menu.getMaxX() <= 2 * middle, menu.toString());
+        // The name is not shortened.
+        window.await("brandName", Label.class, label -> label.getWidth() >= label.prefWidth(-1));
+    }
+
+    private static Bounds inScene(Node node) {
+        return node.localToScene(node.getLayoutBounds());
+    }
+
+    /**
+     * The menu button is at the right edge, so its menus have no space beside a window that fills the screen.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "ru"})
+    void opensMenusOnScreen(String language) throws Exception {
+        try (TestWindow window = open(language, "First")) {
+            Rectangle2D screen = TestWindow.onInterface(() -> Screen.getPrimary().getVisualBounds());
+            window.read(
+                    "appMenu", MenuButton.class, menu -> {
+                        Stage stage = (Stage) menu.getScene().getWindow();
+                        stage.setX(screen.getMinX());
+                        stage.setY(screen.getMinY());
+                        stage.setWidth(screen.getWidth());
+                        stage.setHeight(screen.getHeight());
+                        return null;
+                    }
+            );
+            // Only the window buttons can be between the menu button and the edge.
+            window.await(
+                    "appMenu", MenuButton.class, menu -> menu.localToScreen(menu.getLayoutBounds()).getMaxX()
+                            > screen.getMaxX() - 250
+            );
+            // In one step, because the menu closes if another window gets the focus.
+            List<Rectangle2D> menus = window.read(
+                    "appMenu", MenuButton.class, menu -> {
+                        menu.requestFocus();
+                        Event.fireEvent(
+                                menu,
+                                new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.DOWN, false, false, false, false)
+                        );
+                        List<Rectangle2D> shown = menu.getItems().stream()
+                                .filter(Menu.class::isInstance)
+                                .flatMap(item -> {
+                                    Event.fireEvent(shownItem(candidate -> candidate == item), new ActionEvent());
+                                    return openMenus();
+                                })
+                                .toList();
+                        menu.hide();
+                        return shown;
+                    }
+            );
+            // Each of the eight submenus together with the menu itself.
+            assertEquals(16, menus.size());
+            for (Rectangle2D menu : menus) {
+                assertTrue(screen.contains(menu), menu + " is not on " + screen);
+            }
+        }
+    }
+
+    private static Stream<Rectangle2D> openMenus() {
+        return List.copyOf(Window.getWindows()).stream()
+                .filter(ContextMenu.class::isInstance)
+                .map(menu -> new Rectangle2D(menu.getX(), menu.getY(), menu.getWidth(), menu.getHeight()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "ru"})
+    void describesApplication(String language) throws Exception {
+        Texts texts = new Texts(language);
+        try (TestWindow window = open(language)) {
+            window.fireMenuItem("about");
+            TestWindow.awaitDialog(texts.get("help.about"), texts.get("action.close"));
+            List<String> labels = TestWindow.onInterface(() -> List.copyOf(Window.getWindows()).stream()
+                    .map(shown -> shown.getScene().getRoot())
+                    .filter(DialogPane.class::isInstance)
+                    .flatMap(pane -> pane.lookupAll(".label").stream())
+                    .map(label -> ((Label) label).getText())
+                    .toList());
+            assertTrue(labels.containsAll(List.of("Spawnkeeper", texts.get("app.tagline"))), labels.toString());
+            TestWindow.answer(texts.get("help.about"), texts.get("action.close"));
         }
     }
 
@@ -1381,7 +1500,6 @@ class InterfaceTest {
         assertEquals(action, window.read("serversButton", Node.class, Node::getAccessibleText));
         assertEquals(action, window.read("serversButton", ButtonBase.class, button -> button.getTooltip().getText()));
         assertEquals(action, window.menuItem(item -> "toggleServers".equals(item.getId())).getText());
-        assertEquals(shown, window.isShown("brandText"));
         Map<String, String> buttons = Map.of(
                 "newServerButton", "sidebar.create", "addExistingButton", "sidebar.import",
                 "fromClientButton", "sidebar.client"
@@ -1422,14 +1540,7 @@ class InterfaceTest {
     void collapsingServersKeepsPlaceAndChanges() throws Exception {
         String[] names = IntStream.range(0, 30).mapToObj(i -> "Server " + i).toArray(String[]::new);
         try (TestWindow window = open("en", names)) {
-            window.read(
-                    "serverList", ListView.class, list -> {
-                        Stage stage = (Stage) list.getScene().getWindow();
-                        stage.setWidth(stage.getMinWidth());
-                        stage.setHeight(stage.getMinHeight());
-                        return null;
-                    }
-            );
+            makeSmallest(window);
             window.selectServer("Server 12");
             window.awaitText("serverName", "Server 12");
             window.selectTab("propertiesTab");
@@ -1467,6 +1578,22 @@ class InterfaceTest {
             }
             TestWindow.awaitNoDialogs();
         }
+    }
+
+    private static void makeSmallest(TestWindow window) throws Exception {
+        window.read(
+                "serverList", ListView.class, list -> {
+                    Stage stage = (Stage) list.getScene().getWindow();
+                    stage.setWidth(stage.getMinWidth());
+                    stage.setHeight(stage.getMinHeight());
+                    return null;
+                }
+        );
+        window.await(
+                "serverList", ListView.class,
+                list -> list.getScene().getWindow() instanceof Stage stage
+                        && Math.abs(stage.getWidth() - stage.getMinWidth()) <= 1
+        );
     }
 
     private static boolean isBarBesideServers(ListView<?> list) {
