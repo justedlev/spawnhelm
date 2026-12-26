@@ -20,7 +20,8 @@
             <!-- Continues in a second column if the window is too low, for example while the notice above is shown. -->
             <FlowPane styleClass="console-options" orientation="VERTICAL" alignment="TOP_CENTER" columnHalignment="CENTER" hgap="2" vgap="2" minWidth="-Infinity" minHeight="0">
                 <MFXButton fx:id="findButton" text="" accessibleText="%console.find" onAction="#openFind" minWidth="-Infinity"><tooltip><Tooltip text="%console.find.hint"/></tooltip><graphic><MFXFontIcon description="fas-magnifying-glass" size="14"/></graphic></MFXButton>
-                <ToggleButton fx:id="filterButton" accessibleText="%console.filter" minWidth="-Infinity"><tooltip><Tooltip text="%console.filter.hint"/></tooltip><graphic><MFXFontIcon description="fas-filter" size="14"/></graphic></ToggleButton>
+                <ToggleButton fx:id="filterButton" onAction="#toggleFilter" minWidth="-Infinity"><tooltip><Tooltip/></tooltip><graphic><MFXFontIcon description="fas-filter" size="14"/></graphic></ToggleButton>
+                <MFXButton fx:id="levelsButton" text="" accessibleText="%console.levels" minWidth="-Infinity"><tooltip><Tooltip text="%console.levels.hint"/></tooltip><graphic><MFXFontIcon description="fas-list-check" size="14"/></graphic></MFXButton>
                 <ToggleButton fx:id="wrapButton" accessibleText="%console.wrap" onAction="#wrap" minWidth="-Infinity"><tooltip><Tooltip text="%console.wrap.hint"/></tooltip><graphic><MFXFontIcon description="fas-arrow-turn-down" size="14" rotate="90"/></graphic></ToggleButton>
                 <MFXButton fx:id="clearButton" text="" accessibleText="%console.clear" onAction="#clear" minWidth="-Infinity"><tooltip><Tooltip text="%console.clear.hint"/></tooltip><graphic><MFXFontIcon description="fas-eraser" size="14"/></graphic></MFXButton>
                 <MFXButton fx:id="copyAllButton" text="" accessibleText="%console.copy-all" onAction="#copyAll" minWidth="-Infinity"><tooltip><Tooltip text="%console.copy-all.hint"/></tooltip><graphic><MFXFontIcon description="fas-copy" size="14"/></graphic></MFXButton>
@@ -39,9 +40,14 @@
                 <ListView fx:id="lines" VBox.vgrow="ALWAYS"/>
             </VBox>
         </HBox>
-        <VBox styleClass="card" spacing="8" prefWidth="200" minWidth="200">
-            <Label fx:id="playersTitle" styleClass="section"/>
-            <ListView fx:id="players" VBox.vgrow="ALWAYS"/>
+        <!-- The list decides the width, so the card becomes narrow without it. -->
+        <VBox fx:id="playersPane" styleClass="card, players" alignment="TOP_CENTER" spacing="8">
+            <HBox alignment="CENTER_LEFT" spacing="4">
+                <Label fx:id="playersTitle" styleClass="section" prefWidth="0" maxWidth="Infinity" HBox.hgrow="ALWAYS"/>
+                <MFXButton fx:id="playersButton" text="" onAction="#togglePlayers" minWidth="-Infinity"><tooltip><Tooltip/></tooltip></MFXButton>
+            </HBox>
+            <Label fx:id="playersCount" styleClass="section" contentDisplay="TOP" minWidth="-Infinity"><tooltip><Tooltip/></tooltip><graphic><MFXFontIcon description="fas-user" size="14"/></graphic></Label>
+            <ListView fx:id="players" prefWidth="168" minWidth="168" VBox.vgrow="ALWAYS"/>
         </VBox>
     </HBox>
     <HBox spacing="8">

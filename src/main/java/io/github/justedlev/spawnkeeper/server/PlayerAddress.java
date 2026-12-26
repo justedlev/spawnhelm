@@ -14,11 +14,17 @@ import java.util.stream.Stream;
 public record PlayerAddress(Kind kind, String host, int port, String adapter) {
 
     public enum Kind {
-        /** Works in the network of this computer. */
+        /**
+         * Works in the network of this computer.
+         */
         NETWORK,
-        /** Works only on this computer. */
+        /**
+         * Works only on this computer.
+         */
         COMPUTER,
-        /** The only address at which the server accepts players, because of {@code server-ip}. */
+        /**
+         * The only address at which the server accepts players, because of {@code server-ip}.
+         */
         SERVER_IP
     }
 
@@ -35,18 +41,24 @@ public record PlayerAddress(Kind kind, String host, int port, String adapter) {
         }
         Optional<InetAddress> ip = ServerAddress.parseIp(server.ip());
         if (!server.ip().isEmpty() && ip.filter(InetAddress::isAnyLocalAddress).isEmpty()) {
-            Kind kind = ip.filter(InetAddress::isLoopbackAddress).isPresent() ? Kind.COMPUTER : Kind.SERVER_IP;
+            Kind kind = ip.filter(InetAddress::isLoopbackAddress)
+                    .map(address -> Kind.COMPUTER)
+                    .orElse(Kind.SERVER_IP);
             return List.of(new PlayerAddress(kind, server.ip(), port, ""));
         }
         // With 0.0.0.0, the server does not accept players over IPv6.
         boolean onlyVersion4 = ip.filter(Inet4Address.class::isInstance).isPresent();
         return Stream.concat(
-                network.stream().filter(address -> !onlyVersion4 || address.ip() instanceof Inet4Address)
+                network.stream()
+                        .filter(address -> !onlyVersion4 || address.ip() instanceof Inet4Address)
                         .map(address -> new PlayerAddress(Kind.NETWORK, host(address.ip()), port, address.adapter())),
-                Stream.of(new PlayerAddress(Kind.COMPUTER, "localhost", port, ""))).toList();
+                Stream.of(new PlayerAddress(Kind.COMPUTER, "localhost", port, ""))
+        ).toList();
     }
 
-    /** The address as players enter it. Minecraft adds the default port itself. */
+    /**
+     * The address as players enter it. Minecraft adds the default port itself.
+     */
     public String text() {
         if (port == ServerAddress.DEFAULT_PORT) {
             return host;
@@ -55,9 +67,10 @@ public record PlayerAddress(Kind kind, String host, int port, String adapter) {
         return (host.contains(":") && !host.startsWith("[") ? "[" + host + "]" : host) + ":" + port;
     }
 
-    /** Java adds the adapter of this computer to some IPv6 addresses, which means nothing on another one. */
+    /**
+     * Java adds the adapter of this computer to some IPv6 addresses, which means nothing on another one.
+     */
     private static String host(InetAddress ip) {
         return ip.getHostAddress().replaceFirst("%.*", "");
     }
-
 }

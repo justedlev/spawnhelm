@@ -4,7 +4,9 @@ import java.util.Locale;
 import java.util.OptionalDouble;
 import java.util.OptionalLong;
 
-/** Formats the resource usage of a server. Unknown values are shown as a dash. */
+/**
+ * Formats the resource usage of a server. Unknown values are shown as a dash.
+ */
 final class UsageTexts {
 
     private static final String UNKNOWN = "\u2013";
@@ -19,17 +21,27 @@ final class UsageTexts {
         locale = Locale.forLanguageTag(texts.language());
     }
 
-    /** @param share from 0 to 1 */
+    /**
+     * @param share from 0 to 1
+     */
     String cpu(OptionalDouble share) {
-        return share.isEmpty() ? UNKNOWN : String.format(locale, "%.1f%%", share.getAsDouble() * 100);
+        return share.stream()
+                .mapToObj(value -> String.format(locale, "%.1f%%", value * 100))
+                .findFirst()
+                .orElse(UNKNOWN);
     }
 
     String memory(OptionalLong bytes, int maximumMb) {
-        String used = bytes.isEmpty() ? UNKNOWN : String.valueOf(Math.round((double) bytes.getAsLong() / MB));
+        String used = bytes.stream()
+                .mapToObj(value -> String.valueOf(Math.round((double) value / MB)))
+                .findFirst()
+                .orElse(UNKNOWN);
         return texts.get("unit.mb", used + " / " + maximumMb);
     }
 
-    /** Uses gigabytes for large sizes, because worlds can have any size. */
+    /**
+     * Uses gigabytes for large sizes, because worlds can have any size.
+     */
     String size(OptionalLong bytes) {
         if (bytes.isEmpty()) {
             return UNKNOWN;
@@ -47,5 +59,4 @@ final class UsageTexts {
         return kilobytes < KB ? texts.get("unit.kb-per-second", kilobytes)
                 : texts.get("unit.mb-per-second", String.format(locale, "%.1f", bytesPerSecond.getAsDouble() / MB));
     }
-
 }

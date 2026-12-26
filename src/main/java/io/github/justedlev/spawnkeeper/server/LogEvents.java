@@ -7,7 +7,9 @@ import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Recognizes the server log lines that change what the application displays. */
+/**
+ * Recognizes the server log lines that change what the application displays.
+ */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class LogEvents {
 
@@ -45,7 +47,7 @@ final class LogEvents {
     // Lines without the prefix come from the launchers of Java itself, Paper, and Fabric, never from chat.
     private static final Pattern OLD_JAVA = Pattern.compile(
             "^Minecraft \\S.* requires running the server with Java \\d+ or above.*"
-            + "|^\\s*- (?=.*\\(minecraft\\) ).*\\(java\\)[ ,].*");
+                    + "|^\\s*- (?=.*\\(minecraft\\) ).*\\(java\\)[ ,].*");
 
     record PlayerChange(String name, boolean joined) {
     }
@@ -71,13 +73,15 @@ final class LogEvents {
         if (joined.matches()) {
             return Optional.of(new PlayerChange(joined.group(1), true));
         }
-        Matcher left = OLD_LEFT.matcher(line);
-        return left.matches() ? Optional.of(new PlayerChange(left.group(1), false)) : Optional.empty();
+        return Optional.of(OLD_LEFT.matcher(line))
+                .filter(Matcher::matches)
+                .map(left -> new PlayerChange(left.group(1), false));
     }
 
-    /** Whether the server refuses to start with this version of Java. */
+    /**
+     * Whether the server refuses to start with this version of Java.
+     */
     static boolean needsNewerJava(String line) {
         return line.contains("UnsupportedClassVersionError") || OLD_JAVA.matcher(line).matches();
     }
-
 }

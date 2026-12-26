@@ -1,16 +1,9 @@
 package io.github.justedlev.spawnkeeper.ui;
 
 import io.github.justedlev.spawnkeeper.UserException;
-import io.github.justedlev.spawnkeeper.download.FabricCatalog;
-import io.github.justedlev.spawnkeeper.download.ForgeCatalog;
-import io.github.justedlev.spawnkeeper.download.NeoForgeCatalog;
-import io.github.justedlev.spawnkeeper.download.PaperCatalog;
-import io.github.justedlev.spawnkeeper.download.PurpurCatalog;
-import io.github.justedlev.spawnkeeper.download.QuiltCatalog;
 import io.github.justedlev.spawnkeeper.download.ServerSource;
 import io.github.justedlev.spawnkeeper.download.ServerSource.Download;
 import io.github.justedlev.spawnkeeper.download.ServerSource.Version;
-import io.github.justedlev.spawnkeeper.files.AppLog;
 import io.github.justedlev.spawnkeeper.model.ServerProfile;
 import io.github.palexdev.materialfx.controls.MFXButton;
 import io.github.palexdev.materialfx.controls.MFXProgressBar;
@@ -30,29 +23,24 @@ import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.stage.DirectoryChooser;
+import lombok.extern.slf4j.Slf4j;
 
 import java.io.File;
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.Future;
-import java.util.stream.Stream;
 
-/** Downloads a server into a new directory, and installs it there if it needs that. */
+/**
+ * Downloads a server into a new directory, and installs it there if it needs that.
+ */
+@Slf4j
 final class NewServerDialog extends Dialog<ServerProfile> {
-
-    private static final AppLog LOG = AppLog.of(NewServerDialog.class);
-
-    /** The names are part of the text keys. */
-    private enum Type { VANILLA, PAPER, FOLIA, PURPUR, FABRIC, QUILT, FORGE, NEOFORGE }
 
     private final UiContext context;
     private final Texts texts;
     private final MFXTextField name = new MFXTextField("Survival");
-    private final ComboBox<Type> type = new ComboBox<>();
+    private final ComboBox<ServerType> type = new ComboBox<>();
     private final ComboBox<Version> version = new ComboBox<>();
     private final MFXToggleButton snapshots = new MFXToggleButton();
     private final Label note = new Label();
@@ -73,16 +61,20 @@ final class NewServerDialog extends Dialog<ServerProfile> {
         setTitle(texts.get("create.title"));
         setHeaderText(null);
         getDialogPane().setContent(content());
-        getDialogPane().getButtonTypes().setAll(createType,
-                new ButtonType(texts.get("action.cancel"), ButtonBar.ButtonData.CANCEL_CLOSE));
+        getDialogPane().getButtonTypes().setAll(
+                createType,
+                new ButtonType(texts.get("action.cancel"), ButtonBar.ButtonData.CANCEL_CLOSE)
+        );
         context.dialogs().style(this);
         createButton = (Button) getDialogPane().lookupButton(createType);
         createButton.getStyleClass().add("primary");
-        createButton.addEventFilter(ActionEvent.ACTION, event -> {
-            // The dialog stays open until the download finishes.
-            event.consume();
-            create();
-        });
+        createButton.addEventFilter(
+                ActionEvent.ACTION, event -> {
+                    // The dialog stays open until the download finishes.
+                    event.consume();
+                    create();
+                }
+        );
         // Only a finished download sets a result. Without a converter, canceling would return the button itself.
         setResultConverter(button -> null);
         setOnHidden(event -> work.cancel(true));
@@ -94,9 +86,9 @@ final class NewServerDialog extends Dialog<ServerProfile> {
             field.setFloatMode(FloatMode.DISABLED);
             field.setMaxWidth(Double.MAX_VALUE);
         }
-        type.getItems().setAll(Type.values());
+        type.getItems().setAll(ServerType.values());
         type.getSelectionModel().selectFirst();
-        type.setConverter(new DisplayConverter<>(item -> text("create.type", item)));
+        type.setConverter(new DisplayConverter<>(item -> texts.get(item.key("create.type"))));
         type.setMaxWidth(Double.MAX_VALUE);
         type.setOnAction(event -> {
             snapshots.setSelected(false);
@@ -133,41 +125,30 @@ final class NewServerDialog extends Dialog<ServerProfile> {
         return grid;
     }
 
-
-    private String text(String key, Type item) {
-        return texts.get(key + "." + item.name().toLowerCase(Locale.ROOT));
-    }
-
     private ServerSource source() {
-        return switch (type.getValue()) {
-            case VANILLA -> context.catalog();
-            case PAPER -> new PaperCatalog(PaperCatalog.Project.PAPER, context.configuration());
-            case FOLIA -> new PaperCatalog(PaperCatalog.Project.FOLIA, context.configuration());
-            case PURPUR -> new PurpurCatalog(context.configuration(), context.catalog());
-            case FABRIC -> new FabricCatalog(context.configuration(), context.catalog());
-            case QUILT -> new QuiltCatalog(context.configuration(), context.catalog());
-            case FORGE -> new ForgeCatalog(context.configuration(), context.catalog());
-            case NEOFORGE -> new NeoForgeCatalog(context.configuration(), context.catalog());
-        };
+        return type.getValue().source(context);
     }
 
     private void loadVersions() {
         // Versions of another type must not stay selectable if loading fails.
         versions = List.of();
         showVersions();
-        note.setText(text("create.note", type.getValue()));
-        snapshots.setText(text("create.unstable", type.getValue()));
+        note.setText(texts.get(type.getValue().key("create.note")));
+        snapshots.setText(texts.get(type.getValue().key("create.unstable")));
         setBusy(true, texts.get("create.loading"));
-        work = context.background().run(source()::versions, loaded -> {
-            versions = loaded;
-            showVersions();
-            setBusy(false, "");
-        }, this::fail);
+        work = context.background().run(
+                source()::versions, loaded -> {
+                    versions = loaded;
+                    showVersions();
+                    setBusy(false, "");
+                }, this::fail
+        );
     }
 
     private void showVersions() {
         version.getItems().setAll(versions.stream()
-                .filter(item -> snapshots.isSelected() || item.stable()).toList());
+                .filter(item -> snapshots.isSelected() || item.stable())
+                .toList());
         version.getSelectionModel().selectFirst();
     }
 
@@ -196,7 +177,7 @@ final class NewServerDialog extends Dialog<ServerProfile> {
         setBusy(true, texts.get("create.downloading"));
         progress.setProgress(0);
         ServerSource source = source();
-        Type selectedType = type.getValue();
+        ServerType selectedType = type.getValue();
         work = context.background().run(
                 () -> {
                     Download download = source.download(selected, directory, new DownloadProgress());
@@ -204,38 +185,15 @@ final class NewServerDialog extends Dialog<ServerProfile> {
                     return download;
                 },
                 download -> finish(serverName, download),
-                this::fail);
+                this::fail
+        );
     }
 
     private Path directory(String serverName, Version selected) throws UserException, IOException {
-        if (serverName.isEmpty()) {
-            throw new UserException("error.name.empty");
-        }
         if (selected == null) {
             throw new UserException("error.version.empty");
         }
-        String folder = serverName.replaceAll("[^\\p{L}\\p{N} _-]", "").trim();
-        if (folder.isEmpty()) {
-            throw new UserException("error.name.invalid");
-        }
-        Path parent;
-        try {
-            parent = Path.of(location.getText().trim());
-        } catch (InvalidPathException e) {
-            throw new UserException("error.location.invalid");
-        }
-        if (!parent.isAbsolute()) {
-            throw new UserException("error.location.invalid");
-        }
-        Path directory = parent.resolve(folder);
-        if (Files.isDirectory(directory)) {
-            try (Stream<Path> files = Files.list(directory)) {
-                if (files.findAny().isPresent()) {
-                    throw new UserException("error.folder.exists", directory);
-                }
-            }
-        }
-        return directory;
+        return ServerFolder.choose(serverName, location.getText());
     }
 
     private void finish(String serverName, Download download) {
@@ -286,7 +244,5 @@ final class NewServerDialog extends Dialog<ServerProfile> {
         public void installing() {
             Platform.runLater(() -> setBusy(true, texts.get("create.installing")));
         }
-
     }
-
 }

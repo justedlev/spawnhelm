@@ -2,22 +2,24 @@ package io.github.justedlev.spawnkeeper.server;
 
 import io.github.justedlev.spawnkeeper.Configuration;
 import io.github.justedlev.spawnkeeper.UserException;
-import io.github.justedlev.spawnkeeper.files.AppLog;
 import io.github.justedlev.spawnkeeper.files.AppStorage;
+import io.github.justedlev.spawnkeeper.files.SafeThrowableConverter;
 import io.github.justedlev.spawnkeeper.files.ServerFiles;
 import io.github.justedlev.spawnkeeper.model.BackupSchedule;
 import io.github.justedlev.spawnkeeper.model.ServerProfile;
 import io.vavr.control.Try;
+import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-/** The list of managed servers. Every change is saved immediately. All methods are thread-safe. */
+/**
+ * The list of managed servers. Every change is saved immediately. All methods are thread-safe.
+ */
+@Slf4j
 public final class ServerManager {
-
-    private static final AppLog LOG = AppLog.of(ServerManager.class);
 
     private final AppStorage storage;
     private final Configuration configuration;
@@ -39,7 +41,14 @@ public final class ServerManager {
         return List.copyOf(servers);
     }
 
-    public synchronized Server add(ServerProfile profile) throws UserException, IOException {
+    public Server add(ServerProfile profile) throws UserException, IOException {
+        return add(profile, BackupSchedule.OFF);
+    }
+
+    /**
+     * Adds a server that already has settings for its automatic backups.
+     */
+    public synchronized Server add(ServerProfile profile, BackupSchedule schedule) throws UserException, IOException {
         profile.validate();
         for (Server server : servers) {
             // Two servers in one directory would share, and corrupt, the same world.
@@ -48,8 +57,13 @@ public final class ServerManager {
             }
         }
         Server server = new Server(profile, configuration);
+        server.automaticBackups().setSchedule(schedule);
         servers.add(server);
         try {
+            if (!schedule.equals(BackupSchedule.OFF)) {
+                // Saved first: settings without a server are ignored, but a server without its settings has no backups.
+                storage.saveBackupSchedules(AutomaticBackups.schedules(servers));
+            }
             save();
         } catch (IOException e) {
             servers.remove(server);
@@ -71,7 +85,9 @@ public final class ServerManager {
         }
     }
 
-    /** Changes the automatic backups of a server. Existing backups are not touched until the next one is made. */
+    /**
+     * Changes the automatic backups of a server. Existing backups are not touched until the next one is made.
+     */
     public void updateBackups(Server server, BackupSchedule schedule) throws IOException {
         AutomaticBackups automatic = server.automaticBackups();
         BackupSchedule previous = automatic.schedule();
@@ -84,7 +100,9 @@ public final class ServerManager {
         }
     }
 
-    /** Removes the server from the list. Its files are not touched. */
+    /**
+     * Removes the server from the list. Its files are not touched.
+     */
     public void remove(Server server) throws UserException, IOException {
         if (server.process().state().isActive()) {
             throw new UserException("error.server.running");
@@ -100,7 +118,9 @@ public final class ServerManager {
         }
     }
 
-    /** Finds out which files {@link #delete} would delete. Fails if the folder is not safe to delete. */
+    /**
+     * Finds out which files {@link #delete} would delete. Fails if the folder is not safe to delete.
+     */
     public ServerFiles.Contents inspectFiles(Server server) throws UserException, IOException {
         ServerFiles.Contents contents =
                 ServerFiles.inspect(server.profile().directoryPath(), server.profile().jarName());
@@ -137,7 +157,7 @@ public final class ServerManager {
             deleted = true;
             LOG.info(server.profile().logName() + ": deleted with its files");
         } catch (IOException | UserException | RuntimeException e) {
-            LOG.warn(server.profile().logName() + ": not deleted: " + AppLog.reason(e));
+            LOG.warn(server.profile().logName() + ": not deleted: " + SafeThrowableConverter.describe(e));
             throw e;
         } finally {
             // As in remove, nothing may use the server afterwards.
@@ -158,21 +178,29 @@ public final class ServerManager {
         }
     }
 
-    /** The path without symbolic links, so different paths of the same folder are equal. */
+    /**
+     * The path without symbolic links, so different paths of the same folder are equal.
+     */
     private static Path realPath(Path path) {
-        return Try.of(path::toRealPath).recover(IOException.class, e -> path.toAbsolutePath().normalize()).get();
+        return Try.of(path::toRealPath)
+                .recover(IOException.class, e -> path.toAbsolutePath().normalize())
+                .get();
     }
 
     public boolean hasActiveServers() {
         return servers.stream().anyMatch(server -> server.process().state().isActive());
     }
 
-    /** Whether any server is running, or its files are being backed up, restored, or deleted. */
+    /**
+     * Whether any server is running, or its files are being backed up, restored, or deleted.
+     */
     public boolean hasUnfinishedWork() {
         return hasActiveServers() || servers.stream().anyMatch(Server::isBusy);
     }
 
-    /** Stops the servers, except those that are being backed up. Call it again to stop them afterwards. */
+    /**
+     * Stops the servers, except those that are being backed up. Call it again to stop them afterwards.
+     */
     public void stopIdle() {
         for (Server server : servers) {
             ServerState state = server.process().state();
@@ -194,5 +222,4 @@ public final class ServerManager {
     private void save() throws IOException {
         storage.saveServers(servers.stream().map(Server::profile).toList());
     }
-
 }

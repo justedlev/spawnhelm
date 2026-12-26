@@ -22,53 +22,98 @@ import java.util.stream.Stream;
  * @param damaged  names of the files that cannot be read
  * @param warnings differences between the client and the server
  */
-public record ClientScan(GameSetup client, GameSetup server, List<ModFile> mods, List<Existing> existing,
-                         List<String> damaged, List<Warning> warnings, List<ModFile> serverMods) {
+public record ClientScan(
+        GameSetup client,
+        GameSetup server,
+        List<ModFile> mods,
+        List<Existing> existing,
+        List<String> damaged,
+        List<Warning> warnings,
+        List<ModFile> serverMods
+) {
 
-    /** A mod on both sides, possibly in different versions. */
+    /**
+     * A mod on both sides, possibly in different versions.
+     */
     public record Existing(ModFile mod, ModFile onServer) {
 
         public boolean sameVersion() {
             return mod.version().equals(onServer.version());
         }
-
     }
 
     record Folder(List<ModFile> mods, List<String> damaged) {
     }
 
-    /** Reads the mods in a client folder. This can take a while. */
+    /**
+     * Reads the mods in a client folder. This can take a while.
+     */
     public static ClientScan of(Path chosenFolder, ServerProfile profile)
             throws UserException, IOException, InterruptedException {
         Path directory = ClientFolder.modsDirectory(chosenFolder);
         Path serverDirectory = ServerLayout.mods(profile.directoryPath());
         checkSeparate(directory, serverDirectory);
-        GameSetup server = ServerSetup.detect(profile);
+        return of(directory, serverDirectory, ServerSetup.detect(profile));
+    }
+
+    /**
+     * Reads the mods in a client folder for a server that does not exist yet.
+     */
+    public static ClientScan of(Path chosenFolder, GameSetup server)
+            throws UserException, IOException, InterruptedException {
+        return of(ClientFolder.modsDirectory(chosenFolder), null, server);
+    }
+
+    /**
+     * @param serverDirectory the mods of the server, or null if there are none yet
+     */
+    private static ClientScan of(Path directory, Path serverDirectory, GameSetup server)
+            throws IOException, InterruptedException {
         GameSetup client = ClientFolder.setup(directory);
         Folder found = read(directory, server.loader().isKnown() ? server.loader() : client.loader());
         client = client.or(new GameSetup(commonLoader(found.mods()), ""));
 
-        List<ModFile> serverMods = read(serverDirectory, server.loader()).mods();
+        List<ModFile> serverMods = serverDirectory == null
+                ? List.of() : read(serverDirectory, server.loader()).mods();
         List<ModFile> missing = new ArrayList<>();
         List<Existing> existing = new ArrayList<>();
         for (ModFile mod : found.mods()) {
-            onServer(mod, serverMods).ifPresentOrElse(other -> existing.add(new Existing(mod, other)),
-                    () -> missing.add(mod));
+            onServer(mod, serverMods).ifPresentOrElse(
+                    other -> existing.add(new Existing(mod, other)),
+                    () -> missing.add(mod)
+            );
         }
-        return new ClientScan(client, server, missing, existing, found.damaged(),
-                GameSetup.compare(client, server), serverMods);
+        return new ClientScan(
+                client, server, missing, existing, found.damaged(),
+                GameSetup.compare(client, server), serverMods
+        );
     }
 
-    /** The mods that should be selected at first. Of several files with the same mod, the user has to choose one. */
+    /**
+     * The mods that should be selected at first. Of several files with the same mod, the user has to choose one.
+     */
     public List<ModFile> recommended() {
         return mods.stream().filter(mod -> mod.side() == Side.BOTH && !isDuplicate(mod) && fitsServer(mod)).toList();
+    }
+
+    /**
+     * The mods that may belong on the server, but only the user can decide it: they do not say where they are needed,
+     * or are in several files.
+     */
+    public List<ModFile> undecided() {
+        return mods.stream()
+                .filter(mod -> fitsServer(mod)
+                        && (mod.side() == Side.UNKNOWN || mod.side() == Side.BOTH && isDuplicate(mod)))
+                .toList();
     }
 
     public boolean isDuplicate(ModFile mod) {
         return mods.stream().anyMatch(other -> other != mod && other.sharesIdWith(mod));
     }
 
-    /** Whether the mod is made for the loader of the server, as far as both are known. */
+    /**
+     * Whether the mod is made for the loader of the server, as far as both are known.
+     */
     public boolean fitsServer(ModFile mod) {
         return server.loader() == Loader.UNKNOWN || server.loader() == Loader.NONE
                 || canLoad(server.loader(), mod);
@@ -78,7 +123,9 @@ public record ClientScan(GameSetup client, GameSetup server, List<ModFile> mods,
         return mod.loaders().isEmpty() || mod.loaders().stream().anyMatch(loader::loads);
     }
 
-    /** Both can be the same folder, for example through a link. Then copying would change the client. */
+    /**
+     * Both can be the same folder, for example through a link. Then copying would change the client.
+     */
     static void checkSeparate(Path clientMods, Path serverMods) throws UserException, IOException {
         if (Files.exists(serverMods) && Files.isSameFile(clientMods, serverMods)) {
             throw new UserException("error.mods.same-folder");
@@ -89,7 +136,9 @@ public record ClientScan(GameSetup client, GameSetup server, List<ModFile> mods,
         return serverMods.stream().filter(mod::sharesIdWith).findFirst();
     }
 
-    /** Reads all mods in a folder. Damaged files do not stop it. */
+    /**
+     * Reads all mods in a folder. Damaged files do not stop it.
+     */
     static Folder read(Path directory, Loader loader) throws IOException, InterruptedException {
         List<ModFile> mods = new ArrayList<>();
         List<String> damaged = new ArrayList<>();
@@ -99,7 +148,9 @@ public record ClientScan(GameSetup client, GameSetup server, List<ModFile> mods,
         List<Path> files;
         try (Stream<Path> stream = Files.list(directory)) {
             files = stream.filter(file -> file.getFileName().toString().endsWith(".jar"))
-                    .filter(Files::isRegularFile).sorted().toList();
+                    .filter(Files::isRegularFile)
+                    .sorted()
+                    .toList();
         }
         for (Path file : files) {
             if (Thread.interrupted()) {
@@ -115,15 +166,17 @@ public record ClientScan(GameSetup client, GameSetup server, List<ModFile> mods,
         return new Folder(mods, damaged);
     }
 
-    /** The only loader that can run all of these mods. */
+    /**
+     * The only loader that can run all of these mods.
+     */
     private static Loader commonLoader(List<ModFile> mods) {
         List<Loader> common = Stream.of(Loader.FABRIC, Loader.FORGE, Loader.NEOFORGE)
-                .filter(loader -> mods.stream().allMatch(mod -> canLoad(loader, mod))).toList();
+                .filter(loader -> mods.stream().allMatch(mod -> canLoad(loader, mod)))
+                .toList();
         if (common.isEmpty() && mods.stream().allMatch(mod -> canLoad(Loader.QUILT, mod))) {
             // Quilt also loads mods for Fabric, so only a mod that Fabric cannot load tells them apart.
             return Loader.QUILT;
         }
         return common.size() == 1 ? common.get(0) : Loader.UNKNOWN;
     }
-
 }

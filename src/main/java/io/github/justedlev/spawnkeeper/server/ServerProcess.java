@@ -2,10 +2,10 @@ package io.github.justedlev.spawnkeeper.server;
 
 import io.github.justedlev.spawnkeeper.Configuration;
 import io.github.justedlev.spawnkeeper.UserException;
-import io.github.justedlev.spawnkeeper.files.AppLog;
 import io.github.justedlev.spawnkeeper.files.Eula;
 import io.github.justedlev.spawnkeeper.model.ServerProfile;
 import io.github.justedlev.spawnkeeper.mods.local.ServerSoftware;
+import lombok.extern.slf4j.Slf4j;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -19,10 +19,11 @@ import java.util.List;
 import java.util.Optional;
 import java.util.TreeSet;
 
-/** Runs a server and tracks its state from the process and its log. All methods are thread-safe. */
+/**
+ * Runs a server and tracks its state from the process and its log. All methods are thread-safe.
+ */
+@Slf4j
 public final class ServerProcess {
-
-    private static final AppLog LOG = AppLog.of(ServerProcess.class);
 
     private final Configuration configuration;
     private final ConsoleLog log;
@@ -37,7 +38,9 @@ public final class ServerProcess {
     private boolean saved;
     private boolean savesOnRequest = true;
     private boolean unsupportedJava;
-    /** Without a stable time in between. */
+    /**
+     * Without a stable time in between.
+     */
     private int restartsInRow;
     private int crashes;
     private int automaticRestarts;
@@ -59,36 +62,48 @@ public final class ServerProcess {
         return List.copyOf(players);
     }
 
-    /** The address the server was started with, or empty if it is not active. The file may have changed since. */
+    /**
+     * The address the server was started with, or empty if it is not active. The file may have changed since.
+     */
     public synchronized Optional<ServerAddress> address() {
-        return state.isActive() ? Optional.of(address) : Optional.empty();
+        return Optional.ofNullable(address).filter(current -> state.isActive());
     }
 
     public synchronized Duration uptime() {
         return state.isActive() ? Duration.between(startedAt, Instant.now()) : Duration.ZERO;
     }
 
-    /** When the server was last started, also if it has stopped since. Empty if this application has not started it. */
+    /**
+     * When the server was last started, also if it has stopped since. Empty if this application has not started it.
+     */
     public synchronized Optional<Instant> lastStart() {
         return Optional.ofNullable(startedAt);
     }
 
-    /** How often the server has crashed since this application was started. */
+    /**
+     * How often the server has crashed since this application was started.
+     */
     public synchronized int crashes() {
         return crashes;
     }
 
-    /** How often the server was restarted after a crash since this application was started. */
+    /**
+     * How often the server was restarted after a crash since this application was started.
+     */
     public synchronized int automaticRestarts() {
         return automaticRestarts;
     }
 
-    /** The running process of the server, or empty if the server is not active. */
+    /**
+     * The running process of the server, or empty if the server is not active.
+     */
     synchronized Optional<ProcessHandle> handle() {
-        return state.isActive() ? Optional.of(process.toHandle()) : Optional.empty();
+        return Optional.ofNullable(process).filter(current -> state.isActive()).map(Process::toHandle);
     }
 
-    /** Whether the last launch failed because the server needs a newer Java version. */
+    /**
+     * Whether the last launch failed because the server needs a newer Java version.
+     */
     public synchronized boolean needsNewerJava() {
         return unsupportedJava;
     }
@@ -109,12 +124,16 @@ public final class ServerProcess {
         requestStop();
     }
 
-    /** Whether the server's files are being backed up, restored, or deleted. */
+    /**
+     * Whether the server's files are being backed up, restored, or deleted.
+     */
     public synchronized boolean isReserved() {
         return reserved;
     }
 
-    /** Reserves the server's files. Until {@link #release()}, no server process is launched. */
+    /**
+     * Reserves the server's files. Until {@link #release()}, no server process is launched.
+     */
     synchronized void reserve(boolean onlyStopped) throws UserException {
         if (reserved) {
             throw new UserException("error.server.busy");
@@ -125,7 +144,9 @@ public final class ServerProcess {
         reserved = true;
     }
 
-    /** Reserves the world files of a running server. Returns false if it is not running or already reserved. */
+    /**
+     * Reserves the world files of a running server. Returns false if it is not running or already reserved.
+     */
     synchronized boolean reserveRunning() {
         if (reserved || state != ServerState.RUNNING) {
             return false;
@@ -134,13 +155,17 @@ public final class ServerProcess {
         return true;
     }
 
-    /** Ends the reservation and performs a restart that was waiting for it. */
+    /**
+     * Ends the reservation and performs a restart that was waiting for it.
+     */
     synchronized void release() {
         reserved = false;
         restartIfRequested();
     }
 
-    /** Stops the server and starts it again with the given profile. */
+    /**
+     * Stops the server and starts it again with the given profile.
+     */
     public synchronized void restart(ServerProfile newProfile) {
         if (state.isActive()) {
             profile = newProfile;
@@ -174,7 +199,9 @@ public final class ServerProcess {
         return savesOnRequest;
     }
 
-    /** Asks the server to write the world to disk and waits until it confirms. */
+    /**
+     * Asks the server to write the world to disk and waits until it confirms.
+     */
     public synchronized boolean save(Duration timeout) throws InterruptedException {
         saved = false;
         send("save-all flush");
@@ -243,8 +270,10 @@ public final class ServerProcess {
     }
 
     private void read(Process source) {
-        try (BufferedReader reader = new BufferedReader(
-                new InputStreamReader(source.getInputStream(), StandardCharsets.UTF_8))) {
+        try (
+                BufferedReader reader = new BufferedReader(
+                        new InputStreamReader(source.getInputStream(), StandardCharsets.UTF_8))
+        ) {
             String line;
             while ((line = reader.readLine()) != null) {
                 handle(LogEvents.clean(line));
@@ -320,5 +349,4 @@ public final class ServerProcess {
             }
         }
     }
-
 }

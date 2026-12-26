@@ -19,8 +19,13 @@
 
 /* Layout */
 .title-bar { -fx-background-color: -sk-sidebar; }
-.sidebar { -fx-background-color: -sk-sidebar; -fx-padding: 12 16 16 16; -fx-spacing: 10; }
-.brand { -fx-padding: 0 0 14 4; }
+.brand { -fx-alignment: center-left; -fx-font-size: 14px; -fx-font-weight: bold; -fx-padding: 0 12 0 16; -fx-spacing: 8; }
+.sidebar { -fx-background-color: -sk-sidebar; -fx-min-width: 270; -fx-padding: 4 16 16 16; -fx-pref-width: 270; -fx-spacing: 10; }
+.sidebar:collapsed { -fx-min-width: 76; -fx-padding: 4 8 16 8; -fx-pref-width: 76; }
+/* The same height in both forms, so the list of servers stays where it is. */
+.servers-header { -fx-alignment: center-right; }
+.sidebar:collapsed .servers-header { -fx-alignment: center; }
+.servers-header .mfx-button { -fx-padding: 0.9em 0.538em 0.538em 0.538em; -fx-pref-width: 2.3em; }
 .header { -fx-padding: 20 24 16 24; }
 .dashboard { -fx-padding: 0 24 20 24; -fx-spacing: 12; }
 .page { -fx-padding: 16 24 20 24; }
@@ -38,6 +43,7 @@
 .property-key { -fx-font-family: "Monospaced"; -fx-font-size: 11px; -fx-text-fill: -sk-muted; }
 .dialog-pane .hyperlink { -fx-padding: 2 0 2 0; }
 .hyperlink { -fx-text-fill: -sk-grass; }
+.hyperlink .mfx-font-icon { -mfx-color: -sk-grass; }
 .small-link { -fx-font-size: 11px; -fx-padding: 0; }
 .field-error { -fx-font-size: 12px; -fx-text-fill: -sk-danger; }
 .notice { -fx-background-color: -sk-warning-back; -fx-text-fill: -sk-notice-text; -fx-padding: 12 16 12 16; -fx-background-radius: 12; }
@@ -51,6 +57,11 @@
 .tile.running .mfx-font-icon { -mfx-color: -sk-grass; }
 .tile.starting .mfx-font-icon, .tile.stopping .mfx-font-icon { -mfx-color: -sk-warning; }
 .tile.crashed .mfx-font-icon { -mfx-color: -sk-danger; }
+/* A server in the narrow bar. The badges have a different icon for each state, because colors alone are not enough. */
+.sidebar:collapsed .list-cell { -fx-alignment: center; -fx-padding: 8 0 8 0; }
+.server-icon { -fx-max-height: 34; -fx-max-width: 34; -fx-pref-height: 34; -fx-pref-width: 34; }
+.server-badge { -fx-background-color: -sk-sidebar; -fx-background-radius: 8; -fx-max-height: 16; -fx-max-width: 16; -fx-min-height: 16; -fx-min-width: 16; }
+.tile .server-badge.warning .mfx-font-icon { -mfx-color: -sk-warning; }
 .pill { -fx-background-color: -sk-raised; -fx-background-radius: 20; -fx-padding: 3 12 3 12; -fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: -sk-muted; }
 .pill.running { -fx-background-color: -sk-running-back; }
 .pill.starting, .pill.stopping { -fx-background-color: -sk-warning-back; }
@@ -153,6 +164,20 @@
     -thumb-hover-color: -sk-thumb-hover;
 }
 
+/* The slider for the memory. The outline in the color of the card separates a handle from the bar and the other handle. */
+.ram-value { -fx-alignment: center; -fx-max-width: 96; -fx-min-width: 96; -fx-pref-width: 96; }
+.range-track { -fx-background-color: -sk-thumb; }
+.range-track:marked { -fx-background-color: -sk-warning, -sk-warning-back; -fx-background-insets: 0, 1; }
+.range-bar { -fx-background-color: -sk-grass; }
+.range-bar:marked { -fx-background-color: -sk-warning; }
+.range-handle { -fx-background-color: -sk-surface, -sk-text; -fx-background-insets: -2, 0; -fx-cursor: hand; }
+.range-handle.low { -fx-background-radius: 9 2 2 9, 7 0 0 7; }
+.range-handle.high { -fx-background-radius: 2 9 9 2, 0 7 7 0; }
+.range-handle:hover { -fx-background-color: -sk-surface, -sk-grass; }
+.range-handle:focused { -fx-background-color: -sk-text, -sk-surface, -sk-grass; -fx-background-insets: -4, -2, 0; -fx-view-order: -1; }
+.range-handle.low:focused { -fx-background-radius: 11 4 4 11, 9 2 2 9, 7 0 0 7; }
+.range-handle.high:focused { -fx-background-radius: 4 11 11 4, 2 9 9 2, 0 7 7 0; }
+
 /* Charts */
 .usage-chart { -fx-min-height: 130; -fx-pref-height: 130; }
 .usage-chart .chart-grid { -fx-stroke: -sk-line; -fx-stroke-width: 1; }
@@ -182,7 +207,10 @@
 .menu-item { -fx-background-color: transparent; -fx-background-radius: 7; -fx-padding: 6 10 6 10; }
 .menu-item:focused { -fx-background-color: -sk-hover; }
 .menu-item > .label, .menu-item:focused > .label { -fx-text-fill: -sk-text; }
+.menu-item.danger > .label, .menu-item.danger:focused > .label { -fx-text-fill: -sk-danger; }
 .menu-item:disabled { -fx-opacity: -sk-disabled; }
+/* Gray like the other items, because a dimmed red would still look like a warning. */
+.menu-item.danger:disabled > .label { -fx-text-fill: -sk-text; }
 .menu-item .accelerator-text { -fx-padding: 0 0 0 24; -fx-text-fill: -sk-muted; }
 .context-menu .separator { -fx-padding: 4 8 4 8; }
 .context-menu .separator .line { -fx-border-color: -sk-hover transparent transparent transparent; -fx-border-width: 1 0 0 0; }
@@ -219,7 +247,9 @@
 
 .console { -fx-background-color: -sk-console; -fx-background-radius: 14; }
 .console-options { -fx-border-color: transparent -sk-line transparent transparent; -fx-padding: 8 3 8 3; }
-.console-options .mfx-button, .console-options .toggle-button { -fx-padding: 0.9em 0.538em 0.538em 0.538em; -fx-pref-width: 2.3em; }
+.console-options .mfx-button, .console-options .toggle-button, .players .mfx-button { -fx-padding: 0.9em 0.538em 0.538em 0.538em; -fx-pref-width: 2.3em; }
+.players { -fx-padding: 8 16 16 16; }
+.players:collapsed { -fx-padding: 8 8 16 8; }
 .console-find { -fx-border-color: transparent transparent -sk-line transparent; -fx-padding: 6 8 6 8; }
 .console-find .label { -fx-padding: 0 8 0 8; }
 .console-match { -fx-fill: -sk-match; -fx-stroke: null; }

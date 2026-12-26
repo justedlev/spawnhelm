@@ -34,10 +34,14 @@ import java.util.function.UnaryOperator;
 public final class AppStorage {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
-    /** Set by {@code packaging/build-installer.sh} to the application folder, only in the portable version. */
+    /**
+     * Set by {@code packaging/build-installer.sh} to the application folder, only in the portable version.
+     */
     private static final String PORTABLE_PROPERTY = "spawnkeeper.portable";
     private static final String SERVERS = "servers.json";
-    /** Separate from the servers, so that an older version, which does not know these settings, keeps them. */
+    /**
+     * Separate from the servers, so that an older version, which does not know these settings, keeps them.
+     */
     private static final String BACKUPS = "backups.json";
     private static final String SETTINGS = "settings.json";
     private static final String LOCK = "spawnkeeper.lock";
@@ -48,11 +52,19 @@ public final class AppStorage {
      * @param checkReleases whether to look for a newer version of the application at the start
      * @param theme         the look of the application. One from a newer version counts as not chosen
      * @param wrapLines     whether long lines in the console continue on the next row
+     * @param showPlayers   whether the list of players next to the console is open
+     * @param showServers   whether the list of servers is open, and not only a narrow bar
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record Settings(String language, Map<String, String> shortcuts, Boolean checkReleases,
-                           @JsonFormat(with = JsonFormat.Feature.READ_UNKNOWN_ENUM_VALUES_AS_NULL) Theme theme,
-                           Boolean wrapLines) {
+    public record Settings(
+            String language,
+            Map<String, String> shortcuts,
+            Boolean checkReleases,
+            @JsonFormat(with = JsonFormat.Feature.READ_UNKNOWN_ENUM_VALUES_AS_NULL) Theme theme,
+            Boolean wrapLines,
+            Boolean showPlayers,
+            Boolean showServers
+    ) {
 
         public Settings {
             // Files from older versions do not contain all values.
@@ -60,40 +72,57 @@ public final class AppStorage {
             checkReleases = checkReleases == null || checkReleases;
             theme = theme == null ? Theme.DARK : theme;
             wrapLines = wrapLines == null || wrapLines;
+            showPlayers = showPlayers == null || showPlayers;
+            showServers = showServers == null || showServers;
         }
 
         public Settings withLanguage(String language) {
-            return new Settings(language, shortcuts, checkReleases, theme, wrapLines);
+            return new Settings(language, shortcuts, checkReleases, theme, wrapLines, showPlayers, showServers);
         }
 
         public Settings withShortcuts(Map<String, String> shortcuts) {
-            return new Settings(language, shortcuts, checkReleases, theme, wrapLines);
+            return new Settings(language, shortcuts, checkReleases, theme, wrapLines, showPlayers, showServers);
         }
 
         public Settings withCheckReleases(boolean checkReleases) {
-            return new Settings(language, shortcuts, checkReleases, theme, wrapLines);
+            return new Settings(language, shortcuts, checkReleases, theme, wrapLines, showPlayers, showServers);
         }
 
         public Settings withTheme(Theme theme) {
-            return new Settings(language, shortcuts, checkReleases, theme, wrapLines);
+            return new Settings(language, shortcuts, checkReleases, theme, wrapLines, showPlayers, showServers);
         }
 
         public Settings withWrapLines(boolean wrapLines) {
-            return new Settings(language, shortcuts, checkReleases, theme, wrapLines);
+            return new Settings(language, shortcuts, checkReleases, theme, wrapLines, showPlayers, showServers);
         }
 
+        public Settings withShowPlayers(boolean showPlayers) {
+            return new Settings(language, shortcuts, checkReleases, theme, wrapLines, showPlayers, showServers);
+        }
+
+        public Settings withShowServers(boolean showServers) {
+            return new Settings(language, shortcuts, checkReleases, theme, wrapLines, showPlayers, showServers);
+        }
     }
 
     private final Path directory;
-    /** Where new servers are created unless the user chooses another place. */
+    /**
+     * Where new servers are created unless the user chooses another place.
+     */
     @Getter
     private final Path serversDirectory;
-    /** The folder of the portable version, or null if the application is installed. */
+    /**
+     * The folder of the portable version, or null if the application is installed.
+     */
     private final Path portableRoot;
-    /** Kept for as long as this object exists, because an unreachable channel is closed and loses its lock. */
+    /**
+     * Kept for as long as this object exists, because an unreachable channel is closed and loses its lock.
+     */
     private FileChannel lockChannel;
 
-    /** The storage for this copy of the application: its own folder if it is portable, or the home folder. */
+    /**
+     * The storage for this copy of the application: its own folder if it is portable, or the home folder.
+     */
     public static AppStorage create() {
         String root = System.getProperty(PORTABLE_PROPERTY);
         return root == null ? inHome(Path.of(System.getProperty("user.home"))) : portable(Path.of(root));
@@ -108,24 +137,34 @@ public final class AppStorage {
         return new AppStorage(root.resolve("data"), root.resolve("servers"), root);
     }
 
-    /** Where {@link AppLog} writes its files. */
+    /**
+     * Where {@link LogSystem} writes its files.
+     */
     public Path logDirectory() {
         return directory;
     }
 
-    /** Where the user can change the technical settings. The file does not exist unless the user creates it. */
+    /**
+     * Where the user can change the technical settings. The file does not exist unless the user creates it.
+     */
     public Path configurationFile() {
         return directory.resolve(Configuration.FILE);
     }
 
-    /** Folders that hold more than one server. Neither they nor the folders around them can be deleted as a server. */
+    /**
+     * Folders that hold more than one server. Neither they nor the folders around them can be deleted as a server.
+     */
     public List<Path> protectedFolders() {
         Path home = portableRoot == null ? directory.getParent() : Path.of(System.getProperty("user.home"));
-        return List.of(directory, serversDirectory, portableRoot == null ? home : portableRoot, home,
-                home.resolve("Desktop"), home.resolve("Documents"), home.resolve("Downloads"));
+        return List.of(
+                directory, serversDirectory, portableRoot == null ? home : portableRoot, home,
+                home.resolve("Desktop"), home.resolve("Documents"), home.resolve("Downloads")
+        );
     }
 
-    /** Fails if the portable version is in a folder where it cannot save anything. */
+    /**
+     * Fails if the portable version is in a folder where it cannot save anything.
+     */
     public void checkWritable() throws UserException {
         if (portableRoot == null) {
             return;
@@ -173,22 +212,32 @@ public final class AppStorage {
         if (!Files.exists(file)) {
             return List.of();
         }
-        List<ServerProfile> servers = MAPPER.readValue(file.toFile(), new TypeReference<>() {
-        });
+        List<ServerProfile> servers = MAPPER.readValue(
+                file.toFile(), new TypeReference<>() {
+                }
+        );
         return portableRoot == null ? servers : servers.stream()
-                .map(server -> withPaths(server, this::fromPortable)).toList();
+                .map(server -> withPaths(server, this::fromPortable))
+                .toList();
     }
 
     public void saveServers(List<ServerProfile> servers) throws IOException {
-        write(SERVERS, portableRoot == null ? servers : servers.stream()
-                .map(server -> withPaths(server, this::toPortable)).toList());
+        write(
+                SERVERS, portableRoot == null ? servers : servers.stream()
+                        .map(server -> withPaths(server, this::toPortable))
+                        .toList()
+        );
     }
 
-    /** Returns the settings of the automatic backups by server ID. Servers without an entry have none. */
+    /**
+     * Returns the settings of the automatic backups by server ID. Servers without an entry have none.
+     */
     public Map<String, BackupSchedule> loadBackupSchedules() throws IOException {
         Path file = directory.resolve(BACKUPS);
-        return Files.exists(file) ? MAPPER.readValue(file.toFile(), new TypeReference<>() {
-        }) : Map.of();
+        return Files.exists(file) ? MAPPER.readValue(
+                file.toFile(), new TypeReference<>() {
+                }
+        ) : Map.of();
     }
 
     public void saveBackupSchedules(Map<String, BackupSchedule> schedules) throws IOException {
@@ -216,7 +265,7 @@ public final class AppStorage {
         Path file = directory.resolve(SETTINGS);
         return Files.exists(file)
                 ? MAPPER.readValue(file.toFile(), Settings.class)
-                : new Settings(Locale.getDefault().toLanguageTag(), Map.of(), true, Theme.DARK, true);
+                : new Settings(Locale.getDefault().toLanguageTag(), Map.of(), true, Theme.DARK, true, true, true);
     }
 
     public void saveSettings(Settings settings) throws IOException {
@@ -224,8 +273,9 @@ public final class AppStorage {
     }
 
     private void write(String name, Object value) throws IOException {
-        SafeFiles.write(directory.resolve(name),
-                MAPPER.writerWithDefaultPrettyPrinter().writeValueAsBytes(value));
+        SafeFiles.write(
+                directory.resolve(name),
+                MAPPER.writerWithDefaultPrettyPrinter().writeValueAsBytes(value)
+        );
     }
-
 }

@@ -2,8 +2,8 @@ package io.github.justedlev.spawnkeeper;
 
 import io.github.justedlev.spawnkeeper.download.ReleaseCheck;
 import io.github.justedlev.spawnkeeper.download.VersionCatalog;
-import io.github.justedlev.spawnkeeper.files.AppLog;
 import io.github.justedlev.spawnkeeper.files.AppStorage;
+import io.github.justedlev.spawnkeeper.files.LogSystem;
 import io.github.justedlev.spawnkeeper.model.Theme;
 import io.github.justedlev.spawnkeeper.mods.catalog.ModCatalog;
 import io.github.justedlev.spawnkeeper.mods.catalog.ServerMods;
@@ -32,6 +32,7 @@ import javafx.scene.Scene;
 import javafx.scene.image.Image;
 import javafx.scene.text.Font;
 import javafx.stage.Stage;
+import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
 import java.time.Clock;
@@ -39,18 +40,21 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+@Slf4j
 public class SpawnkeeperApplication extends Application {
 
-    private static final AppLog LOG = AppLog.of(SpawnkeeperApplication.class);
-
     private final AppStorage storage = AppStorage.create();
-    /** Mistakes in the file have already been logged at the start of the program. */
+    /**
+     * Mistakes in the file have already been logged at the start of the program.
+     */
     private final Configuration configuration = Configuration.load(storage.configurationFile()).configuration();
     private final VersionCatalog catalog = new VersionCatalog(configuration);
     private final ServerMods mods = new ServerMods(new ModCatalog(configuration));
     private final Background background = new Background();
-    private final BackupScheduler scheduler = new BackupScheduler(Clock.systemDefaultZone(),
-            configuration.backupRetryDelay());
+    private final BackupScheduler scheduler = new BackupScheduler(
+            Clock.systemDefaultZone(),
+            configuration.backupRetryDelay()
+    );
     private ServerManager manager;
     private UsageMonitor usage;
     private MainController controller;
@@ -68,7 +72,7 @@ public class SpawnkeeperApplication extends Application {
             settings = storage.loadSettings();
             manager = new ServerManager(storage, configuration);
         } catch (IOException e) {
-            LOG.error(e);
+            LOG.error("The application cannot start", e);
             // Continuing with an empty list would overwrite the saved servers.
             Texts texts = new Texts("en");
             new Dialogs(null, texts, createThemes(Theme.DARK)).error(texts.get("error.startup", e.getMessage()));
@@ -85,11 +89,15 @@ public class SpawnkeeperApplication extends Application {
         Runtime.getRuntime().addShutdownHook(new Thread(manager::stopAll));
 
         for (String style : List.of("Regular", "Bold")) {
-            Font.loadFont(MFXButton.class.getResourceAsStream(
-                    "/io/github/palexdev/materialfx/fonts/OpenSans/OpenSans-" + style + ".ttf"), 13);
+            Font.loadFont(
+                    MFXButton.class.getResourceAsStream(
+                            "/io/github/palexdev/materialfx/fonts/OpenSans/OpenSans-" + style + ".ttf"), 13
+            );
         }
-        releaseNotice = new ReleaseNotice(new ReleaseCheck(configuration), background, settings.checkReleases(),
-                enabled -> saveOrShowError(settings.withCheckReleases(enabled)));
+        releaseNotice = new ReleaseNotice(
+                new ReleaseCheck(configuration), background, settings.checkReleases(),
+                enabled -> saveOrShowError(settings.withCheckReleases(enabled))
+        );
         themes = createThemes(settings.theme());
         TitleBars.extend(stage);
         // Still shown in the task bar.
@@ -113,21 +121,33 @@ public class SpawnkeeperApplication extends Application {
     private void checkBackups() {
         List<Server> servers = manager.servers();
         // Failures are kept in the servers, where the window finds them.
-        background.run(() -> {
-            scheduler.check(servers);
-            return null;
-        }, result -> { }, error -> { });
+        background.run(
+                () -> {
+                    scheduler.check(servers);
+                    return null;
+                }, result -> {
+                }, error -> {
+                }
+        );
     }
 
-    /** The language and the theme for errors that appear before the settings are loaded. */
+    /**
+     * The language and the theme for errors that appear before the settings are loaded.
+     */
     private AppStorage.Settings savedSettings() {
-        return Try.of(storage::loadSettings).recover(IOException.class,
-                e -> new AppStorage.Settings("en", Map.of(), true, Theme.DARK, true)).get();
+        return Try.of(storage::loadSettings)
+                .recover(
+                        IOException.class,
+                        e -> new AppStorage.Settings("en", Map.of(), true, Theme.DARK, true, true, true)
+                )
+                .get();
     }
 
     private Themes createThemes(Theme theme) {
-        return new Themes(theme, Platform.getPreferences().colorSchemeProperty(),
-                chosen -> saveOrShowError(settings.withTheme(chosen)));
+        return new Themes(
+                theme, Platform.getPreferences().colorSchemeProperty(),
+                chosen -> saveOrShowError(settings.withTheme(chosen))
+        );
     }
 
     private void show(String language) throws IOException {
@@ -135,11 +155,15 @@ public class SpawnkeeperApplication extends Application {
             controller.dispose();
         }
         Texts texts = new Texts(language);
-        UiContext context = new UiContext(configuration, manager, storage.serversDirectory(), catalog, mods,
+        UiContext context = new UiContext(
+                configuration, manager, storage.serversDirectory(), catalog, mods,
                 background, texts, new Dialogs(stage, texts, themes),
                 uri -> getHostServices().showDocument(uri), this::changeLanguage, settings.shortcuts(),
                 shortcuts -> saveOrShowError(settings.withShortcuts(shortcuts)), settings.wrapLines(),
-                wrap -> saveOrShowError(settings.withWrapLines(wrap)), themes, releaseNotice);
+                wrap -> saveOrShowError(settings.withWrapLines(wrap)), settings.showPlayers(),
+                show -> saveOrShowError(settings.withShowPlayers(show)), settings.showServers(),
+                show -> saveOrShowError(settings.withShowServers(show)), themes, releaseNotice
+        );
         FXMLLoader loader = new FXMLLoader(getClass().getResource("/gui/main.fxml"), texts.bundle());
         loader.setControllerFactory(type -> create(type, context));
         Parent root = loader.load();
@@ -204,7 +228,7 @@ public class SpawnkeeperApplication extends Application {
 
     static void startLog(AppStorage storage) {
         Configuration.Loaded loaded = Configuration.load(storage.configurationFile());
-        AppLog.start(storage.logDirectory(), loaded.configuration());
+        LogSystem.start(storage.logDirectory(), loaded.configuration());
         // Only the packaged jar file knows its version.
         String version = SpawnkeeperApplication.class.getPackage().getImplementationVersion();
         LOG.info("Spawnkeeper " + (version == null ? "(development version)" : version) + " started, Java "
@@ -212,5 +236,4 @@ public class SpawnkeeperApplication extends Application {
                 + System.getProperty("os.version"));
         loaded.problems().forEach(LOG::warn);
     }
-
 }

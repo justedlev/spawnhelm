@@ -1,7 +1,9 @@
 # User guide
 
 - [Create a server](#create-a-server)
+- [Import from a Minecraft client](#import-from-a-minecraft-client)
 - [Add a server you already have](#add-a-server-you-already-have)
+- [Move a server to another computer](#move-a-server-to-another-computer)
 - [Start and stop](#start-and-stop)
 - [Dashboard](#dashboard)
 - [Invite players](#invite-players)
@@ -83,6 +85,45 @@ The new server gets the first free port, starting from 25565, that no other serv
 other than 25565 to the address, for example `192.168.1.5:25566`. The dashboard shows
 [the whole address](#invite-players) and copies it.
 
+## Import from a Minecraft client
+
+Spawnkeeper can create a server that fits the Minecraft client you play with: with the same version and mod loader, the
+mods that the server needs, and a copy of one of your single-player worlds.
+
+1. If you want to copy a world, close it in Minecraft.
+2. Click **Import from client**.
+3. Choose the folder of your client. Spawnkeeper suggests the usual places of the official launcher, Prism Launcher,
+   MultiMC, the Modrinth App, and CurseForge. For others, click **Browse** and choose the game folder.
+4. Choose a world, or **New world**. The one you played last is selected at first. Below it, you see when you played it,
+   its game mode, and its folder.
+5. Check the server type and the version, which Spawnkeeper suggests. You can choose Vanilla, Fabric, Quilt, Forge, or
+   NeoForge.
+6. Check the mods. Spawnkeeper copies those that say that the server needs them, together with the mods they need. To
+   create the server without mods, turn off the switch.
+7. Check the name and the location, and click **Create server**.
+
+Some mods do not clearly say whether the server needs them, which is common for Forge and NeoForge. When the server is
+ready, Spawnkeeper asks whether you want to [choose them](#add-mods-from-your-client).
+
+Spawnkeeper never changes the client, does not start the new server, and does not accept the Minecraft EULA for you. If
+you cancel or something fails, it deletes the unfinished server.
+
+**The version.** An older version of Minecraft can damage a world, so the list only has the version that saved the world
+and later ones. A later version upgrades the copy when the server starts for the first time. Your own world stays as it
+is. Minecraft 1.8 and earlier do not save their version in the world. In this case, choose it yourself, and do not choose
+one that is older than the version you played with.
+
+**The world.** The server gets the seed, difficulty, game mode, and hardcore mode of the world. Spawnkeeper refuses a
+world that is open in Minecraft. Versions before 1.16 do not show that a world is open, so close it yourself. If a file
+changes during the copy, Spawnkeeper stops and creates nothing.
+
+**Your inventory.** Minecraft can keep your inventory, position, and other progress in a part of the world that servers
+do not read. The window tells you before the copy if this is the case. You then start on the server like a new player, but
+your buildings and chests are all there. To keep important items, put them into a chest before you copy the world.
+
+**What is not copied.** The settings of mods in the `config` folder, resource packs, and the list of servers in the
+client stay where they are. Copy the settings of mods yourself if you have changed them.
+
 ## Add a server you already have
 
 Click **Add existing** and choose the server's `.jar` file. The files stay where they are.
@@ -103,6 +144,51 @@ made to the script, such as another Java, do not apply. Set them in **Launch set
 
 Options for Java in `user_jvm_args.txt` still apply, except the memory: Spawnkeeper takes it over when you add the server,
 and then only **Launch settings** counts. If an option is in both places, **Launch settings** wins.
+
+## Move a server to another computer
+
+Spawnkeeper can save a whole server as one `.zip` file and import it on another computer.
+
+### Export a server
+
+1. Stop the server.
+2. Choose **Export server** in the **Server** menu or in the [menu of the server](#menu-of-a-server).
+3. Choose whether to include the `backups` and `logs` folders. Both are left out at first. The window shows how large
+   the files are before they are compressed.
+4. Click **Export** and choose where to save the file. It cannot be in a folder that is exported itself.
+
+The file contains the settings that you last saved in **Launch settings**, the schedule of the automatic backups, and
+everything else in the folder of the server. If you added a server from a folder with other files, these are in it too.
+
+**The file can contain private data:** passwords, such as `rcon.password` in `server.properties`, IP addresses, and
+names of players. Only give it to people you trust, and do not publish it.
+
+If the folder contains links, the file contains what they lead to. If a link is broken, or leads to a folder around the
+server, nothing is exported, and a message names the link.
+
+### Import a server
+
+**Only import a file from somebody you trust.** A server is a program that can do anything on your computer that you can
+do.
+
+1. Open the application menu and choose **File** > **Import server**. This is not the same as
+   [**Add existing**](#add-a-server-you-already-have), which adds a server from a folder on this computer.
+2. Choose the file. Spawnkeeper shows its server file, memory, and arguments. Nothing has been written yet.
+3. Check the name and the place, and click **Import**. Spawnkeeper creates a new folder with the name of the server.
+
+The server is added to the list, but not started. Some settings only fit the old computer, so Spawnkeeper changes them:
+
+- **Java program:** the server uses the same Java as Spawnkeeper. If it needs another one, choose it in **Launch
+  settings**.
+- **Memory:** the limit is lowered if it would leave less than 2 GB for your system.
+- **Port:** the server gets another port if a server in the list already uses its port.
+- **Address:** `server-ip` is cleared if this computer does not have the address.
+- **Minecraft EULA:** Spawnkeeper asks you to accept it at the first start, even if it was accepted before.
+
+Start scripts in the folder still contain the paths of the old computer, so create them again.
+
+If you cancel an export or import, or if it fails, Spawnkeeper deletes the unfinished file or folder. A file from a
+newer version of Spawnkeeper may need that version.
 
 ## Start and stop
 
@@ -126,6 +212,23 @@ which shows the dashboard or a tab of the server. Actions that are not possible 
 
 An action always applies to the server you clicked, and selects it. If the server you were working on has unsaved
 changes, Spawnkeeper asks about them first. If you then choose **Keep editing**, nothing happens to either server.
+
+### Collapse the list of servers
+
+To make more room for the console and the settings, click the arrow button above the list of servers, or choose
+**View** > **Collapse the list of servers**. A narrow bar stays with one icon for each server:
+
+- The letters are the first ones of the first two words of its name, for example `SW` for "Survival world". Point to the
+  icon to see the whole name and the state.
+- The small icon in the lower corner shows the state: a triangle for running, a square for stopped, an arrow up for
+  starting, an arrow down for stopping, and a cross for crashed.
+- A warning sign in the upper corner means that there is a problem with the automatic backups.
+
+You can select a server and open its menu as in the full list. The buttons below, such as **New server**, show only
+their icons, and so does the link to a [new version](#new-versions). Click the arrow button again to expand the list.
+The choice stays after a restart.
+
+The action has no keyboard shortcut at first, but you can [give it one](#application-menu).
 
 ## Dashboard
 
@@ -237,9 +340,15 @@ The buttons on the left side of the console, and the menu that opens when you ri
 - **Find in console** (Ctrl+F) marks a text in all lines that contain it. Press Enter or F3 to go to the next line,
   and Shift+Enter or Shift+F3 to go to the previous one. Uppercase and lowercase letters are the same. Press Esc to
   close the search.
-- **Only warnings and errors** hides all other lines, also your commands and the answers to them. Lines that belong to
-  an error, such as the rest of a stack trace, stay visible. Turn it off to see all lines again. If you select a line
-  first, it stays in view, so you can read what happened before it. The search only finds lines that are not hidden.
+- **Only warnings and errors** (the filter button) hides all other lines. While any lines are hidden, the button stays
+  pressed. Click it again to see all lines.
+- **Shown levels** (the button below the filter) lets you choose the levels yourself: **Errors**, **Warnings**,
+  **Information**, **Debug**, and **Other** for lines without a level. You can combine them, for example to hide only
+  the debug lines. **Show all lines** turns the filter off.
+  - Lines that belong to a warning or an error, such as the rest of a stack trace, are shown and hidden with it.
+  - Commands are always shown, so you can see what happened after them. The answers have a level and can be hidden.
+  - If you select a line first, it stays in view, so you can read what happened before it. The search only finds lines
+    that are not hidden.
 - **Copy all lines** and **Save as file** include the lines that are hidden. The output can contain IP addresses and
   names of players, so check it before you share it.
 - **Open logs folder** shows the complete log files. The folder does not exist before the first start, and Minecraft
@@ -257,6 +366,10 @@ wrapped line is still copied as one line.
 The console follows new lines while it shows the newest one. If you scroll up to read older lines, it stays there.
 Select **Go to end**, scroll back, or send a command to follow new lines again. A line that you found also stays in view
 until you do this or close the search.
+
+The players online are listed next to the console. To give the console more space, click the arrow button above the list.
+Then only the number of players is shown. Click the button again to expand the list. The choice applies to all servers
+and stays after a restart.
 
 Before Minecraft 1.6, a player whom you kick or ban stays in the list until the server stops or they join and leave
 again.
@@ -295,10 +408,10 @@ its first start, because the server creates the rest itself.
 
 | Setting | What it does |
 |---|---|
-| Starting memory, Maximum memory | How much memory the server gets, in megabytes. Leave some for your system and the game. |
+| Memory | How much memory the server gets. Drag the left handle for the starting memory and the right one for the maximum, or select a handle and use the arrow keys. For an exact value, type it next to the slider, for example `3000 MB` or `2.5 GB`. A number without a unit is in megabytes. The marked part at the end leaves less than 2 GB for your system. If you also play on this computer, leave more. |
 | Server file | The `.jar` file to run. To update a server, back up the world, put the new file in the server's folder, and choose it here. For Forge and NeoForge, this is `run.sh` or `run.bat`: run the new installer in the same folder, and Spawnkeeper starts the new version. |
 | Java program | The Java that runs this server. Leave it empty to use the same one as Spawnkeeper. |
-| Java arguments | Additional options for Java, for example `-XX:+UseZGC` or `-Dname=value`. Set the memory with the two settings above, not here. |
+| Java arguments | Additional options for Java, for example `-XX:+UseZGC` or `-Dname=value`. Set the memory with the slider above, not here. |
 | Server arguments | Additional options for the server, for example `--port 25566`. |
 | Restart automatically after a crash | Restarts up to 3 times in a row. The count starts again after 10 minutes without a crash. You can [change both numbers](#technical-settings). |
 | Skip the 20-second wait | Starts an outdated server version without its warning delay. |
@@ -344,8 +457,16 @@ running, but if the server stops or crashes meanwhile, no backup is made. If a [
 message asks you to stop it first. A backup contains
 the Overworld, the Nether, and the End, but not plugins, mods, or settings.
 
-To restore a backup, stop the server, select the backup, and click **Restore**. The current world is not deleted: it
-moves to a `before-restore-...` folder inside `backups`.
+To restore a backup, stop the server, select the backup, and click **Restore**. Then choose what happens to the current
+world, including its Nether and End:
+
+- **Keep the current world** moves it to a `before-restore-...` folder inside `backups`. This is always selected first.
+- **Overwrite the current world** deletes it permanently, after you confirm it once more. Use this if you do not need the
+  world and want to save space. It only works with a complete backup that contains the current world and nothing else.
+
+In both cases, the backup is extracted before the current world is touched, so the disk needs enough free space for both
+worlds. If the restore fails, the current world stays. If an overwritten world cannot be deleted completely, the backup
+is still restored, and the rest stays in the list as a `before-restore-...` folder that you can delete later.
 
 The world folder can be a link, for example to another disk, and can contain links:
 
@@ -353,7 +474,7 @@ The world folder can be a link, for example to another disk, and can contain lin
   or its backups, no backup is made, and a message names the link.
 - A restore puts a normal folder in the server's folder, not on the other disk. Only the link moves to the
   `before-restore-...` folder, and the files it leads to stay where they are. To return to the previous world, move the
-  link back. A link with a relative path does not work until then.
+  link back. A link with a relative path does not work until then. If you overwrite the world, only the link is deleted.
 
 The tab shows the size of each backup and of all of them together. It also lists the `before-restore-...` folders, which
 can take up as much space as the world itself. Spawnkeeper cannot restore them. To return to a previous world, stop the
@@ -465,7 +586,8 @@ remove those that you have removed from the server.
 ## Add mods from your client
 
 If you already play with mods, Spawnkeeper can copy the ones that the server needs too. The server must have a mod
-loader, such as Fabric. An official Mojang server ignores mods. A Quilt server can also use mods for Fabric.
+loader, such as Fabric. An official Mojang server ignores mods. A Quilt server can also use mods for Fabric. If you do not
+have a server yet, [create one from the client](#import-from-a-minecraft-client).
 
 1. Stop the server, open the application menu, and choose **Server** > **Add mods from a client**.
 2. Choose the folder of your Minecraft client. Spawnkeeper suggests the usual places of the official launcher, Prism
@@ -491,14 +613,14 @@ mods, which are usually in the `config` folder.
 
 ## Application menu
 
-The button in the upper-left corner of the window opens the application menu.
+The button on the right side of the title bar opens the application menu.
 
 | Menu | What it contains |
 |---|---|
-| File | Create or add a server, save the changes in the open tab, and exit |
+| File | Create, add, or import a server, save the changes in the open tab, and exit |
 | Edit | Undo, redo, cut, copy, paste, and select all, for text fields and the console, and the search in the console |
-| View | The dashboard, the tabs, and full screen |
-| Server | Start, stop, back up, remove, or delete the selected server, and more |
+| View | The dashboard, the tabs, [collapsing the list of servers](#collapse-the-list-of-servers), and full screen |
+| Server | Start, stop, back up, export, remove, or delete the selected server, and more |
 | Window | Minimize and maximize |
 | Language | The available languages |
 | Theme | The look of Spawnkeeper: **System**, **Light**, or **Dark** |
@@ -594,12 +716,13 @@ Some values that rarely need a change are not in the window. To change them:
 | `console.lines` | 5000 | How many lines the console shows |
 | `usage.interval-millis` | 1000 | Time between two measurements of the resource usage |
 | `folder.open-timeout-seconds` | 10 | How long to wait on Linux for the program that opens a folder |
-| `log.file-size-kb` | 1024 | Size of one log file |
-| `log.files` | 2 | Number of log files |
-| `log.level` | `INFO` | The lowest level that is written to the log file: `ERROR`, `WARN`, `INFO`, or `DEBUG`. `DEBUG` writes the most |
+| `logging.file-size-kb` | 1024 | Size of one log file |
+| `logging.files` | 2 | Number of log files |
+| `logging.level` | `INFO` | The lowest level that is written to the log file: `ERROR`, `WARN`, `INFO`, or `DEBUG`. `DEBUG` writes the most |
 
 If a name is wrong or a value cannot be used, Spawnkeeper uses the default and writes a warning to its log file. The
-[default file](../src/main/resources/spawnkeeper.properties) shows which values are allowed.
+[default file](../src/main/resources/spawnkeeper.properties) shows which values are allowed. The names `log.level`,
+`log.files`, and `log.file-size-kb` from version 1.1.0 and earlier still work.
 
 **Only enter addresses you trust.** The services decide which server files are downloaded, and these programs run on
 your computer. Addresses must start with `https://`. Mod files always come from Modrinth's own file server.
@@ -635,7 +758,7 @@ and folders, but lines from older versions can contain folder names, which often
 Each line shows the time, the level, the process ID, the thread, the part of Spawnkeeper, and the message:
 
 ```text
-2026-01-15T12:00:00.123+02:00  INFO 12345 --- [spawnkeeper] [           main] i.g.j.s.SpawnkeeperApplication           : Spawnkeeper started
+2026-01-15T12:00:00.123+02:00  INFO 12345 --- [           main] i.g.j.s.SpawnkeeperApplication           : Spawnkeeper started
 ```
 
 A server appears as `Server` with 8 characters, for example `Server 3f2a9c1e`. To find out which one it is, search for

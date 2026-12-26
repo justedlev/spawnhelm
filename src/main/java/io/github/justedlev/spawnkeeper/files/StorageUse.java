@@ -1,5 +1,7 @@
 package io.github.justedlev.spawnkeeper.files;
 
+import io.github.justedlev.spawnkeeper.UserException;
+
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
@@ -7,6 +9,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /**
  * How much space a server uses, in bytes. What is not known is empty, for example the size of a world that is a link:
@@ -19,8 +22,12 @@ import java.util.Set;
  */
 public record StorageUse(OptionalLong worlds, OptionalLong backups, OptionalLong total, OptionalLong free) {
 
-    public static final StorageUse UNKNOWN = new StorageUse(OptionalLong.empty(), OptionalLong.empty(),
-            OptionalLong.empty(), OptionalLong.empty());
+    private static final long MEGABYTE = 1024 * 1024;
+
+    public static final StorageUse UNKNOWN = new StorageUse(
+            OptionalLong.empty(), OptionalLong.empty(),
+            OptionalLong.empty(), OptionalLong.empty()
+    );
 
     /**
      * Measures the folder of a server, which can take long. Files that disappear meanwhile are left out. Interrupting
@@ -67,11 +74,41 @@ public record StorageUse(OptionalLong worlds, OptionalLong backups, OptionalLong
             }
         }
         // Without a world, the server has not created it yet, or it is in a place that is not recognized.
-        return new StorageUse(worldFound && !worldLinked ? OptionalLong.of(worlds) : OptionalLong.empty(),
-                backupsLinked ? OptionalLong.empty() : OptionalLong.of(backups), OptionalLong.of(total), free(folder));
+        return new StorageUse(
+                sizeIf(worldFound && !worldLinked, worlds), sizeIf(!backupsLinked, backups),
+                OptionalLong.of(total), free(folder)
+        );
     }
 
-    private static OptionalLong free(Path folder) {
+    private static OptionalLong sizeIf(boolean known, long size) {
+        if (!known) {
+            return OptionalLong.empty();
+        }
+        return OptionalLong.of(size);
+    }
+
+    /**
+     * Fails if new files would not leave enough free space on the disk.
+     *
+     * @param folder where the files are going to be. It can be missing.
+     */
+    public static void checkSpace(Path folder, long size) throws UserException {
+        OptionalLong free = Stream.iterate(folder.toAbsolutePath(), path -> path != null, Path::getParent)
+                .filter(Files::isDirectory)
+                .findFirst()
+                .map(StorageUse::free)
+                .orElseGet(OptionalLong::empty);
+        // Some drives do not tell how much space is free, which is no reason to refuse.
+        checkSpace(size, free.orElse(Long.MAX_VALUE));
+    }
+
+    static void checkSpace(long size, long free) throws UserException {
+        if (size > free - ServerArchive.FREE_RESERVE) {
+            throw new UserException("error.client.space", Math.ceilDiv(size, MEGABYTE), Math.max(0, free) / MEGABYTE);
+        }
+    }
+
+    static OptionalLong free(Path folder) {
         try {
             return OptionalLong.of(Files.getFileStore(folder).getUsableSpace());
         } catch (IOException e) {
@@ -79,5 +116,4 @@ public record StorageUse(OptionalLong worlds, OptionalLong backups, OptionalLong
             return OptionalLong.empty();
         }
     }
-
 }

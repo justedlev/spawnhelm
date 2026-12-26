@@ -15,7 +15,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-/** Finds the mods that other mods need, and collects what the user should know about them. */
+/**
+ * Finds the mods that other mods need, and collects what the user should know about them.
+ */
 @RequiredArgsConstructor
 final class ModLookup {
 
@@ -25,7 +27,9 @@ final class ModLookup {
     private final Map<String, ModVersion> pinned = new HashMap<>();
     private final List<Notice> notices = new ArrayList<>();
 
-    /** Returns the project a dependency belongs to, or nothing if it is not in the catalog. */
+    /**
+     * Returns the project a dependency belongs to, or nothing if it is not in the catalog.
+     */
     Optional<String> project(Dependency dependency) throws IOException, InterruptedException, UserException {
         if (dependency.projectId() != null || dependency.versionId() == null) {
             return Optional.ofNullable(dependency.projectId());
@@ -33,18 +37,29 @@ final class ModLookup {
         return pinned(dependency).map(ModVersion::projectId);
     }
 
-    /** Returns the versions of the dependency that fit: the one its author chose, or else all, best first. */
+    /**
+     * Returns the versions of the dependency that fit: the one its author chose, or else all, best first.
+     */
     List<ModVersion> candidates(String project, Dependency dependency)
             throws IOException, InterruptedException, UserException {
-        Optional<ModVersion> chosen = dependency.versionId() == null ? Optional.empty() : pinned(dependency)
+        Optional<ModVersion> chosen = pinned(dependency)
                 .filter(version -> version.projectId().equals(project) && version.file() != null
                         && version.fits(target));
-        return chosen.isPresent() ? List.of(chosen.get()) : catalog.versions(project, target);
+        if (chosen.isPresent()) {
+            return List.of(chosen.get());
+        }
+        return catalog.versions(project, target);
     }
 
+    /**
+     * Returns the version that the author of the mod chose, or nothing if there is none or it is not in the catalog.
+     */
     private Optional<ModVersion> pinned(Dependency dependency)
             throws IOException, InterruptedException, UserException {
         String id = dependency.versionId();
+        if (id == null) {
+            return Optional.empty();
+        }
         if (!pinned.containsKey(id)) {
             pinned.put(id, catalog.versions(List.of(id)).get(id));
         }
@@ -80,5 +95,4 @@ final class ModLookup {
     List<Notice> notices() {
         return List.copyOf(notices);
     }
-
 }

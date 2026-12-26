@@ -40,11 +40,12 @@ All packages are inside `io.github.justedlev.spawnkeeper`:
 |---|---|
 | The package itself | The start of the application, `Configuration`, and `UserException` |
 | `model` | `ServerProfile`: the saved settings of a server and their validation. `Arguments` splits custom arguments, and `NeoForgeVersion` derives the Minecraft version of NeoForge |
-| `server` | Server processes, log parsing, the list of servers, and backups of running servers |
-| `files` | Reading and writing files: application data, `server.properties`, `eula.txt`, scripts, backups, and deleting a server |
+| `server` | Server processes, log parsing, the list of servers, backups of running servers, exporting and importing servers, and creating them from a client |
+| `files` | Reading and writing files: application data, `server.properties`, `eula.txt`, scripts, backups, exported servers, and deleting a server |
 | `download` | Version lists, server downloads, and running the installers of Quilt, Forge, and NeoForge |
 | `mods.catalog` | Finding mods on Modrinth, installing them on a server, and copying them to a client |
 | `mods.local` | Reading mod files of clients and servers, and copying mods to a server |
+| `worlds` | Reading single-player worlds of a client |
 | `ui` | JavaFX controllers and dialogs |
 
 Only `ui` and `SpawnkeeperApplication` use JavaFX. The layouts and styles are in `src/main/resources/gui`,
@@ -57,7 +58,7 @@ the explanation of each value are in `src/main/resources/spawnkeeper.properties`
 folder can change single values. It is only read, never written.
 
 Classes receive `Configuration`, or the values they need, through their constructor. A wrong value or an unknown name
-must not prevent the start: the default is used, and `AppLog` gets a warning. The warning does not contain the value,
+must not prevent the start: the default is used, and the log gets a warning. The warning does not contain the value,
 because an address can include a password and log files are shared.
 
 To add a setting, add it to the file, to `Configuration`, to the test of the defaults, and to the table in the
@@ -67,14 +68,51 @@ mod files may come from, checksums, limits for archives, and the `User-Agent`.
 
 ## Code style
 
-The code uses a functional style where it makes the code clearer, not everywhere.
+IntelliJ IDEA finds the shared formatting settings in `.idea/codeStyles` and uses them for this project.
+
+The code uses a functional style where it makes the code clearer, not everywhere. `AGENTS.md` has the short form of
+these rules, so update both together.
 
 **Optional.** A method returns `Optional` if it may find nothing. Fields, parameters, and record components do not use
-it: they can be null, and their comment says so.
+it: they can be null, and their comment says so. Use the result as one chain of methods, from the source to the final
+value: `filter` and `map` for the steps, then `orElse`, `orElseThrow`, or `ifPresentOrElse`. Do not store it in a
+variable only to call `isPresent` and `get`, unless the next step throws a checked exception. Never create or read
+an `Optional` with a ternary: use `filter`, `map`, and `orElse`, or an `if` with an early return. `OptionalInt`,
+`OptionalLong`, and `OptionalDouble` have no `map`, so continue with their `stream`. For a simple condition without an
+`Optional`, use `if`.
 
 **Streams.** They replace loops that only filter, map, or collect. Keep a loop if its body throws a checked exception,
 stops early to report a problem, or tracks several values. Close streams over files, such as those of `Files.list`.
 `Collectors.toMap` fails if a key appears twice, for example when a server has two copies of the same mod.
+
+**Chains.** A chain that does not fit on one line has every operation on its own line. The source, such as
+`mods.stream()`, stays on the first one. Calls around a lambda with a block, such as `.map(entry -> {`, may stay
+together.
+
+**Records.** If the header of a record does not fit on one line, every component has its own line:
+
+```java
+public record CopyPlan(
+        List<ModFile> selected,
+        List<ModFile> dependencies,
+        Map<String, Set<String>> missing,
+        Set<String> conflicts
+) {
+```
+
+**Layout.** The code is formatted with IntelliJ IDEA. Lines have up to 120 characters. If the arguments of a call, the
+parameters of a method, or the resources of a `try` do not fit, they start on a new line, and the closing parenthesis
+has its own line:
+
+```java
+return new Loaded(
+        defaults(),
+        List.of(FILE + " cannot be read, so the defaults are used: " + e.getClass().getSimpleName())
+);
+```
+
+Javadoc comments always have several lines, also for a single sentence. Imports never use wildcards. Their order is all
+others, then `java` and `javax`, then static ones, with a blank line between these groups.
 
 **Lombok.** `@NoArgsConstructor(access = AccessLevel.PRIVATE)` is for classes with only static methods, and
 `@RequiredArgsConstructor` for constructors that only assign fields. `@Getter` creates accessors with names like those
@@ -83,16 +121,31 @@ of records, such as `title()`, because of `lombok.config`. That file also forbid
 needed to compile, so it is not part of the application. It prints a warning about `sun.misc.Unsafe`
 during the build. IntelliJ IDEA supports it without a plugin, and other editors may need one.
 
-**Vavr.** It has one purpose: a default value for one type of exception.
+**Vavr.** Only `Try` is used, and only to replace one type of exception with a default value. Write it as a chain of
+methods with one operation per line, except inside a lambda. `of` contains only the first call that can fail. Every
+further step is a `map`, or a `mapTry` if it throws a checked exception:
 
 ```java
-return Try.of(() -> ForgeFiles.memory(directory))
-        .recover(IOException.class, e -> new ForgeFiles.Memory(null, null)).get();
+return Try.of(() -> Path.of(path))
+        .map(Files::isRegularFile)
+        .recover(InvalidPathException.class, e -> false)
+        .get();
 ```
 
-`get` throws every other exception again, as `catch (IOException e)` would. Do not use `getOrElse` or `toJavaOptional`,
-which hide all of them. `Try.withResources` closes what it opens. The compiler does not check the exceptions inside a
-`Try`, so use `try`/`catch` for several types, for several steps, and if the caller has to handle an error.
+If the result may be missing, turn it into an `Optional` inside the chain and continue with its methods:
+
+```java
+return Try.of(() -> KeyCombination.valueOf(name))
+        .map(Optional::of)
+        .recover(IllegalArgumentException.class, e -> Optional.empty())
+        .get();
+```
+
+`recover` names the expected exception, and `get` throws every other one again, as `catch (IOException e)` would. Do not
+use `getOrElse`, `getOrNull`, `toJavaOptional`, or `toJavaStream`, which hide all of them. Only `BackupSchedule` does,
+because the application must start even if these settings are damaged. `Try.withResources` closes what it opens. The
+compiler does not check the exceptions inside a `Try`, so use `try`/`catch` for several types of exceptions, and if the
+caller has to handle an error.
 
 **Exceptions to this style.** Saving, copying, deleting, backing up, and restoring files must stop at the first error or
 undo their work, so this code has plain loops and `try`/`catch`. The same applies to classes that several threads use,
@@ -231,6 +284,13 @@ because the file can be replaced while the server runs. A server of an unknown t
 broken links and loops. A restore moves links without following them, because their targets are outside the server's
 folder and may be used by something else. The restored world is therefore a normal folder.
 
+**Overwriting the world.** `Backups.restoreAndDeleteCurrent` restores a backup in the same way: it extracts the backup,
+moves the current world away, and puts the restored one in its place. Only then does it delete the old world, so a failure
+before that brings the old world back. Keep this order. Because nothing can undo it, it also refuses archives that are
+damaged or contain anything but the current world and its dimensions. `ZipInputStream` ends without an error at a
+damaged entry, so the number of extracted entries is compared with the list at the end of the archive. Files that cannot
+be deleted are returned and not thrown, because the restore was successful.
+
 **Deleting backups.** `Backups.delete` accepts only what `Backups.list` shows: `.zip` files and `before-restore-...`
 folders directly in the server's `backups` folder. It never follows links, including Windows junctions, which Java
 reports as directories. It refuses a folder that contains the current world. `WorldBackup.delete` reserves the server
@@ -265,20 +325,42 @@ meanwhile, as during a backup.
 **Errors.** Throw a `UserException` with a text key for problems the user can solve. Other exceptions are shown with
 their technical message.
 
-**Application log.** `AppLog` writes to `spawnkeeper.0.log` in the data folder and keeps one older file. Each class has
-its own log, `AppLog.of(MyClass.class)`, so its name is in every line. `LogFormatter` writes the lines like the default
-console pattern of [Spring Boot](https://docs.spring.io/spring-boot/reference/features/logging.html). It uses
-`java.util.logging`, because the pattern alone does not justify a library.
+**Application log.** It is set up as in Spring Boot. Classes with `@Slf4j` get the field `LOG` from Lombok. SLF4J passes
+the messages to [Log4j](https://logging.apache.org/log4j/2.x/), which writes them to `spawnkeeper.0.log` in the data
+folder and keeps one older file. `log4j2-spawnkeeper.xml` contains the pattern of the lines and the files. `LogSystem`
+passes it the values of `spawnkeeper.properties` as system properties, and starts it. The shutdown hook of Log4j is
+turned off in `log4j2.component.properties`, so that stopping the servers at the end is still logged. Messages of
+libraries only go to the standard error stream.
 
 - **Events.** Log the main events with `info`, and failures that Spawnkeeper handles with `warn`. Use `debug` for
-  details that only help to find an error. The setting `log.level` decides what is written.
-- **Errors.** `AppLog` logs uncaught exceptions, and `Texts.describe` logs every error it describes, so do not log the
-  stack trace of an error that you also show. An error that is not shown needs `error`, or `warn` with a message. A
+  details that only help to find an error. The setting `logging.level` decides what is written.
+- **Errors.** `LogSystem` logs uncaught exceptions, and `Texts.describe` logs every error it describes, so do not log
+  the stack trace of an error that you also show. An error that is not shown needs `error`, or `warn` with a message. A
   `UserException` is logged as its text key, without a stack trace.
 - **Private data.** Users attach this file to public reports. Never log passwords, console commands, server output,
   player names, IP addresses, server names, or paths. Use `ServerProfile.logName` for a server and `Backups.logName` for
-  a backup, and only names from Modrinth for mods. The names of threads are in the file too. `LogFormatter` leaves out
-  the messages of exceptions, except for a few that are known to be harmless.
+  a backup, and only names from Modrinth for mods. The names of threads are in the file too.
+  `SafeThrowableConverter` leaves out the messages of exceptions, except for a few that are known to be harmless.
+
+**Export and import.** `ServerTransfer` exports a stopped server and imports it. `ServerArchive` contains the format: a
+zip file with `spawnkeeper-server.json`, always first, and the folder of the server as `server/`.
+
+- **Format.** The JSON file has the number of the format. If older versions cannot import new files correctly, increase
+  `ServerArchive.FORMAT` and keep reading the older ones. The name of the JSON file, its place, and the field `format`
+  must never change, because older versions need them to refuse a newer file with a clear message.
+- **Settings.** `ServerArchive.Settings` is separate from `ServerProfile`, so that a new field of the profile does not
+  get into the file by itself. It has no folder and no Java program: they do not fit another computer, and their paths
+  often contain the name of the user.
+- **Untrusted files.** The settings are read once, shown to the user, and then used for the import, so nothing else can
+  take their place. `ZipFolders.extract` refuses paths out of the folder and never creates links: an entry that is
+  marked as one becomes a file. The import counts what it really extracts, because the sizes in an archive can be wrong,
+  and leaves some disk space free.
+- **All or nothing.** The export writes to a temporary file next to the chosen one. `NewFolder` deletes the new folder
+  again if any step fails, also if the list of servers cannot be saved. `Installation` uses it too.
+- **Canceling.** `TransferProgress` is called for every small part of the work and throws an exception to cancel it.
+  `TransferDialog` stays open until everything is undone, because the application could otherwise end before that.
+
+Backups use `ZipFolders` too, so check them when you change it.
 
 **Files.** `SafeFiles` writes to a temporary file and then replaces the original, so an interrupted write does not
 damage it.
@@ -304,8 +386,9 @@ user's changes, which are saved in `settings.json` by item `id`, so do not renam
 until it shows them, so its position is not exact. `ConsoleScroll` corrects it after the layouts that follow a change. It
 also remembers whether the console follows new lines. Call `beforeChange` before changing the lines or their heights, and
 do not read the scroll bar to find out whether the end is shown. `ConsoleController` keeps all lines, and the list has
-only those that the filter shows. `ConsoleLine` recognizes warnings, errors, and the lines that belong to them. Found
-texts are marked behind the text of a cell, so marking does not change the height of a line.
+only those that the filter shows. `ConsoleLine.look` decides to which level a line belongs, so a stack trace follows its
+warning or error. Commands have no level and are always shown. Found texts are marked behind the text of a cell, so
+marking does not change the height of a line.
 
 `ConsoleLine` also finds the time, the source, and the level at the start of a line. `ConsoleText` shows these parts in
 different colors, and `ConsoleLineSkin` puts it into the cell. The style class of the cell, such as `error`, decides the
@@ -318,9 +401,16 @@ follow the Minecraft server's own code. `PropertiesController` checks only the s
 **Unsaved changes.** Call `UnsavedChanges.canLeave` before an action that loads another server into the forms or closes
 them. The server in the forms is `selected()`, not the selection in the list, which changes before the user has answered.
 
+**List of servers.** `MainController.showServers` switches between the full list and the narrow bar. It sets the
+pseudo-class `collapsed` of the sidebar, which decides the widths in `style.css`, and `ServerCell` shows its other
+content. The rows and the parts above and below the list must keep their heights, so the list does not move. To add a
+button below the list, give it an icon and pass it to `showText`, which hides the text in the bar and shows it as a
+tooltip. A new state of a server needs an icon in `ServerCell.badgeIcon`, because colors alone are not enough.
+
 **Menu of a server.** `ServerContextMenu` repeats the items of the **Server** menu in `main.fxml`, so add a new action
 only there. If it is not always possible, add its rule to `MainController.rules`, which both menus use. The actions work
-on the shown server. The context menu therefore shows the clicked server first, and stops if the user cancels.
+on the shown server. The context menu therefore shows the clicked server first, and stops if the user cancels. The
+copies keep the style classes. Use `danger` for an action that cannot be undone.
 
 **Third-party software.** Maven writes the runtime dependencies and their versions to `third-party.txt`. If you add a
 library from a new group, add its license to `ThirdParty` and `NOTICE`. `ThirdPartyTest` fails until you do.
@@ -336,7 +426,11 @@ The main window and the dialogs draw their own title bar, so that it has the col
 JavaFX style `StageStyle.EXTENDED`: the system still provides the window buttons, the shadow, resizing, and the snap
 layouts of Windows 11. `TitleBars` sets this up.
 
-- The title bar of the main window is a `HeaderBar` in `main.fxml` and contains the application menu.
+- The title bar of the main window is a `HeaderBar` in `main.fxml`. It contains the icon and the name of the application,
+  and the button of the application menu.
+- `HeaderBar` keeps space for the window buttons, which can be on either side. Do not use fixed distances for them.
+- Only the background of a `HeaderBar` moves the window by default. Set the drag type of other parts that users can move
+  it by, but not of controls, which could no longer be clicked.
 - Dialogs get theirs from `Dialogs.style`, so every dialog must go through it. JavaFX shows no title text in this style,
   so the title bar contains a label.
 - The window buttons do not follow the stylesheet. `Themes` tells `TitleBars` whether they are on a light or a dark title
@@ -375,6 +469,13 @@ selected.
 Add the style class `primary` or `danger` to change the color of the face. The base is black in the light theme, as in
 the original, but light in the dark theme, where black cannot be seen. `ButtonFaceTest` checks the positions and that
 the layout stays in place.
+
+## Memory slider
+
+`RangeSlider` is a control of our own, because neither JavaFX nor MaterialFX has a slider with two handles. The one of
+ControlsFX moves values outside its range to the end, but the saved memory of a server must never change by itself. In
+`SettingsController`, the two text fields contain the values of the form. The slider follows them, and writes to them
+only if the user moves a handle. `MemorySize` therefore never rounds what it writes.
 
 ## MaterialFX
 
@@ -440,6 +541,30 @@ required dependencies to the user's selection, and `ModCopy` copies the files. E
 `mods.toml` files are read with the TOML module of Jackson, which the application already uses for JSON. They contain
 nested tables and multi-line texts, which are easy to get wrong in a parser of our own.
 
+## Servers from a client
+
+`ClientContent` reads what a client has: its version, mod loader, mods, and worlds. `ClientImportDialog` suggests a server
+that fits, and `ClientImport` creates it: it downloads the server, copies the world and the mods, and writes the settings.
+
+- **Never change the client.** This includes `session.lock`: `WorldLock` only looks whether Minecraft has locked it. On
+  Linux, it reads `/proc/locks`. On Windows, a locked file cannot be read. Even a short lock of our own could make
+  Minecraft refuse the world. The tests compare the client before and after, with the times of the files.
+- **Changed worlds.** Minecraft before 1.16 does not lock a world, so `WorldFiles` compares the files before and after the
+  copy.
+- **Reading worlds.** `NbtReader` keeps only the wanted values and limits the size and the nesting, because worlds are
+  often downloaded. It is small enough that a library is not worth it.
+- **Versions.** `WorldVersion` offers a server only if it is certainly not older than the world. The names of snapshots
+  do not always tell this, so a snapshot fits only itself and later releases. If the version is not known, the user has
+  to choose. Do not guess it.
+- **Player data.** A server reads only the files of the players, never the copy of the owner's data in `level.dat`, and
+  Minecraft 26.1 has removed that copy. `ClientWorld.Owner` tells whether the owner would lose the inventory.
+- **Settings.** The server takes the difficulty and the game mode from `server.properties`, but hardcore from the world.
+  Servers before 1.14 only understand numbers for them.
+- **Mods.** Only mods that say that a server needs them are copied, and those they depend on. The user decides about the
+  others in `ClientModsDialog` when the server exists.
+- **Canceling.** Downloads and installers only stop when their thread is interrupted, but an interrupted copy could fail
+  in confusing ways. `ClientImport.Steps` tells the dialog when interrupting is allowed.
+
 ## Tests
 
 ```bash
@@ -457,11 +582,15 @@ process, and `VersionCatalogTest` uses a local web server.
 every tab in English and Russian, selects a server, saves settings, and starts and stops a server. It does not check how
 the window looks or most dialogs, so check changes to those by hand in both languages.
 
-The tests open windows for a few seconds. On Linux, they need a display:
+The windows only exist in memory, through the headless platform of JavaFX. The tests need no display, and you can keep
+working while they run. To watch them, or to test with the window system of your computer, open real windows:
 
-- To keep the windows off your screen, install Xvfb and run `xvfb-run -a ./mvnw test`.
-- If `DISPLAY` is not set, the tests are skipped, and the output says why. If the variable `CI` is `true`, they fail
-  instead, so that a workflow without a display is noticed.
+```bash
+./mvnw test -Dtests.visible=true
+```
+
+The build workflow does this on Windows and, with Xvfb, on Linux. This finds problems that only real windows have. On
+Linux, real windows need a display, and the tests fail without one.
 
 JavaFX writes a copy of the icon font for each icon, so the tests need about 700 MB in the temporary folder. They delete
 the copies at the end, but not if you stop them early. If icons fail to load, delete old `+JXF*` files there.

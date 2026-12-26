@@ -28,12 +28,15 @@ If something does not work, please [report the problem](https://github.com/juste
 - **Settings without text files.** Edit `server.properties`, memory limits, and the Java version of each server.
 - **Mods.** Find mods on Modrinth and install them on a Fabric, Quilt, Forge, or NeoForge server, with the mods
   they need. Copy the ones that players need to your own game.
+- **A server from your client.** Create a server that fits the Minecraft client you play with, with its mods and a copy
+  of your single-player world.
 - **Mods from your client.** Copy the mods that the server needs too from the Minecraft client you play with.
 - **World backups.** Back up while the server is running, and restore a world when you need it.
+- **Move a server.** Export a whole server to one file, and import it on another computer.
 - **Start scripts.** Create a `.cmd` or `.sh` file that runs a server without Spawnkeeper.
 - **English and Russian.**
 
-Чтобы изменить язык на русский, откройте меню в левом верхнем углу окна и выберите
+Чтобы изменить язык на русский, откройте меню в правом верхнем углу окна и выберите
 **Language** → **Русский**.
 
 ## Install

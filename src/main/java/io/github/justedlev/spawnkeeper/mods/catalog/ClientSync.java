@@ -1,7 +1,6 @@
 package io.github.justedlev.spawnkeeper.mods.catalog;
 
 import io.github.justedlev.spawnkeeper.UserException;
-import io.github.justedlev.spawnkeeper.files.AppLog;
 import io.github.justedlev.spawnkeeper.mods.catalog.InstallPlan.Notice;
 import io.github.justedlev.spawnkeeper.mods.catalog.ModSide.ClientNeed;
 import io.github.justedlev.spawnkeeper.mods.catalog.ModVersion.Dependency;
@@ -10,6 +9,7 @@ import io.github.justedlev.spawnkeeper.server.Server;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -30,19 +30,27 @@ import java.util.Set;
 import java.util.function.DoubleConsumer;
 import java.util.stream.Collectors;
 
-/** Copies the mods that players need from a server to a Minecraft client folder. */
+/**
+ * Copies the mods that players need from a server to a Minecraft client folder.
+ */
+@Slf4j
 @RequiredArgsConstructor
 public final class ClientSync {
 
-    private static final AppLog LOG = AppLog.of(ClientSync.class);
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss");
 
     public enum State {
-        /** The client does not have the mod. */
+        /**
+         * The client does not have the mod.
+         */
         NEW,
-        /** The client has another version of the mod, or another file with the same name. */
+        /**
+         * The client has another version of the mod, or another file with the same name.
+         */
         CONFLICT,
-        /** The client already has the same file. */
+        /**
+         * The client already has the same file.
+         */
         PRESENT
     }
 
@@ -55,13 +63,20 @@ public final class ClientSync {
      * @param replaced the files of the client that this one would replace
      * @param requires the keys of the mods that this one needs
      */
-    public record Item(String key, String title, ModFolder.Entry source, ModVersion version, ClientNeed need,
-                       State state, List<InstalledMod> replaced, Set<String> requires) {
+    public record Item(
+            String key,
+            String title,
+            ModFolder.Entry source,
+            ModVersion version,
+            ClientNeed need,
+            State state,
+            List<InstalledMod> replaced,
+            Set<String> requires
+    ) {
 
         public String fileName() {
             return source != null ? source.fileName() : version.file().name();
         }
-
     }
 
     /**
@@ -70,11 +85,18 @@ public final class ClientSync {
      * @param folder     the {@code mods} folder of the client
      * @param serverOnly the names of the mods that are left out because players do not need them
      */
-    public record Plan(Path folder, ModTarget target, List<Item> items, List<String> serverOnly,
-                       List<Notice> notices) {
+    public record Plan(
+            Path folder,
+            ModTarget target,
+            List<Item> items,
+            List<String> serverOnly,
+            List<Notice> notices
+    ) {
     }
 
-    /** The parts of an item that are still changing while dependencies are followed. */
+    /**
+     * The parts of an item that are still changing while dependencies are followed.
+     */
     @AllArgsConstructor(access = AccessLevel.PRIVATE)
     private static final class Draft {
 
@@ -83,12 +105,13 @@ public final class ClientSync {
         private final ModVersion version;
         private final Set<String> requires = new LinkedHashSet<>();
         private ClientNeed need;
-
     }
 
     private final ModCatalog catalog;
 
-    /** Compares the server with the client folder, without changing either of them. */
+    /**
+     * Compares the server with the client folder, without changing either of them.
+     */
     public Plan plan(Server server, Path clientFolder) throws IOException, InterruptedException, UserException {
         Path folder = modsFolder(server, clientFolder);
         ModTarget target = ModTarget.detect(server.profile());
@@ -113,7 +136,8 @@ public final class ClientSync {
                 drafts.put(key, new Draft(mod.title(), mod.entry(), mod.version(), need));
             }
         }
-        clientMods.stream().filter(mod -> mod.isKnown() && mod.version().fits(target))
+        clientMods.stream()
+                .filter(mod -> mod.isKnown() && mod.version().fits(target))
                 .forEach(mod -> settled.add(mod.version().projectId()));
         addDependencies(drafts, settled, target, lookup);
         requireDependencies(drafts);
@@ -138,9 +162,13 @@ public final class ClientSync {
         return ClientFolder.expectedMods(real);
     }
 
-    /** Adds mods that are needed only in the game, so the server does not have them. */
-    private void addDependencies(Map<String, Draft> drafts, Set<String> settled, ModTarget target,
-                                 ModLookup lookup)
+    /**
+     * Adds mods that are needed only in the game, so the server does not have them.
+     */
+    private void addDependencies(
+            Map<String, Draft> drafts, Set<String> settled, ModTarget target,
+            ModLookup lookup
+    )
             throws IOException, InterruptedException, UserException {
         Deque<Draft> open = new ArrayDeque<>(drafts.values());
         while (!open.isEmpty()) {
@@ -164,9 +192,10 @@ public final class ClientSync {
                     // The library of Quilt cannot be next to the one of Fabric that the server uses.
                     boolean excluded = drafts.keySet().stream()
                             .anyMatch(key -> QuiltLibraries.exclude(target, key, project));
-                    Optional<ModVersion> added = excluded ? Optional.empty()
-                            : lookup.candidates(project, dependency).stream()
-                            .filter(version -> version.side().clientNeed() != ClientNeed.NONE).findFirst();
+                    List<ModVersion> candidates = excluded ? List.of() : lookup.candidates(project, dependency);
+                    Optional<ModVersion> added = candidates.stream()
+                            .filter(version -> version.side().clientNeed() != ClientNeed.NONE)
+                            .findFirst();
                     if (added.isEmpty()) {
                         lookup.notice("catalog.sync.dependency", draft.title, lookup.title(project));
                     } else {
@@ -180,10 +209,13 @@ public final class ClientSync {
         }
     }
 
-    /** What a needed mod requires is needed too, even if it is optional by itself. */
+    /**
+     * What a needed mod requires is needed too, even if it is optional by itself.
+     */
     private static void requireDependencies(Map<String, Draft> drafts) {
         Deque<Draft> open = new ArrayDeque<>(drafts.values().stream()
-                .filter(draft -> draft.need == ClientNeed.REQUIRED).toList());
+                .filter(draft -> draft.need == ClientNeed.REQUIRED)
+                .toList());
         while (!open.isEmpty()) {
             for (String key : open.remove().requires) {
                 Draft needed = drafts.get(key);
@@ -202,20 +234,30 @@ public final class ClientSync {
         List<InstalledMod> replaced = present ? List.of() : clientMods.stream()
                 .filter(mod -> draft.version != null && mod.isKnown() && (mod.isProject(draft.version.projectId())
                         || QuiltLibraries.exclude(target, mod.version().projectId(), draft.version.projectId()))
-                        || mod.entry().fileName().equalsIgnoreCase(name)).toList();
+                        || mod.entry().fileName().equalsIgnoreCase(name))
+                .toList();
         State state = present ? State.PRESENT : replaced.isEmpty() ? State.NEW : State.CONFLICT;
-        return new Item(key, draft.title, draft.source, draft.version, draft.need, state, replaced,
-                Set.copyOf(draft.requires));
+        return new Item(
+                key, draft.title, draft.source, draft.version, draft.need, state, replaced,
+                Set.copyOf(draft.requires)
+        );
     }
 
-    private static void addWarnings(List<Item> items, List<InstalledMod> clientMods, ModTarget target,
-                                    ModLookup lookup) {
-        Set<InstalledMod> replaced = items.stream().flatMap(item -> item.replaced().stream())
+    private static void addWarnings(
+            List<Item> items, List<InstalledMod> clientMods, ModTarget target,
+            ModLookup lookup
+    ) {
+        Set<InstalledMod> replaced = items.stream()
+                .flatMap(item -> item.replaced().stream())
                 .collect(Collectors.toSet());
         List<InstalledMod> kept = clientMods.stream()
-                .filter(mod -> mod.isKnown() && !replaced.contains(mod)).toList();
-        String others = kept.stream().filter(mod -> !mod.version().fits(target)).map(InstalledMod::title)
-                .distinct().collect(Collectors.joining(", "));
+                .filter(mod -> mod.isKnown() && !replaced.contains(mod))
+                .toList();
+        String others = kept.stream()
+                .filter(mod -> !mod.version().fits(target))
+                .map(InstalledMod::title)
+                .distinct()
+                .collect(Collectors.joining(", "));
         if (!others.isEmpty()) {
             lookup.notice("catalog.sync.other-version", target.loader().title(), target.gameVersion(), others);
         }
@@ -260,7 +302,7 @@ public final class ClientSync {
         }
         LOG.info(server.profile().logName() + ": mods copied to a client: " + additions.size() + ", replaced there: "
                 + removals.size());
-        return removals.isEmpty() ? Optional.empty() : Optional.of(kept);
+        return Optional.of(kept).filter(folder -> !removals.isEmpty());
     }
 
     private static ModFolder.Addition copy(ModFolder folder, ModFolder.Entry entry, Path target)
@@ -275,5 +317,4 @@ public final class ClientSync {
         }
         return new ModFolder.Addition(target, entry.fileName());
     }
-
 }

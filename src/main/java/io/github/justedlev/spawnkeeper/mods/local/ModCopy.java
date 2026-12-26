@@ -1,11 +1,11 @@
 package io.github.justedlev.spawnkeeper.mods.local;
 
 import io.github.justedlev.spawnkeeper.UserException;
-import io.github.justedlev.spawnkeeper.files.AppLog;
 import io.github.justedlev.spawnkeeper.files.ServerLayout;
 import io.github.justedlev.spawnkeeper.server.Server;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -18,12 +18,16 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Copies mods from a client to a server: all of them, or none if something fails. */
+/**
+ * Copies mods from a client to a server: all of them, or none if something fails.
+ */
+@Slf4j
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ModCopy {
 
-    private static final AppLog LOG = AppLog.of(ModCopy.class);
-    /** Mod loaders only read files that end with .jar, so an unfinished copy is never loaded. */
+    /**
+     * Mod loaders only read files that end with .jar, so an unfinished copy is never loaded.
+     */
     private static final String PREFIX = ".spawnkeeper-";
     private static final String SUFFIX = ".part";
 
@@ -40,6 +44,14 @@ public final class ModCopy {
         LOG.info(server.profile().logName() + ": mods installed from a client: " + result.copied().size()
                 + ", skipped: " + result.skipped().size());
         return result;
+    }
+
+    /**
+     * Copies mods into the folder of a new server, which nothing else uses yet.
+     */
+    public static void copyToNew(Path serverDirectory, List<ModFile> mods)
+            throws UserException, IOException, InterruptedException {
+        copy(ServerLayout.mods(serverDirectory), mods);
     }
 
     private static Result copy(Path target, List<ModFile> mods)
@@ -103,7 +115,9 @@ public final class ModCopy {
         }
     }
 
-    /** Deletes parts of a copy that was cut off, for example by a power failure. */
+    /**
+     * Deletes parts of a copy that was cut off, for example by a power failure.
+     */
     private static void deleteLeftovers(Path directory) throws IOException {
         try (DirectoryStream<Path> parts = Files.newDirectoryStream(directory, PREFIX + "*" + SUFFIX)) {
             for (Path part : parts) {
@@ -119,5 +133,4 @@ public final class ModCopy {
             reason.addSuppressed(e);
         }
     }
-
 }
