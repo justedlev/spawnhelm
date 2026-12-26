@@ -136,19 +136,15 @@
                             <version>${log4j.version}</version>
                         </path>
                     </annotationProcessorPaths>
+                    <!--
+                        Log4j prints a warning without them. They are not limited to the main code, although the compiler
+                        reports them as unused for the tests: otherwise IntelliJ splits the project into two modules
+                    -->
+                    <compilerArgs>
+                        <arg>-Alog4j.graalvm.groupId=${project.groupId}</arg>
+                        <arg>-Alog4j.graalvm.artifactId=${project.artifactId}</arg>
+                    </compilerArgs>
                 </configuration>
-                <executions>
-                    <execution>
-                        <id>default-compile</id>
-                        <configuration>
-                            <compilerArgs>
-                                <!-- Log4j prints a warning without them -->
-                                <arg>-Alog4j.graalvm.groupId=${project.groupId}</arg>
-                                <arg>-Alog4j.graalvm.artifactId=${project.artifactId}</arg>
-                            </compilerArgs>
-                        </configuration>
-                    </execution>
-                </executions>
             </plugin>
 
             <plugin>
