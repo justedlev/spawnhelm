@@ -20,6 +20,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -71,6 +73,10 @@ class ReleaseCheckTest {
     }
 
     private Optional<String> newerThan(String current) throws Exception {
+        return newest(current).map(Release::version);
+    }
+
+    private Optional<Release> newest(String current) throws Exception {
         return new ReleaseCheck(address, Duration.ofSeconds(10)).newerThan(current);
     }
 
@@ -140,6 +146,45 @@ class ReleaseCheckTest {
         stalled = true;
         ReleaseCheck check = new ReleaseCheck(address, Duration.ofMillis(300));
         assertThrows(IOException.class, () -> check.newerThan("0.11.0"));
+    }
+
+    @Test
+    void collectsChangesOfAllNewerVersions() throws Exception {
+        answer = "[{'tag_name':'v1.1.0','body':'Second'},{'tag_name':'v1.2.0','body':'Third'},"
+                + "{'tag_name':'v1.0.0','body':'First'},{'tag_name':'v1.3.0','body':null}]";
+        Release release = newest("1.0.0").orElseThrow();
+        assertEquals("1.3.0", release.version());
+        assertEquals("Third\n\nSecond", release.changes());
+        assertEquals(List.of(), release.files());
+    }
+
+    /**
+     * A file is only offered once it is complete, and if it can be checked after the download.
+     */
+    @Test
+    void findsFinishedFilesWithChecksum() throws Exception {
+        String sha256 = "0123456789abcdef".repeat(4);
+        String files = Stream.of(
+                file("good.exe", "uploaded", "'sha256:" + sha256 + "'", "https://example.org/good.exe"),
+                file("open.exe", "open", "'sha256:" + sha256 + "'", "https://example.org/open.exe"),
+                file("old.exe", "uploaded", "null", "https://example.org/old.exe"),
+                file("weak.exe", "uploaded", "'md5:" + sha256 + "'", "https://example.org/weak.exe"),
+                file("short.exe", "uploaded", "'sha256:0123'", "https://example.org/short.exe"),
+                file("lost.exe", "uploaded", "'sha256:" + sha256 + "'", "not an address"),
+                "{}", "7"
+        ).collect(Collectors.joining(","));
+        answer = "[{'tag_name':'v1.2.0','assets':[" + files + "]}]";
+        Release.File expected = new Release.File(
+                "good.exe", URI.create("https://example.org/good.exe"), 42, sha256);
+        Release release = newest("1.1.0").orElseThrow();
+        assertEquals(List.of(expected), release.files());
+        assertEquals(Optional.of(expected), release.file("good.exe"));
+        assertEquals(Optional.empty(), release.file("open.exe"));
+    }
+
+    private static String file(String name, String state, String digest, String address) {
+        return "{'name':'" + name + "','state':'" + state + "','size':42,'digest':" + digest
+                + ",'browser_download_url':'" + address + "'}";
     }
 
     @Test

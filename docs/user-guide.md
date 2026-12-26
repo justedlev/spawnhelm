@@ -225,8 +225,8 @@ To make more room for the console and the settings, click the arrow button above
 - A warning sign in the upper corner means that there is a problem with the automatic backups.
 
 You can select a server and open its menu as in the full list. The buttons below, such as **New server**, show only
-their icons, and so does the link to a [new version](#new-versions). Click the arrow button again to expand the list.
-The choice stays after a restart.
+their icons, and so do the link to a [new version](#new-versions) and the **Update** button. Click the arrow button
+again to expand the list. The choice stays after a restart.
 
 The action has no keyboard shortcut at first, but you can [give it one](#application-menu).
 
@@ -658,17 +658,42 @@ The theme changes at once. Unsaved changes stay in their fields, and running ser
 
 ## New versions
 
-When Spawnkeeper starts, it asks GitHub whether a newer version was released. If so, a link to it appears below the list
-of servers. Spawnkeeper never downloads or installs a new version by itself. Without an internet connection, nothing
-happens.
+When Spawnkeeper starts, it asks GitHub whether a newer version was released. If so, a link to it and the **Update**
+button appear below the list of servers. Spawnkeeper never downloads or installs a new version without asking you.
+Without an internet connection, nothing happens.
+
+To install the new version:
+
+1. Click **Update**. The dialog shows the new version and what has changed since yours.
+2. Click **Download**. You can cancel at any time. Spawnkeeper compares the file with the checksum that GitHub shows for
+   it, and deletes the file if it is different.
+3. Click **Install and restart**. If servers are running, the button is called **Stop servers and install**.
+
+Spawnkeeper first stops your servers, which saves their worlds, and finishes backups, exports, and other work. Then it
+closes, installs the new version, and starts again. It does not start your servers again. Until you confirm step 3,
+nothing is installed. Your servers, worlds, and settings are not changed.
+
+- **On Windows,** the installer shows its progress and needs no answers.
+- **On Linux,** the system asks for the password of an administrator, because the packages are installed for all users.
+
+If the installation fails or you do not enter the password, your current version starts again, tells you about it, and
+offers the release page. You can always download the new version there and install it over the old one yourself.
+
+If you see only the link, install the new version yourself. The button is missing in these cases:
+
+- The file for your installation is not in the release yet. It is usually added a few minutes after the release. Restart
+  Spawnkeeper later to check again.
+- Your Linux system does not have the program `pkexec`, which asks for the password.
+- You have version 1.2.0 or older, which cannot update itself, or you built Spawnkeeper yourself.
 
 The check is on by default because only the latest version gets security fixes, and you would not learn about them
 otherwise. The request contains no information about you, your computer, your servers, or your version of Spawnkeeper.
-As with any website, GitHub sees your IP address.
+As with any website, GitHub sees your IP address. If you download an update, GitHub also sees which file you chose, and
+therefore whether you use Windows or Linux and how you installed Spawnkeeper.
 
 To turn the check off, open the application menu and clear **Help** > **Check for new versions**. Spawnkeeper then does
-not contact GitHub at all, unless you open a link. This choice is saved together with the language. **Help** > **About
-Spawnkeeper** shows the version you have.
+not contact GitHub at all, unless you open a link. The **Update** button disappears too. This choice is saved together
+with the language. **Help** > **About Spawnkeeper** shows the version you have.
 
 ## Where your data is
 
@@ -740,8 +765,14 @@ The portable version runs without installation and keeps its data in its own fol
 working, also when the drive letter changes. Those in other places stay where they are. Start scripts contain the full
 path, so create them again. The folder works only on the operating system it was made for.
 
-**Update it.** Close Spawnkeeper, extract the new version to another place, and move the `data` and `servers` folders from
-the old version to the new one, along with anything else you added.
+**Update it.** Click [**Update**](#new-versions) below the list of servers. The new version is put into the same folder,
+and only the program files in it are replaced. If the update is interrupted, the old version still starts. The old files
+are deleted when the new version starts, unless a server still uses the Java in them. Start scripts contain the path of
+that Java, so create them again after an update. Windows may keep showing the old version in the properties of
+`Spawnkeeper.exe`. **Help** > **About Spawnkeeper** shows the right one.
+
+To update it yourself, close Spawnkeeper, extract the new version to another place, and move the `data` and `servers`
+folders from the old version to the new one, along with anything else you added.
 
 The portable version does not see the servers of an installed version. Click **Add existing** to add them, but do not run
 the same server from both at once.
@@ -788,6 +819,9 @@ your servers again. Your worlds are not affected.
 **Spawnkeeper is already open.** Another copy uses the same data. Look for its window, also on other desktops. A copy that
 is still stopping its servers counts as open. If there is no window, end the Spawnkeeper process in Task Manager on
 Windows or the system monitor on Linux, or restart the computer. You do not need to delete any file.
+
+**"Another program is using the files of Spawnkeeper."** An update would replace the Java that this program runs with.
+Usually, it is a server that was started with a start script. Stop it and click **Update** again.
 
 **Spawnkeeper cannot save its data in this folder.** The portable version is in a protected place, such as
 `Program Files` or a read-only drive. Move its folder to a place where you can create files. For the installed version,

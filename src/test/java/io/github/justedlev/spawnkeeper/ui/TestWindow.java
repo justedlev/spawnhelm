@@ -37,6 +37,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.fail;
@@ -61,7 +62,14 @@ final class TestWindow implements AutoCloseable {
     }
 
     static TestWindow open(Path home) throws Exception {
-        TestWindow window = new TestWindow(createApplication(home));
+        return open(home, SpawnkeeperApplication::new);
+    }
+
+    /**
+     * @param create creates the application, which can replace its services
+     */
+    static TestWindow open(Path home, Supplier<SpawnkeeperApplication> create) throws Exception {
+        TestWindow window = new TestWindow(createApplication(home, create));
         try {
             onInterface(() -> {
                 window.stage = new Stage();
@@ -86,11 +94,11 @@ final class TestWindow implements AutoCloseable {
     /**
      * The application chooses its data folder when it is created, so the real one is never used.
      */
-    private static SpawnkeeperApplication createApplication(Path home) {
+    private static SpawnkeeperApplication createApplication(Path home, Supplier<SpawnkeeperApplication> create) {
         String realHome = System.getProperty("user.home");
         System.setProperty("user.home", home.toString());
         try {
-            return new SpawnkeeperApplication();
+            return create.get();
         } finally {
             System.setProperty("user.home", realHome);
         }

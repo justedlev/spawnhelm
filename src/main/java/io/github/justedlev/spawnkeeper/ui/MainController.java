@@ -1,6 +1,7 @@
 package io.github.justedlev.spawnkeeper.ui;
 
 import io.github.justedlev.spawnkeeper.UserException;
+import io.github.justedlev.spawnkeeper.download.Release;
 import io.github.justedlev.spawnkeeper.files.Eula;
 import io.github.justedlev.spawnkeeper.files.FolderOpener;
 import io.github.justedlev.spawnkeeper.files.ServerArchive;
@@ -9,13 +10,14 @@ import io.github.justedlev.spawnkeeper.model.Theme;
 import io.github.justedlev.spawnkeeper.server.Server;
 import io.github.justedlev.spawnkeeper.server.ServerPorts;
 import io.github.justedlev.spawnkeeper.server.ServerState;
+import io.github.justedlev.spawnkeeper.update.PreparedUpdate;
 import io.github.palexdev.materialfx.controls.MFXButton;
 import io.github.palexdev.mfxresources.fonts.MFXFontIcon;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
-import javafx.beans.property.ReadOnlyStringProperty;
+import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.css.PseudoClass;
 import javafx.fxml.FXML;
 import javafx.scene.Node;
@@ -49,6 +51,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 public class MainController {
@@ -148,6 +151,8 @@ public class MainController {
     private CheckMenuItem checkReleasesItem;
     @FXML
     private Hyperlink newVersionLink;
+    @FXML
+    private MFXButton updateButton;
     @FXML
     private VBox emptyPane;
     @FXML
@@ -299,13 +304,20 @@ public class MainController {
     }
 
     private void showNewVersion() {
-        ReadOnlyStringProperty version = context.releaseNotice().newVersion();
+        ReleaseNotice notice = context.releaseNotice();
+        ReadOnlyObjectProperty<Release> release = notice.release();
         newVersionLink.textProperty().bind(Bindings.createStringBinding(
-                () -> version.get() == null ? "" : texts.get("sidebar.new-version", version.get()), version));
-        newVersionLink.visibleProperty().bind(version.isNotNull());
+                () -> Optional.ofNullable(release.get())
+                        .map(newest -> texts.get("sidebar.new-version", newest.version()))
+                        .orElse(""), release
+        ));
+        newVersionLink.visibleProperty().bind(release.isNotNull());
         newVersionLink.managedProperty().bind(newVersionLink.visibleProperty());
-        checkReleasesItem.setSelected(context.releaseNotice().isEnabled());
-        context.releaseNotice().start();
+        updateButton.visibleProperty().bind(Bindings.createBooleanBinding(
+                () -> notice.updater().isPresent(), release));
+        updateButton.managedProperty().bind(updateButton.visibleProperty());
+        checkReleasesItem.setSelected(notice.isEnabled());
+        notice.start();
     }
 
     private void addLanguage(String code, String name, ToggleGroup group) {
@@ -567,7 +579,7 @@ public class MainController {
     private void showServers(boolean shown) {
         serversShown = shown;
         sidebar.pseudoClassStateChanged(COLLAPSED, !shown);
-        Stream.of(newServerButton, addExistingButton, fromClientButton, newVersionLink)
+        Stream.of(newServerButton, addExistingButton, fromClientButton, newVersionLink, updateButton)
                 .forEach(button -> showText(button, shown));
         String action = texts.get(shown ? "sidebar.collapse" : "sidebar.expand");
         serversItem.setText(action);
@@ -648,7 +660,93 @@ public class MainController {
 
     @FXML
     void openNewVersion() {
-        context.openDocument().accept(PROJECT + "/releases/tag/v" + context.releaseNotice().newVersion().get());
+        openRelease(context.releaseNotice().release().get().version());
+    }
+
+    private void openRelease(String version) {
+        context.openDocument().accept(PROJECT + "/releases/tag/v" + version);
+    }
+
+    /**
+     * Shows what is new and downloads the new version. It is installed only after another confirmation.
+     */
+    @FXML
+    void update() {
+        Release release = context.releaseNotice().release().get();
+        context.releaseNotice().updater().ifPresent(updater ->
+                new UpdateDialog(context, release, updater, this::openNewVersion).showAndWait()
+                        .ifPresent(update -> confirmUpdate(update, updater.needsPassword())));
+    }
+
+    private void confirmUpdate(PreparedUpdate update, boolean needsPassword) {
+        boolean active = context.manager().hasActiveServers();
+        String message = Stream.of(
+                        Optional.of("update.confirm"),
+                        Optional.of("update.confirm.servers").filter(key -> active),
+                        Optional.of("update.confirm.busy")
+                                .filter(key -> !active && context.manager().hasUnfinishedWork()),
+                        Optional.of("update.confirm.password").filter(key -> needsPassword)
+                )
+                .flatMap(Optional::stream)
+                .map(key -> texts.get(key, update.version()))
+                .collect(Collectors.joining("\n\n"));
+        if (!unsavedChanges.canLeave() || !context.dialogs().confirm(
+                message, texts.get(active ? "update.stop" : "update.install")
+        )) {
+            discard(update);
+        } else if (!active && context.manager().hasActiveServers()) {
+            // An automatic restart happened while the question was open, which did not mention running servers.
+            confirmUpdate(update, needsPassword);
+        } else {
+            closeForms();
+            exit.acceptUpdate(() -> install(update));
+            refresh();
+        }
+    }
+
+    /**
+     * Called once all servers have stopped and nothing else is running.
+     */
+    private void install(PreparedUpdate update) {
+        context.background().run(
+                update::install, restarts -> {
+                    if (!restarts) {
+                        context.dialogs().info(texts.get("update.restart", update.version()));
+                    }
+                    exit.finish();
+                }, error -> {
+                    discard(update);
+                    exit.cancel();
+                    setFormsDisabled(false);
+                    showFailedUpdate(update.version(), texts.describe(error));
+                }
+        );
+    }
+
+    private void discard(PreparedUpdate update) {
+        context.background().run(
+                () -> {
+                    update.discard();
+                    return null;
+                }, done -> {
+                }, context.dialogs()::error
+        );
+    }
+
+    /**
+     * Tells that the application still has the old version after an update, for example because the user has closed the
+     * window that asks for the password.
+     */
+    public void showFailedUpdate(String version) {
+        showFailedUpdate(version, texts.get("update.failed.installer"));
+    }
+
+    private void showFailedUpdate(String version, String reason) {
+        if (context.dialogs().confirm(
+                texts.get("update.failed", version, reason), texts.get("update.release"), texts.get("action.close")
+        )) {
+            openRelease(version);
+        }
     }
 
     @FXML
@@ -835,8 +933,12 @@ public class MainController {
             propertiesController.show(shown, isOpen(propertiesTab));
             settingsController.show(shown);
         }
-        propertiesTab.getContent().setDisable(true);
-        settingsTab.getContent().setDisable(true);
+        setFormsDisabled(true);
+    }
+
+    private void setFormsDisabled(boolean disabled) {
+        propertiesTab.getContent().setDisable(disabled);
+        settingsTab.getContent().setDisable(disabled);
     }
 
     private void reloadServers(Server selection) {

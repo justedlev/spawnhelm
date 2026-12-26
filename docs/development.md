@@ -46,6 +46,7 @@ All packages are inside `io.github.justedlev.spawnkeeper`:
 | `mods.catalog` | Finding mods on Modrinth, installing them on a server, and copying them to a client |
 | `mods.local` | Reading mod files of clients and servers, and copying mods to a server |
 | `worlds` | Reading single-player worlds of a client |
+| `update` | Installing a new version of Spawnkeeper |
 | `ui` | JavaFX controllers and dialogs |
 
 Only `ui` and `SpawnkeeperApplication` use JavaFX. The layouts and styles are in `src/main/resources/gui`,
@@ -419,6 +420,43 @@ library from a new group, add its license to `ThirdParty` and `NOTICE`. `ThirdPa
 does not use the address of the latest release, because that one ignores prereleases, and beta versions are prereleases.
 Only tags such as `v1.2.3` count. The request must not contain anything about the user or the computer. `ReleaseNotice`
 checks once per start and ignores errors. A build that is not packaged has no version and does not check.
+
+## Updates of Spawnkeeper
+
+`AppUpdater`, in the package `update`, installs a newer version. The user confirms the download in `UpdateDialog`, and
+the installation in `MainController`. Never start either of them without a confirmation.
+
+**Which file.** `packaging/build-installer.sh` sets `spawnkeeper.package` to the type of the package, and `PackageType`
+knows the name of its file in a release. Without this property there is no **Update** button. `ReleaseCheck` leaves out
+files that are still being uploaded or have no SHA-256 checksum, so the button appears only when the right file is
+ready.
+
+**When.** `ExitSteps` runs the update in place of the end of the application: after all servers have stopped, no other
+work is running, and no dialog is open. If the installation cannot begin, `ExitSteps.cancel` returns to normal.
+
+**Portable version.** `PortableVersions` unpacks the new version into `app/<version>` (`lib/app/<version>` on Linux)
+while the old one keeps running. The switch is the replacement of `Spawnkeeper.cfg`, the file that tells the launcher
+which Java and which jar files to use. It is a single atomic step, so one of the two versions always starts. The next start
+deletes the old files, unless a server uses the Java in them. These points matter if you change it:
+
+- The launcher itself is not replaced, because Windows locks it. If a new JDK needs another launcher, users must update
+  by hand.
+- `build-installer.sh` decides which files are in `app`. If you add one there, add it to `PortableVersions.ORIGINAL`, or
+  it stays after an update.
+- Never change or delete anything outside `app` and `runtime`. `data`, `servers`, and the user's own files are next to
+  them.
+
+**Installers.** `UpdateHelper` contains a script for PowerShell and one for `sh`. The script waits until the application
+has closed, runs the installer, deletes it, and starts the application again. On Linux, `pkexec` asks for the password.
+Pass values to the scripts as environment variables or arguments, never as part of their text.
+
+**After the restart,** `SPAWNKEEPER_UPDATE` contains the version that should run now. If it is another one,
+`SpawnkeeperApplication` tells the user that the update failed. The log contains the exit code of the installer.
+
+**Try it.** In a copy of the project, set a lower version than that of the latest release in `pom.xml`. Build a portable
+version with `packaging/build-installer.sh`, extract it from `target/installer`, and start it. It keeps its data in its
+own folder and updates itself to the published release. Versions up to 1.2.0 have no **Update** button, so an update to
+one of them ends there.
 
 ## Title bar
 

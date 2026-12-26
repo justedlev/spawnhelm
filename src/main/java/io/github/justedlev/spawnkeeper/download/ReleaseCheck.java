@@ -1,7 +1,9 @@
 package io.github.justedlev.spawnkeeper.download;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.justedlev.spawnkeeper.Configuration;
+import io.vavr.control.Try;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 
@@ -12,6 +14,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -19,14 +23,16 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
- * Asks GitHub whether a newer version of Spawnkeeper was released. It never downloads one.
+ * Asks GitHub whether a newer version of Spawnkeeper was released. {@link ReleaseDownload} downloads it.
  */
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public final class ReleaseCheck {
 
     private static final Pattern VERSION = Pattern.compile("(\\d{1,9})\\.(\\d{1,9})\\.(\\d{1,9})");
+    private static final Pattern SHA256 = Pattern.compile("sha256:([0-9a-fA-F]{64})");
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private final HttpClient client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).build();
@@ -48,20 +54,62 @@ public final class ReleaseCheck {
     }
 
     /**
-     * Returns the newest released version if it is newer than the given one. Sends nothing for other builds.
+     * Returns the newest release if it is newer than the given version. Sends nothing for other builds.
      */
-    public Optional<String> newerThan(String current) throws IOException, InterruptedException {
+    public Optional<Release> newerThan(String current) throws IOException, InterruptedException {
         if (!isRelease(current)) {
             return Optional.empty();
         }
-        return MAPPER.readTree(get()).valueStream()
+        List<JsonNode> newer = MAPPER.readTree(get()).valueStream()
                 .filter(release -> !release.path("draft").asBoolean())
-                .map(release -> release.path("tag_name").asText())
-                .filter(tag -> tag.startsWith("v"))
-                .map(tag -> tag.substring(1))
-                .filter(ReleaseCheck::isRelease)
-                .filter(version -> isNewer(version, current))
-                .reduce((newest, version) -> isNewer(version, newest) ? version : newest);
+                .filter(release -> isRelease(version(release)))
+                .filter(release -> isNewer(version(release), current))
+                .sorted(Comparator.comparing(release -> numbers(version(release)), Arrays::compare))
+                .toList()
+                .reversed();
+        // The user may skip several versions, so the changes of all of them matter.
+        String changes = newer.stream()
+                .map(release -> ReleaseChanges.plainText(release.path("body").asText("")))
+                .filter(text -> !text.isEmpty())
+                .collect(Collectors.joining("\n\n"));
+        return newer.stream()
+                .findFirst()
+                .map(release -> new Release(version(release), changes, files(release)));
+    }
+
+    /**
+     * Returns the version of a release, or a text that is not a version.
+     */
+    private static String version(JsonNode release) {
+        String tag = release.path("tag_name").asText();
+        return tag.startsWith("v") ? tag.substring(1) : "";
+    }
+
+    /**
+     * Leaves out files that are still being uploaded, and those that could not be checked after the download.
+     */
+    private static List<Release.File> files(JsonNode release) {
+        return release.path("assets").valueStream()
+                .filter(file -> file.path("state").asText().equals("uploaded"))
+                .flatMap(file -> file(file).stream())
+                .toList();
+    }
+
+    private static Optional<Release.File> file(JsonNode file) {
+        return Optional.of(SHA256.matcher(file.path("digest").asText()))
+                .filter(Matcher::matches)
+                .map(matcher -> matcher.group(1))
+                .flatMap(sha256 -> address(file.path("browser_download_url").asText())
+                        .map(uri -> new Release.File(
+                                file.path("name").asText(), uri, file.path("size").asLong(), sha256
+                        )));
+    }
+
+    private static Optional<URI> address(String text) {
+        return Try.of(() -> URI.create(text))
+                .map(uri -> Optional.of(uri).filter(address -> address.getHost() != null))
+                .recover(IllegalArgumentException.class, e -> Optional.empty())
+                .get();
     }
 
     private static boolean isNewer(String version, String other) {

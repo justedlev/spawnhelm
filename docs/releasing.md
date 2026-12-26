@@ -104,7 +104,7 @@ Each installer and portable archive must stay open for 20 seconds:
 
 | Type | Where it is tested |
 |---|---|
-| `exe` | On the Windows runner, installed silently. The main window must be open |
+| `exe` | On the Windows runner, installed silently over version 1.0.0. The old files must be gone, the included Java must work, and the main window must be open |
 | `deb` | On the Ubuntu runner, on a virtual display |
 | `rpm` | In a container with the latest Fedora, on a virtual display. Only the dependencies the package names are installed before it, so a missing one is noticed |
 | `zip`, `tar.gz` | On the runner that built it. All data must stay in the folder of the application |
@@ -137,6 +137,15 @@ The result is saved in `target/installer`.
   on the library versions of the build system. A package built on a new system may not install on an older one.
 - **Windows upgrades.** Never change `--win-upgrade-uuid` in `packaging/build-installer.sh`. Windows uses it to replace
   the previous version.
+- **Updates from inside the application.** Installed copies look for the file of their package type by its name, and
+  check it with the SHA-256 checksum that GitHub shows for it. Do not rename the files of a release, or older versions
+  no longer offer the update. If a name must change, change `PackageType` too, and expect that users of older versions have
+  to update by hand. The files are not signed, so the update is only as safe as the GitHub account and the workflows
+  that publish it. See the [development guide](development.md#updates-of-spawnkeeper).
+- **Failed updates on Windows.** The installer of jpackage removes the previous version before its transaction begins,
+  so a failure would leave no version. `packaging/change-installer.sh` changes the template `main.wxs` of the JDK, so
+  that Windows brings the previous version back. If a new JDK has another template, the build stops with an error. Then
+  compare the template and adapt the script.
 - **Third-party licenses.** The packages include `NOTICE` and the `licenses` folder. When you add, remove, or replace a
   dependency, update both. Include the libraries, fonts, and icons that the dependency brings with it.
 - **Signing.** The Windows installer and portable version are not signed. Signing needs a code signing certificate.

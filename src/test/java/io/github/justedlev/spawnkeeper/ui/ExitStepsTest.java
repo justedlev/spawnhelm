@@ -12,6 +12,8 @@ import io.github.justedlev.spawnkeeper.server.ServerState;
 import javafx.application.ColorScheme;
 import javafx.application.Platform;
 import javafx.beans.property.SimpleObjectProperty;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.Dialog;
 import javafx.stage.Stage;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -113,6 +115,67 @@ class ExitStepsTest {
         assertFalse(requestAndAnswer("exit.force"));
         awaitState(ServerState.STOPPED);
         assertEquals(0, ends.get());
+    }
+
+    @Test
+    void installsUpdateOnlyAfterServersHaveStopped() throws Exception {
+        startServer();
+        AtomicInteger updates = new AtomicInteger();
+        TestWindow.onInterface(() -> {
+            exit.acceptUpdate(updates::incrementAndGet);
+            return null;
+        });
+        TestWindow.awaitTrue(
+                "The update did not begin", () -> {
+                    boolean begun = exit.proceed();
+                    assertEquals(begun ? 1 : 0, updates.get());
+                    assertFalse(begun && server.process().state().isActive());
+                    return begun;
+                }
+        );
+        // The installation begins in the background, and nothing may end the application or repeat it meanwhile.
+        assertTrue(TestWindow.onInterface(exit::proceed));
+        assertFalse(TestWindow.onInterface(exit::request));
+        assertEquals(1, updates.get());
+        assertEquals(0, ends.get());
+        TestWindow.onInterface(() -> {
+            exit.finish();
+            return null;
+        });
+        assertEquals(1, ends.get());
+    }
+
+    @Test
+    void continuesAfterFailedUpdate() throws Exception {
+        TestWindow.onInterface(() -> {
+            exit.acceptUpdate(exit::cancel);
+            return exit.proceed();
+        });
+        assertFalse(exit.isAccepted());
+        assertEquals(0, ends.get());
+        startServer();
+        assertFalse(requestAndAnswer("action.cancel"));
+        assertEquals(ServerState.RUNNING, server.process().state());
+    }
+
+    @Test
+    void updateWaitsForOpenDialogs() throws Exception {
+        AtomicInteger updates = new AtomicInteger();
+        Dialog<Void> dialog = TestWindow.onInterface(() -> {
+            Dialog<Void> open = new Dialog<>();
+            open.getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
+            open.show();
+            exit.acceptUpdate(updates::incrementAndGet);
+            return open;
+        });
+        assertFalse(TestWindow.onInterface(exit::proceed));
+        assertEquals(0, updates.get());
+        TestWindow.onInterface(() -> {
+            dialog.close();
+            return null;
+        });
+        TestWindow.awaitTrue("The update did not begin", exit::proceed);
+        assertEquals(1, updates.get());
     }
 
     private void startServer() throws Exception {
