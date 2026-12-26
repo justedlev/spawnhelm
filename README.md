@@ -36,7 +36,7 @@ If something does not work, please [report the problem](https://github.com/juste
 - **Start scripts.** Create a `.cmd` or `.sh` file that runs a server without Spawnkeeper.
 - **English and Russian.**
 
-Чтобы изменить язык на русский, откройте меню в левом верхнем углу окна и выберите
+Чтобы изменить язык на русский, откройте меню в правом верхнем углу окна и выберите
 **Language** → **Русский**.
 
 ## Install

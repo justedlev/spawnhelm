@@ -426,7 +426,11 @@ The main window and the dialogs draw their own title bar, so that it has the col
 JavaFX style `StageStyle.EXTENDED`: the system still provides the window buttons, the shadow, resizing, and the snap
 layouts of Windows 11. `TitleBars` sets this up.
 
-- The title bar of the main window is a `HeaderBar` in `main.fxml` and contains the application menu.
+- The title bar of the main window is a `HeaderBar` in `main.fxml`. It contains the icon and the name of the application,
+  and the button of the application menu.
+- `HeaderBar` keeps space for the window buttons, which can be on either side. Do not use fixed distances for them.
+- Only the background of a `HeaderBar` moves the window by default. Set the drag type of other parts that users can move
+  it by, but not of controls, which could no longer be clicked.
 - Dialogs get theirs from `Dialogs.style`, so every dialog must go through it. JavaFX shows no title text in this style,
   so the title bar contains a label.
 - The window buttons do not follow the stylesheet. `Themes` tells `TitleBars` whether they are on a light or a dark title

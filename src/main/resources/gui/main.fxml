@@ -28,9 +28,16 @@
             fx:controller="io.github.justedlev.spawnkeeper.ui.MainController" stylesheets="@style.css">
     <top>
         <HeaderBar styleClass="title-bar">
-            <left>
+            <!-- In the center part, so that a narrow window shortens the name and never moves the menu button away. -->
+            <center>
+                <HBox id="brand" styleClass="brand" HeaderBar.alignment="CENTER_LEFT" HeaderBar.dragType="DRAGGABLE_SUBTREE">
+                    <ImageView id="brandIcon" fitWidth="24" fitHeight="24"><Image url="@assets/icon.png" requestedWidth="48" requestedHeight="48" smooth="true"/></ImageView>
+                    <Label id="brandName" text="Spawnkeeper" minWidth="0"/>
+                </HBox>
+            </center>
+            <right>
                 <MenuButton fx:id="appMenu" styleClass="menu-button, app-menu" accessibleText="%menu.title" minWidth="-Infinity">
-                    <HeaderBar.margin><Insets top="2" bottom="2" left="8"/></HeaderBar.margin>
+                    <HeaderBar.margin><Insets top="2" bottom="2" right="8"/></HeaderBar.margin>
                     <tooltip><Tooltip text="%menu.title"/></tooltip>
                     <graphic><MFXFontIcon description="fas-bars" size="16"/></graphic>
                     <items>
@@ -99,18 +106,13 @@
                         </Menu>
                     </items>
                 </MenuButton>
-            </left>
+            </right>
         </HeaderBar>
     </top>
     <left>
         <!-- The stylesheet sets the width, which depends on whether the list is collapsed. -->
         <VBox fx:id="sidebar" styleClass="sidebar">
-            <HBox styleClass="brand" alignment="CENTER_LEFT" spacing="10">
-                <ImageView fx:id="brandIcon" fitWidth="38" fitHeight="38"><Image url="@assets/icon.png" requestedWidth="76" requestedHeight="76" smooth="true"/></ImageView>
-                <VBox fx:id="brandText" HBox.hgrow="ALWAYS">
-                    <Label text="Spawnkeeper" styleClass="brand-name"/>
-                    <Label text="%app.tagline" styleClass="caption"/>
-                </VBox>
+            <HBox styleClass="servers-header">
                 <MFXButton fx:id="serversButton" text="" onAction="#toggleServers" minWidth="-Infinity"><tooltip><Tooltip/></tooltip></MFXButton>
             </HBox>
             <ListView fx:id="serverList" VBox.vgrow="ALWAYS"/>

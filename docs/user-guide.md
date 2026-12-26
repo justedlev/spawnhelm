@@ -613,7 +613,7 @@ mods, which are usually in the `config` folder.
 
 ## Application menu
 
-The button in the upper-left corner of the window opens the application menu.
+The button on the right side of the title bar opens the application menu.
 
 | Menu | What it contains |
 |---|---|
