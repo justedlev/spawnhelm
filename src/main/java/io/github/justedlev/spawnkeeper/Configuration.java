@@ -176,7 +176,7 @@ public record Configuration(
                             LogFileName::parse
                     ),
                     number("logging.file-size-kb", 64, 102_400) * 1024,
-                    number("logging.files", 0, 100),
+                    number("logging.files", 1, 100),
                     value(
                             "logging.level", "ERROR, WARN, INFO, or DEBUG",
                             text -> Optional.of(LogLevel.valueOf(text.toUpperCase(Locale.ROOT)))

@@ -24,6 +24,9 @@ import java.nio.file.AccessDeniedException;
 import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -48,7 +51,7 @@ class LogSystemTest {
      * The time at the start of each line.
      */
     private static final String START = "\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}(?:Z|[+-]\\d\\d:\\d\\d) ";
-    private static final String ARCHIVE = "spawnkeeper-\\d{4}-\\d\\d-\\d\\d-(\\d{1,9})\\.log\\.gz";
+    private static final String ARCHIVE = "spawnkeeper-(\\d{4}-\\d\\d-\\d\\d)-(\\d{1,9})\\.log\\.gz";
     private static final Logger LOG = LoggerFactory.getLogger(LogSystemTest.class);
 
     @TempDir
@@ -257,34 +260,44 @@ class LogSystemTest {
     }
 
     /**
-     * The numbers of the messages in the archives, from the oldest archive to the newest, and in the current file.
+     * The numbers of the messages in the full files, from the oldest to the newest, and in the current file.
      */
     private static List<Integer> messages(Path data, String name) throws IOException {
         List<String> lines = new ArrayList<>();
         for (Path archive : archives(data)) {
-            try (InputStream input = new GZIPInputStream(Files.newInputStream(archive))) {
-                List<String> archived = new String(input.readAllBytes(), StandardCharsets.UTF_8).lines().toList();
-                assertTrue(archived.size() > 1, archived::toString);
-                lines.addAll(archived);
-            }
+            lines.addAll(read(archive));
         }
         lines.addAll(Files.readAllLines(data.resolve(name)));
+        return numbersOf(lines);
+    }
+
+    private static List<Integer> numbersOf(List<String> lines) {
         return lines.stream()
                 .map(line -> Integer.valueOf(line.replaceFirst(".*: message ", "")))
                 .toList();
     }
 
+    private static List<String> read(Path archive) throws IOException {
+        try (InputStream input = new GZIPInputStream(Files.newInputStream(archive))) {
+            return new String(input.readAllBytes(), StandardCharsets.UTF_8).lines().toList();
+        }
+    }
+
     private static List<Path> archives(Path data) throws IOException {
         try (Stream<Path> list = Files.list(data)) {
-            return list.filter(Files::isRegularFile)
-                    .filter(path -> path.getFileName().toString().matches(ARCHIVE))
-                    .sorted(Comparator.comparingInt(LogSystemTest::number))
+            // The names contain the date first, and a test can run at midnight.
+            return list.filter(path -> path.getFileName().toString().matches(ARCHIVE))
+                    .sorted(Comparator.comparing(LogSystemTest::date).thenComparingInt(LogSystemTest::number))
                     .toList();
         }
     }
 
+    private static String date(Path archive) {
+        return archive.getFileName().toString().replaceFirst(ARCHIVE, "$1");
+    }
+
     private static int number(Path archive) {
-        return Integer.parseInt(archive.getFileName().toString().replaceFirst(ARCHIVE, "$1"));
+        return Integer.parseInt(archive.getFileName().toString().replaceFirst(ARCHIVE, "$2"));
     }
 
     private static List<Integer> numbers(int from, int to) {
@@ -308,27 +321,27 @@ class LogSystemTest {
     @Test
     void compressesFullFiles() throws IOException {
         startSmall(directory, "logging.files=100");
-        logMessages(0, 200);
+        logMessages(0, 100);
         // Waits for the compression, which runs in the background.
         stop();
-        assertEquals(numbers(0, 200), messages(directory, "latest.log"));
+        assertEquals(numbers(0, 100), messages(directory, "latest.log"));
         assertTrue(Files.size(directory.resolve("latest.log")) < 4000);
         List<Path> archives = archives(directory);
-        assertEquals(numbers(1, archives.size() + 1), archives.stream().map(LogSystemTest::number).toList());
+        assertTrue(archives.size() > 2, archives::toString);
         // Nothing else is left.
         assertEquals(archives.size() + 2, names(directory).size());
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {0, 1, 3})
+    @ValueSource(ints = {1, 3})
     void keepsChosenNumberOfArchives(int count) throws IOException {
         startSmall(directory, "logging.files=" + count);
-        logMessages(0, 200);
+        logMessages(0, 100);
         stop();
         assertEquals(count, archives(directory).size());
         // Without a gap up to the newest message.
         List<Integer> messages = messages(directory, "latest.log");
-        assertEquals(numbers(messages.getFirst(), 200), messages);
+        assertEquals(numbers(messages.getFirst(), 100), messages);
         assertEquals(count + 2, names(directory).size());
     }
 
@@ -343,22 +356,32 @@ class LogSystemTest {
     void archivesFileWithOtherName(String name) throws IOException {
         Path data = Files.createDirectories(directory.resolve("100% ${new}"));
         startSmall(data, "logging.files=2\nlogging.file-name=" + name);
-        logMessages(0, 200);
+        logMessages(0, 100);
         stop();
         assertEquals(2, archives(data).size());
         List<Integer> messages = messages(data, name);
-        assertEquals(numbers(messages.getFirst(), 200), messages);
+        assertEquals(numbers(messages.getFirst(), 100), messages);
     }
 
     @Test
-    void lowerNumberDeletesOldestArchivesAtStart() throws IOException {
-        // The numbers show the order, also if the clock was wrong.
-        for (String archive : List.of("2026-01-15-9", "2099-01-01-10", "2026-01-15-11", "2026-01-16-12")) {
-            Files.write(directory.resolve("spawnkeeper-" + archive + ".log.gz"), compressed("old"));
+    void lowerNumberDeletesOldestArchives() throws IOException {
+        for (int i = 1; i <= 5; i++) {
+            Path archive = Files.write(directory.resolve("spawnkeeper-2026-01-15-" + i + ".log.gz"), compressed("old"));
+            Files.setLastModifiedTime(archive, FileTime.from(Instant.parse("2026-01-15T12:00:00Z").plusSeconds(i)));
         }
+        // Left by a compression that was interrupted.
+        write("spawnkeeper-2026-01-14-1.log.gz.tmp", "damaged");
+        Files.setLastModifiedTime(
+                directory.resolve("spawnkeeper-2026-01-14-1.log.gz.tmp"),
+                FileTime.from(Instant.parse("2026-01-14T12:00:00Z"))
+        );
         startSmall(directory, "logging.files=2");
+        // Enough for one full file.
+        logMessages(0, 25);
         stop();
-        assertEquals(List.of(11, 12), archives(directory).stream().map(LogSystemTest::number).toList());
+        Set<String> names = names(directory);
+        assertEquals(4, names.size(), names::toString);
+        assertTrue(names.contains("spawnkeeper-2026-01-15-5.log.gz"), names::toString);
     }
 
     @Test
@@ -366,91 +389,44 @@ class LogSystemTest {
         Set<String> others = Set.of(
                 "spawnkeeper.0.log", "spawnkeeper.1.log", "latest.log.1", "latest.log.9", "latest.log.1.gz",
                 "2026-01-15-1.log.gz", "other-2026-01-15-1.log.gz", "xspawnkeeper-2026-01-15-1.log.gz",
-                "spawnkeeper-1.log.gz", "spawnkeeper-2026-01-15.log.gz", "spawnkeeper-2026-01-15-0.log.gz",
-                "spawnkeeper-2026-01-15-01.log.gz", "spawnkeeper-2026-01-15-1 (2).log.gz",
+                "spawnkeeper-1.log.gz", "spawnkeeper-2026-01-15.log.gz", "spawnkeeper-2026-01-15-1 (2).log.gz",
                 "spawnkeeper-2026-01-15-1 - Copy.log.gz", "spawnkeeper-2026-01-15-1.log.gz.bak",
-                "spawnkeeper-2026-01-15-1.log.gz.tmp", "spawnkeeper-2026-01-15-1.log",
-                "spawnkeeper-2026-01-15-1.log.txt", "spawnkeeper-2026-01-15-1.zip",
-                "spawnkeeper-2026-01-15-99999999999999999999.log.gz", ".spawnkeeper-2026-01-15-1.log.gz.tmp"
+                "spawnkeeper-2026-01-15-1.log",
+                "spawnkeeper-2026-01-15-1.log.txt", "spawnkeeper-2026-01-15-1.zip"
         );
         for (String other : others) {
             Files.writeString(directory.resolve(other), "user");
         }
-        // Extracting an archive can create a folder with the same name.
-        Path folder = Files.createDirectory(directory.resolve("spawnkeeper-2026-01-15-2.log.gz"));
-        Files.writeString(folder.resolve("log.txt"), "user");
-        startSmall(directory, "logging.files=0");
-        logMessages(0, 100);
-        stop();
         startSmall(directory, "logging.files=1");
-        logMessages(100, 200);
+        logMessages(0, 100);
         stop();
         for (String other : others) {
             assertEquals("user", Files.readString(directory.resolve(other)), other);
         }
-        assertEquals("user", Files.readString(folder.resolve("log.txt")));
-        assertEquals(others.size() + 4, names(directory).size());
+        assertEquals(others.size() + 3, names(directory).size());
     }
 
+    /**
+     * The process ended during the compression, so the full file is still there, next to a part of its archive.
+     */
     @Test
-    void finishesInterruptedCompression() throws IOException {
-        String unfinished = ".spawnkeeper-2026-01-15-%d.log.gz.123e4567-e89b-12d3-a456-426614174000.tmp";
-        // Ended before the compression, during it, and before the uncompressed file was deleted.
-        write("spawnkeeper-2026-01-15-1.log.uncompressed", "message 1\nmessage 2\n");
-        write("spawnkeeper-2026-01-15-2.log.uncompressed", "message 3\nmessage 4\n");
-        write(unfinished.formatted(2), "damaged");
-        write("spawnkeeper-2026-01-15-3.log.uncompressed", "message 5\nmessage 6\n");
-        Files.write(directory.resolve("spawnkeeper-2026-01-15-3.log.gz"), compressed("message 5\nmessage 6\n"));
-        write("latest.log", ": message 7\n");
-        startSmall(directory, "logging.files=3");
-        LOG.info("message 8");
+    void keepsLogOfInterruptedCompression() throws IOException {
+        String interrupted = "spawnkeeper-" + LocalDate.now() + "-1.log";
+        write(interrupted, "older messages");
+        write(interrupted + ".gz.tmp", "damaged");
+        startSmall(directory, "logging.files=1");
+        logMessages(0, 100);
         stop();
-        assertEquals(3, archives(directory).size());
-        assertEquals(
-                Set.of(
-                        "test.properties", "latest.log", "spawnkeeper-2026-01-15-1.log.gz",
-                        "spawnkeeper-2026-01-15-2.log.gz", "spawnkeeper-2026-01-15-3.log.gz"
-                ), names(directory)
-        );
-        try (InputStream input = new GZIPInputStream(
-                Files.newInputStream(directory.resolve("spawnkeeper-2026-01-15-2.log.gz"))
-        )) {
-            assertEquals("message 3\nmessage 4\n", new String(input.readAllBytes(), StandardCharsets.UTF_8));
-        }
+        assertEquals("older messages", Files.readString(directory.resolve(interrupted)));
+        // Deleted like an old archive.
+        assertFalse(Files.exists(directory.resolve(interrupted + ".gz.tmp")));
+        assertEquals(1, archives(directory).size());
+        List<Integer> messages = messages(directory, "latest.log");
+        assertEquals(numbers(messages.getFirst(), 100), messages);
     }
 
     private void write(String name, String text) throws IOException {
         Files.writeString(directory.resolve(name), text);
-    }
-
-    /**
-     * A folder in the place of the archive fails on every system, as a full disk would.
-     */
-    @Test
-    void keepsLogThatCannotBeCompressed() throws IOException {
-        String first = "spawnkeeper-2026-01-15-1.log";
-        write(first + ".uncompressed", "first");
-        write("spawnkeeper-2026-01-15-2.log.uncompressed", "second");
-        Path blocked = Files.createDirectories(directory.resolve(first + ".gz/user")).getParent();
-        startSmall(directory, "logging.files=5");
-        String log = log();
-        assertTrue(log.contains(" WARN ") && log.contains(": Older log files cannot be compressed or deleted"), log);
-        assertFalse(log.contains(directory.toString()), log);
-        stop();
-        assertEquals("first", Files.readString(directory.resolve(first + ".uncompressed")));
-        // The failure does not stop the others, and leaves no temporary file.
-        assertEquals(
-                Set.of(
-                        "test.properties", "latest.log", first + ".uncompressed", first + ".gz",
-                        "spawnkeeper-2026-01-15-2.log.gz"
-                ), names(directory)
-        );
-        Files.delete(blocked.resolve("user"));
-        Files.delete(blocked);
-        startSmall(directory, "logging.files=5");
-        stop();
-        assertTrue(Files.isRegularFile(blocked));
-        assertFalse(Files.exists(directory.resolve(first + ".uncompressed")));
     }
 
     /**
@@ -472,10 +448,18 @@ class LogSystemTest {
             process.destroyForcibly().waitFor();
         }
         assertEquals(3, process.exitValue(), Files.readString(errors));
-        startSmall(data, "logging.files=100");
-        stop();
-        assertEquals(numbers(0, EndingProcess.MESSAGES), messages(data, "latest.log"));
-        assertEquals(archives(data).size() + 1, names(data).size());
+        // Each full file is either an archive or, if its compression was interrupted, still there.
+        List<String> lines = new ArrayList<>(Files.readAllLines(data.resolve("latest.log")));
+        for (String name : names(data)) {
+            Path path = data.resolve(name);
+            if (name.endsWith(".log.gz")) {
+                lines.addAll(read(path));
+            } else if (name.endsWith(".log") && !name.equals("latest.log")
+                    && !Files.exists(data.resolve(name + ".gz"))) {
+                lines.addAll(Files.readAllLines(path));
+            }
+        }
+        assertEquals(numbers(0, EndingProcess.MESSAGES), numbersOf(lines).stream().sorted().toList());
     }
 
     /**

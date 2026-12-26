@@ -12,12 +12,24 @@
         <Console name="console" target="SYSTEM_ERR">
             <PatternLayout pattern="${pattern}"/>
         </Console>
-        <!-- LogRolloverStrategy names the archives. Log4j requires a filePattern, but nothing uses it. -->
+        <!-- LogFileName refuses the names of the archives for the current file. -->
         <RollingFile name="file" fileName="${sys:spawnkeeper.logging.directory}/${sys:spawnkeeper.logging.file-name}"
-                     filePattern="unused">
+                     filePattern="${sys:spawnkeeper.logging.archive-directory}/spawnkeeper-%d{yyyy-MM-dd}-%i.log.gz">
             <PatternLayout pattern="${pattern}" charset="UTF-8"/>
             <SizeBasedTriggeringPolicy size="${sys:spawnkeeper.logging.file-size}"/>
-            <LogRolloverStrategy archives="${sys:spawnkeeper.logging.archives}"/>
+            <!-- With "nomax", Log4j only looks for the next number. Its own limit would also rename or delete files with
+                 similar names, such as copies made by the user. The temporary name keeps an interrupted compression
+                 from leaving a damaged archive, and old archives must be deleted even if the disk is full. -->
+            <DefaultRolloverStrategy
+                    fileIndex="nomax" stopCustomActionsOnError="false"
+                    tempCompressedFilePattern="${sys:spawnkeeper.logging.archive-directory}/spawnkeeper-%d{yyyy-MM-dd}-%i.log.gz.tmp">
+                <!-- Starts with the newest file. Files that end with .log stay, because the user can extract them. -->
+                <Delete basePath="${sys:spawnkeeper.logging.directory}">
+                    <IfFileName regex="spawnkeeper-\d{4}-\d\d-\d\d-\d+\.log\.gz(\.tmp)?">
+                        <IfAccumulatedFileCount exceeds="${sys:spawnkeeper.logging.archives}"/>
+                    </IfFileName>
+                </Delete>
+            </DefaultRolloverStrategy>
         </RollingFile>
     </Appenders>
 

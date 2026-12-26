@@ -746,7 +746,7 @@ Some values that rarely need a change are not in the window. To change them:
 | `folder.open-timeout-seconds` | 10 | How long to wait on Linux for the program that opens a folder |
 | `logging.file-name` | `latest.log` | Name of the current log file |
 | `logging.file-size-kb` | 1024 | Size that the current log file can reach before it is compressed into an archive |
-| `logging.files` | 10 | Number of archives with older messages, from 0 to 100. The current log file is not included |
+| `logging.files` | 10 | Number of archives with older messages, from 1 to 100. The current log file is not included |
 | `logging.level` | `INFO` | The lowest level that is written to the log file: `ERROR`, `WARN`, `INFO`, or `DEBUG`. `DEBUG` writes the most |
 
 If a name is wrong or a value cannot be used, Spawnkeeper uses the default and writes a warning to its log file. The
@@ -758,9 +758,8 @@ Spawnkeeper, such as `servers.json` or an archive. After you change it, the file
 can delete it.
 
 In version 1.2.0 and earlier, `logging.files` also counted the current log file. It now counts only the archives, so if
-you already set it, Spawnkeeper keeps one file more than before. If you set 1 to have a single file, set 0 now. A full
-log file is then deleted instead of compressed. If you choose a lower number, the oldest archives are deleted at the
-next start.
+you already set it, Spawnkeeper keeps one file more than before. If you choose a lower number, the oldest archives are
+deleted the next time the log file is full.
 
 **Only enter addresses you trust.** The services decide which server files are downloaded, and these programs run on
 your computer. Addresses must start with `https://`. Mod files always come from Modrinth's own file server.
@@ -794,9 +793,9 @@ the same server from both at once.
 
 **Report a problem.** Spawnkeeper writes what it does and unexpected errors to `latest.log`, which you can open with any
 text editor. [Where your data is](#where-your-data-is) shows the folder. When the file reaches about 1 MB, Spawnkeeper
-compresses it into an archive, such as `spawnkeeper-2026-01-15-12.log.gz`, and starts a new one. It keeps the last 10
-archives. The name shows the day when the file was full, and the archive with the highest number is the newest. In
-version 1.2.0 and earlier, the files were called `spawnkeeper.0.log` and `spawnkeeper.1.log`.
+compresses it into an archive, such as `spawnkeeper-2026-01-15-2.log.gz`, and starts a new one. It keeps the last 10
+archives. The name shows the day when the file was full, and a number that starts again at 1 each day. In version 1.2.0
+and earlier, the files were called `spawnkeeper.0.log` and `spawnkeeper.1.log`.
 
 To read an archive:
 
@@ -805,8 +804,9 @@ To read an archive:
 - **Windows 10, or if that does not work:** extract it with a program such as [7-Zip](https://www.7-zip.org/).
 - **Linux:** open it with the archive manager, or show it with `zless` in a terminal.
 
-A file that ends with `.log.uncompressed` is a full log file that is not compressed yet, for example because Spawnkeeper
-was just closed or the disk is full. It is a normal text file, and Spawnkeeper tries again later.
+A file such as `spawnkeeper-2026-01-15-2.log` is a full log file that could not be compressed, for example because
+Spawnkeeper was closed at that moment or the disk was full. It is a normal text file. Spawnkeeper does not delete it, so
+you can do that when you no longer need it.
 
 Add the part about the problem to your
 [report](https://github.com/justedlev/spawnkeeper/issues/new/choose), but check it for private data first, because

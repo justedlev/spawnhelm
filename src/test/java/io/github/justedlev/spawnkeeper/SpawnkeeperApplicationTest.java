@@ -62,7 +62,7 @@ class SpawnkeeperApplicationTest {
             Files.writeString(data.resolve("backups.json"), "{}");
             // Full, so the next line would start a new file, delete one of the archives, and compress the other.
             Files.writeString(data.resolve(LOG), "x".repeat(70_000));
-            Files.writeString(data.resolve("spawnkeeper-2026-01-15-2.log.uncompressed"), "older");
+            Files.writeString(data.resolve("spawnkeeper-2026-01-15-2.log.gz"), "older");
             Files.writeString(data.resolve("spawnkeeper-2026-01-15-1.log.gz"), "oldest");
             Map<String, String> before = files(data);
 

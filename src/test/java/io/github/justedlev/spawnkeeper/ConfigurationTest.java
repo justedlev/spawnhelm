@@ -136,7 +136,7 @@ class ConfigurationTest {
                     "com\\u00B9.log", "CONOUT$", "servers.json", "Servers.JSON", "backups.json", "settings.json",
                     "spawnkeeper.lock", "spawnkeeper.properties", "spawnkeeper.0.log", "Spawnkeeper.1.LOG",
                     "spawnkeeper-2026-01-15-1.log.gz", "Spawnkeeper-2026-01-15-12.LOG",
-                    "spawnkeeper-2026-01-15-1.log.uncompressed", "spawnkeeper-2026-01-15-1.log.txt",
+                    "spawnkeeper-2026-01-15-1.log.gz.tmp", "spawnkeeper-2026-01-15-1.log.txt",
                     "${hostName}.log", "secret\\u0000.log", "secret\\n.log", "secret\\u007F.log",
                     "secret.log\\u2003"}
     )
@@ -164,9 +164,9 @@ class ConfigurationTest {
 
     @Test
     void limitsNumberOfArchives() {
-        assertEquals(0, Configuration.parse("logging.files=0").configuration().logFiles());
+        assertEquals(1, Configuration.parse("logging.files=1").configuration().logFiles());
         assertEquals(100, Configuration.parse("logging.files=100").configuration().logFiles());
-        for (String wrong : List.of("-1", "101")) {
+        for (String wrong : List.of("0", "101")) {
             Configuration.Loaded loaded = Configuration.parse("logging.files=" + wrong);
             assertEquals(1, loaded.problems().size());
             assertEquals(10, loaded.configuration().logFiles());

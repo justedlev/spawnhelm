@@ -26,9 +26,13 @@ public final class LogFileName {
             "(con|prn|aux|nul|conin\\$|conout\\$|(com|lpt)[0-9\u00B9\u00B2\u00B3]) *(\\..*)?", Pattern.CASE_INSENSITIVE
     );
     /**
-     * The log files of version 1.2.0 and earlier.
+     * The archives, also extracted or unfinished ones, and the log files of version 1.2.0 and earlier. With such a name,
+     * the current file could be deleted as an old one.
      */
-    private static final Pattern OLDER = Pattern.compile("spawnkeeper\\.\\d+\\.log", Pattern.CASE_INSENSITIVE);
+    private static final Pattern OLDER = Pattern.compile(
+            "spawnkeeper-\\d{4}-\\d\\d-\\d\\d-\\d+\\.log(\\..*)?|spawnkeeper\\.\\d+\\.log",
+            Pattern.CASE_INSENSITIVE
+    );
 
     /**
      * Returns the name if it is a plain file name on Windows and Linux that Spawnkeeper does not use for anything else.
@@ -44,9 +48,7 @@ public final class LogFileName {
                 .filter(name -> name.getBytes(StandardCharsets.UTF_8).length <= MAX_BYTES)
                 // Log4j would replace a variable.
                 .filter(name -> !name.contains("${"))
-                // The current file could be deleted as an old one.
-                .filter(name -> !OLDER.matcher(name).matches() && !LogArchives.isSimilar(name))
-                .filter(name -> !AppStorage.isDataFile(name))
+                .filter(name -> !OLDER.matcher(name).matches() && !AppStorage.isDataFile(name))
                 // Some characters do not exist in the character set of the system.
                 .map(name -> Path.of(name).toString());
     }

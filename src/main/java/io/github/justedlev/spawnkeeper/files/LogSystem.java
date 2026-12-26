@@ -49,27 +49,19 @@ public final class LogSystem {
         set("directory", directory);
         set("file-name", configuration.logFileName());
         set("file-size", maxFileSize);
+        // A percent sign has a special meaning in the names of the archives.
+        set("archive-directory", directory.toString().replace("%", "%%"));
         set("archives", configuration.logFiles());
-        IOException noFile = null;
-        IOException noArchives = null;
+        IOException problem = null;
         try {
             Files.createDirectories(directory);
-            try {
-                // Finishes what was interrupted, and applies a lower number. Log4j does not use the files yet.
-                new LogArchives(directory, configuration.logFiles()).tidy();
-            } catch (IOException e) {
-                noArchives = e;
-            }
         } catch (IOException e) {
-            noFile = e;
+            problem = e;
         }
         Configurator.reconfigure(resource(CONFIGURATION));
-        // The application works without the files, and the messages still go to the standard error stream.
-        if (noFile != null) {
-            LOG.warn("The log file cannot be written", noFile);
-        }
-        if (noArchives != null) {
-            LOG.warn("Older log files cannot be compressed or deleted", noArchives);
+        if (problem != null) {
+            // The application works without the file, and the messages still go to the standard error stream.
+            LOG.warn("The log file cannot be written", problem);
         }
     }
 
