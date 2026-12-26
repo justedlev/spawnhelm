@@ -4,6 +4,8 @@ import lombok.RequiredArgsConstructor;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.Reader;
 import java.io.StringReader;
 import java.io.UncheckedIOException;
 import java.net.URI;
@@ -18,11 +20,10 @@ import java.util.Optional;
 import java.util.Properties;
 import java.util.TreeSet;
 import java.util.function.Function;
-import java.util.stream.Stream;
 
 /**
- * Technical settings that have no place in the interface. The defaults are in {@code spawnkeeper.yml} in the
- * application, which also explains each value. A file in the data folder can change some of them.
+ * Technical settings that have no place in the interface. The defaults are in {@code spawnkeeper.properties} in the
+ * application, which also explains each value. A file with the same name in the data folder can change some of them.
  *
  * <p>Rules that protect data or check downloads do not belong here.
  *
@@ -55,16 +56,7 @@ public record Configuration(
         LogLevel logLevel
 ) {
 
-    /**
-     * The files that can contain the settings of the user. Only the first one that exists is used, as in Spring Boot.
-     */
-    public static final List<String> FILES = List.of("spawnkeeper.properties", "spawnkeeper.yml", "spawnkeeper.yaml");
-
-    private static final String DEFAULTS_FILE = "spawnkeeper.yml";
-    /**
-     * In bytes. Much more than all settings need, but a damaged file cannot use up the memory.
-     */
-    private static final int MAX_FILE_SIZE = 1024 * 1024;
+    public static final String FILE = "spawnkeeper.properties";
 
     /**
      * The levels of the log file. Log4j has levels with the same names.
@@ -80,23 +72,7 @@ public record Configuration(
     }
 
     public static Configuration defaults() {
-        return new Values(DEFAULTS_FILE, new Properties(), new ArrayList<>()).configuration();
-    }
-
-    /**
-     * Uses the first of these files that exists, and reports the others.
-     */
-    public static Loaded load(List<Path> files) {
-        List<Path> existing = files.stream().filter(file -> !Files.notExists(file)).toList();
-        if (existing.isEmpty()) {
-            return new Loaded(defaults(), List.of());
-        }
-        Path used = existing.getFirst();
-        Loaded loaded = load(used);
-        Stream<String> ignored = existing.stream()
-                .skip(1)
-                .map(file -> file.getFileName() + " is not used, because " + used.getFileName() + " exists too");
-        return new Loaded(loaded.configuration(), Stream.concat(ignored, loaded.problems().stream()).toList());
+        return new Values(new Properties()).configuration();
     }
 
     /**
@@ -106,47 +82,28 @@ public record Configuration(
         if (Files.notExists(file)) {
             return new Loaded(defaults(), List.of());
         }
-        String name = file.getFileName().toString();
         try {
-            if (Files.size(file) > MAX_FILE_SIZE) {
-                return new Loaded(defaults(), List.of(name + " is too large, so the defaults are used"));
-            }
-            return parse(name, Files.readString(file));
+            return parse(Files.readString(file));
         } catch (IOException e) {
             return new Loaded(
-                    defaults(),
-                    List.of(name + " cannot be read, so the defaults are used: " + e.getClass().getSimpleName())
+                    defaults(), List.of(FILE + " cannot be read, so the defaults are used: "
+                    + e.getClass().getSimpleName())
             );
         }
     }
 
-    /**
-     * @param file the name of the file, which decides its format
-     */
-    static Loaded parse(String file, String text) {
-        // Some Windows editors add this invisible character, which would become part of the first key.
-        String content = text.startsWith("\uFEFF") ? text.substring(1) : text;
+    static Loaded parse(String text) {
         Properties custom = new Properties();
-        List<String> problems = new ArrayList<>();
         try {
-            if (file.endsWith(".yml") || file.endsWith(".yaml")) {
-                YamlSettings.Result yaml = YamlSettings.read(content, Values::isSection);
-                custom = yaml.values();
-                List<String> repeated = yaml.repeated().stream().filter(Values.DEFAULTS::containsKey).toList();
-                repeated.forEach(custom::remove);
-                repeated.stream()
-                        .map(key -> file + ": " + key + " appears more than once, so the default is used")
-                        .forEach(problems::add);
-            } else {
-                custom.load(new StringReader(content));
-                renameOldKeys(custom);
-            }
+            // Some Windows editors add this invisible character, which would become part of the first key.
+            custom.load(new StringReader(text.startsWith("\uFEFF") ? text.substring(1) : text));
         } catch (IOException | IllegalArgumentException e) {
-            // Without the message of the error, which can contain lines of the file.
-            return new Loaded(defaults(), List.of(file + " is damaged, so the defaults are used"));
+            return new Loaded(defaults(), List.of(FILE + " is damaged, so the defaults are used"));
         }
-        Configuration configuration = new Values(file, custom, problems).configuration();
-        return new Loaded(configuration, List.copyOf(problems));
+        renameOldKeys(custom);
+        Values values = new Values(custom);
+        Configuration configuration = values.configuration();
+        return new Loaded(configuration, List.copyOf(values.problems));
     }
 
     /**
@@ -169,30 +126,26 @@ public record Configuration(
 
         private static final Properties DEFAULTS = readDefaults();
 
-        /**
-         * The name of the file with the custom values.
-         */
-        private final String file;
         private final Properties custom;
-        private final List<String> problems;
+        private final List<String> problems = new ArrayList<>();
 
         private static Properties readDefaults() {
-            try (InputStream input = Configuration.class.getResourceAsStream("/" + DEFAULTS_FILE)) {
-                String text = new String(input.readAllBytes(), StandardCharsets.UTF_8);
-                return YamlSettings.read(text, name -> true).values();
+            Properties defaults = new Properties();
+            try (
+                    InputStream input = Configuration.class.getResourceAsStream("/" + FILE);
+                    Reader reader = new InputStreamReader(input, StandardCharsets.UTF_8)
+            ) {
+                defaults.load(reader);
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
             }
-        }
-
-        private static boolean isSection(String name) {
-            return DEFAULTS.stringPropertyNames().stream().anyMatch(key -> key.startsWith(name + "."));
+            return defaults;
         }
 
         private Configuration configuration() {
             new TreeSet<>(custom.stringPropertyNames()).stream()
                     .filter(key -> !DEFAULTS.containsKey(key))
-                    .forEach(key -> problems.add(file + ": unknown setting " + key));
+                    .forEach(key -> problems.add(FILE + ": unknown setting " + key));
             return new Configuration(
                     address("service.mojang.url"),
                     folder("service.paper.url"),
@@ -261,7 +214,7 @@ public record Configuration(
                 } catch (IllegalArgumentException e) {
                     // Reported below, like a value that is out of range.
                 }
-                problems.add(file + ": " + key + " must be " + expected + ", so the default is used");
+                problems.add(FILE + ": " + key + " must be " + expected + ", so the default is used");
             }
             return parser.apply(DEFAULTS.getProperty(key)).orElseThrow(() -> new IllegalStateException(key));
         }
