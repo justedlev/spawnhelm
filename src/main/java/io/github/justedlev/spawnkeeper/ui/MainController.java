@@ -18,10 +18,13 @@ import javafx.beans.binding.Bindings;
 import javafx.beans.property.ReadOnlyStringProperty;
 import javafx.css.PseudoClass;
 import javafx.fxml.FXML;
+import javafx.geometry.Pos;
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Hyperlink;
+import javafx.scene.control.IndexedCell;
 import javafx.scene.control.Label;
 import javafx.scene.control.Labeled;
 import javafx.scene.control.ListView;
@@ -35,9 +38,10 @@ import javafx.scene.control.TabPane;
 import javafx.scene.control.TextInputControl;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.control.Tooltip;
-import javafx.scene.image.ImageView;
+import javafx.scene.control.skin.VirtualFlow;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.KeyCombination;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
@@ -81,8 +85,6 @@ public class MainController {
 
     @FXML
     private VBox sidebar;
-    @FXML
-    private ImageView brandIcon;
     @FXML
     private VBox brandText;
     @FXML
@@ -537,17 +539,42 @@ public class MainController {
     @FXML
     void toggleServers() {
         // This changes the width of the console, and ConsoleScroll keeps the place.
-        showServers(!serversShown);
+        keepServersInPlace(() -> showServers(!serversShown));
         context.saveShowServers().accept(serversShown);
+    }
+
+    /**
+     * Without this, the list scrolls when its height changes, because it keeps its position as a part of the whole.
+     */
+    private void keepServersInPlace(Runnable change) {
+        VirtualFlow<?> flow = (VirtualFlow<?>) serverList.lookup(".virtual-flow");
+        IndexedCell<?> first = flow == null ? null : flow.getFirstVisibleCell();
+        if (first == null) {
+            change.run();
+            return;
+        }
+        int index = first.getIndex();
+        double top = first.getLayoutY();
+        change.run();
+        Parent root = serverList.getScene().getRoot();
+        root.applyCss();
+        root.layout();
+        if (flow.getVisibleCell(index) == null) {
+            flow.scrollToTop(index);
+            root.layout();
+        }
+        IndexedCell<?> moved = flow.getVisibleCell(index);
+        if (moved != null) {
+            flow.scrollPixels(moved.getLayoutY() - top);
+        }
     }
 
     private void showServers(boolean shown) {
         serversShown = shown;
         sidebar.pseudoClassStateChanged(COLLAPSED, !shown);
-        Stream.of(brandIcon, brandText).forEach(node -> {
-            node.setVisible(shown);
-            node.setManaged(shown);
-        });
+        brandText.setVisible(shown);
+        brandText.setManaged(shown);
+        StackPane.setAlignment(serversButton, shown ? Pos.CENTER_RIGHT : Pos.BOTTOM_CENTER);
         Stream.of(newServerButton, addExistingButton, newVersionLink).forEach(button -> showText(button, shown));
         String action = texts.get(shown ? "sidebar.collapse" : "sidebar.expand");
         serversItem.setText(action);

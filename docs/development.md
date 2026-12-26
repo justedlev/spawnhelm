@@ -413,9 +413,10 @@ them. The server in the forms is `selected()`, not the selection in the list, wh
 
 **List of servers.** `MainController.showServers` switches between the full list and the narrow bar. It sets the
 pseudo-class `collapsed` of the sidebar, which decides the widths in `style.css`, and `ServerCell` shows its other
-content. The rows and the parts above and below the list must keep their heights, so the list does not move. To add a
-button below the list, give it an icon and pass it to `showText`, which hides the text in the bar and shows it as a
-tooltip. A new state of a server needs an icon in `ServerCell.badgeIcon`, because colors alone are not enough.
+content. The rows must have the same height in both forms, because `keepServersInPlace` restores the first server in
+view. To add a button below the list, give it an icon and pass it to `showText`, which hides the text in the bar and
+shows it as a tooltip. A new state of a server needs an icon in `ServerCell.badgeIcon`, because colors alone are not
+enough.
 
 **Menu of a server.** `ServerContextMenu` repeats the items of the **Server** menu in `main.fxml`, so add a new action
 only there. If it is not always possible, add its rule to `MainController.rules`, which both menus use. The actions work

@@ -104,14 +104,17 @@
     <left>
         <!-- The stylesheet sets the width, which depends on whether the list is collapsed. -->
         <VBox fx:id="sidebar" styleClass="sidebar">
-            <HBox styleClass="brand" alignment="CENTER_LEFT" spacing="10">
-                <ImageView fx:id="brandIcon" fitWidth="38" fitHeight="38"><Image url="@assets/icon.png" requestedWidth="76" requestedHeight="76" smooth="true"/></ImageView>
-                <VBox fx:id="brandText" HBox.hgrow="ALWAYS">
-                    <Label text="Spawnkeeper" styleClass="brand-name"/>
-                    <Label text="%app.tagline" styleClass="caption"/>
-                </VBox>
+            <!-- In the narrow bar, the button is below the icon. -->
+            <StackPane styleClass="brand">
+                <HBox styleClass="brand-content" alignment="CENTER_LEFT" spacing="10">
+                    <ImageView fx:id="brandIcon" fitWidth="38" fitHeight="38"><Image url="@assets/icon.png" requestedWidth="76" requestedHeight="76" smooth="true"/></ImageView>
+                    <VBox fx:id="brandText" HBox.hgrow="ALWAYS">
+                        <Label text="Spawnkeeper" styleClass="brand-name"/>
+                        <Label text="%app.tagline" styleClass="caption"/>
+                    </VBox>
+                </HBox>
                 <MFXButton fx:id="serversButton" text="" onAction="#toggleServers" minWidth="-Infinity"><tooltip><Tooltip/></tooltip></MFXButton>
-            </HBox>
+            </StackPane>
             <ListView fx:id="serverList" VBox.vgrow="ALWAYS"/>
             <Hyperlink fx:id="newVersionLink" onAction="#openNewVersion" maxWidth="Infinity" alignment="CENTER"><graphic><MFXFontIcon description="fas-circle-up" size="14"/></graphic></Hyperlink>
             <MFXButton fx:id="newServerButton" text="%sidebar.create" onAction="#createServer" maxWidth="Infinity" styleClass="button, mfx-button, primary"><graphic><MFXFontIcon description="fas-plus" size="14"/></graphic></MFXButton>

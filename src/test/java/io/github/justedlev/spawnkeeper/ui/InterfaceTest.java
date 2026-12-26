@@ -1382,6 +1382,13 @@ class InterfaceTest {
         assertEquals(action, window.read("serversButton", ButtonBase.class, button -> button.getTooltip().getText()));
         assertEquals(action, window.menuItem(item -> "toggleServers".equals(item.getId())).getText());
         assertEquals(shown, window.isShown("brandText"));
+        // The icon of the application stays, and the button does not cover it.
+        double end = window.read(
+                "brandIcon", Node.class, icon -> icon.localToScene(icon.getLayoutBounds()).getMaxY());
+        window.await(
+                "serversButton", Node.class, button -> shown
+                        || button.localToScene(button.getLayoutBounds()).getMinY() >= end
+        );
         Map<String, String> buttons = Map.of(
                 "newServerButton", "sidebar.create", "addExistingButton", "sidebar.import");
         for (String id : buttons.keySet()) {
@@ -1438,28 +1445,37 @@ class InterfaceTest {
                         return null;
                     }
             );
-            // The list only has its final position after the next layouts.
-            Thread.sleep(200);
-            double top = window.read("serverList", ListView.class, list -> flow(list).getVisibleCell(12).getLayoutY());
-            for (int i = 0; i < 4; i++) {
-                window.click("serversButton");
-                Thread.sleep(200);
-                assertEquals(
-                        top, window.read(
-                                "serverList", ListView.class,
-                                list -> flow(list).getVisibleCell(12).getLayoutY()
-                        ), 1, "step " + i
+            // Also with a first server that is only partly in view.
+            for (int distance : List.of(0, 20, 25, 48)) {
+                window.read(
+                        "serverList", ListView.class, list -> flow(list).scrollPixels(distance)
                 );
-                assertEquals("Server 12", selectedServer(window));
-                window.awaitProperty("motd", "Changed");
-                assertFalse(window.isDisabled("saveButton"));
-                // The scroll bar does not cover the servers.
-                window.await("serverList", ListView.class, InterfaceTest::isBarBesideServers);
-                for (String button : List.of("serversButton", "newServerButton", "addExistingButton")) {
-                    window.await(
-                            button, Node.class, node -> node.getScene().getRoot().getLayoutBounds()
-                                    .contains(node.localToScene(node.getLayoutBounds()))
+                // The list only has its final position after the next layouts.
+                Thread.sleep(200);
+                double top = window.read(
+                        "serverList", ListView.class,
+                        list -> flow(list).getVisibleCell(12).getLayoutY()
+                );
+                for (int i = 0; i < 4; i++) {
+                    window.click("serversButton");
+                    Thread.sleep(200);
+                    assertEquals(
+                            top, window.read(
+                                    "serverList", ListView.class,
+                                    list -> flow(list).getVisibleCell(12).getLayoutY()
+                            ), 1, "step " + i
                     );
+                    assertEquals("Server 12", selectedServer(window));
+                    window.awaitProperty("motd", "Changed");
+                    assertFalse(window.isDisabled("saveButton"));
+                    // The scroll bar does not cover the servers.
+                    window.await("serverList", ListView.class, InterfaceTest::isBarBesideServers);
+                    for (String button : List.of("serversButton", "newServerButton", "addExistingButton")) {
+                        window.await(
+                                button, Node.class, node -> node.getScene().getRoot().getLayoutBounds()
+                                        .contains(node.localToScene(node.getLayoutBounds()))
+                        );
+                    }
                 }
             }
             TestWindow.awaitNoDialogs();

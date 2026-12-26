@@ -21,9 +21,10 @@
 .title-bar { -fx-background-color: -sk-sidebar; }
 .sidebar { -fx-background-color: -sk-sidebar; -fx-min-width: 270; -fx-padding: 12 16 16 16; -fx-pref-width: 270; -fx-spacing: 10; }
 .sidebar:collapsed { -fx-min-width: 76; -fx-padding: 12 8 16 8; -fx-pref-width: 76; }
-/* The same height without the icon, so the list of servers stays where it is. */
 .brand { -fx-min-height: 52; -fx-padding: 0 0 14 4; }
-.sidebar:collapsed .brand { -fx-alignment: center; -fx-padding: 0 0 14 0; }
+/* High enough for the button below the icon. */
+.sidebar:collapsed .brand { -fx-min-height: 98; -fx-padding: 0 0 14 0; }
+.sidebar:collapsed .brand-content { -fx-alignment: top-center; }
 .brand .mfx-button { -fx-padding: 0.9em 0.538em 0.538em 0.538em; -fx-pref-width: 2.3em; }
 .header { -fx-padding: 20 24 16 24; }
 .dashboard { -fx-padding: 0 24 20 24; -fx-spacing: 12; }
