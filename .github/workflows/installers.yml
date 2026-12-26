@@ -95,17 +95,29 @@ jobs:
       - name: Install and start the application
         if: matrix.type == 'exe'
         shell: pwsh
-        timeout-minutes: 10
+        timeout-minutes: 15
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          $log = "$env:RUNNER_TEMP\install.log"
-          # The installer passes its arguments to msiexec
-          $setup = Start-Process (Get-Item target/installer/*.exe) '/qn', '/norestart', '/l*v', $log -PassThru
-          $finished = $setup.WaitForExit(300000)
-          if (-not $finished -or $setup.ExitCode -ne 0) {
-            if (Test-Path $log) { Get-Content $log -Tail 200 }
-            if (-not $finished) { throw 'The installer did not finish in 5 minutes' }
-            throw "The installer exited with code $($setup.ExitCode)"
+          function Install($file) {
+            $log = "$env:RUNNER_TEMP\install.log"
+            # The installer passes its arguments to msiexec
+            $setup = Start-Process (Get-Item $file) '/qn', '/norestart', '/l*v', $log -PassThru
+            $finished = $setup.WaitForExit(300000)
+            if (-not $finished -or $setup.ExitCode -ne 0) {
+              if (Test-Path $log) { Get-Content $log -Tail 200 }
+              if (-not $finished) { throw 'The installer did not finish in 5 minutes' }
+              throw "The installer exited with code $($setup.ExitCode)"
+            }
           }
+          # An older version first, because updating it must replace all of its files
+          gh release download v1.0.0 --pattern '*.exe' --dir "$env:RUNNER_TEMP\old"
+          Install "$env:RUNNER_TEMP\old\*.exe"
+          Install target/installer/*.exe
+          $jars = @(Get-ChildItem "$env:LOCALAPPDATA\Spawnkeeper\app\spawnkeeper-*.jar")
+          if ($jars.Count -ne 1 -or $jars[0].Name -eq 'spawnkeeper-1.0.0.jar') { throw "Wrong files: $jars" }
+          & "$env:LOCALAPPDATA\Spawnkeeper\runtime\bin\java.exe" -version
+          if ($LASTEXITCODE -ne 0) { throw 'The included Java does not work' }
           $app = Start-Process "$env:LOCALAPPDATA\Spawnkeeper\Spawnkeeper.exe" -PassThru
           Start-Sleep 20
           if ($app.HasExited) { throw "The application exited with code $($app.ExitCode)" }

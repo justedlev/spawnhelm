@@ -7,6 +7,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Dialog;
+import javafx.scene.control.DialogPane;
 import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.layout.Region;
@@ -36,6 +37,14 @@ public final class Dialogs {
 
     public boolean isShowingError() {
         return showingError;
+    }
+
+    /**
+     * Whether any dialog of the application is open, also one that works in the background.
+     */
+    boolean isAnyOpen() {
+        return Window.getWindows().stream()
+                .anyMatch(window -> window.getScene() != null && window.getScene().getRoot() instanceof DialogPane);
     }
 
     public void error(Throwable error) {

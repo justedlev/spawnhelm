@@ -1,9 +1,12 @@
 package io.github.justedlev.spawnkeeper.ui;
 
+import io.github.justedlev.spawnkeeper.download.Release;
 import io.github.justedlev.spawnkeeper.download.ReleaseCheck;
-import javafx.beans.property.ReadOnlyStringProperty;
-import javafx.beans.property.ReadOnlyStringWrapper;
+import io.github.justedlev.spawnkeeper.update.AppUpdater;
+import javafx.beans.property.ReadOnlyObjectProperty;
+import javafx.beans.property.ReadOnlyObjectWrapper;
 
+import java.util.Optional;
 import java.util.function.Consumer;
 
 /**
@@ -13,18 +16,33 @@ import java.util.function.Consumer;
 public final class ReleaseNotice {
 
     private final ReleaseCheck check;
+    /**
+     * Null if this copy cannot replace itself.
+     */
+    private final AppUpdater updater;
+    /**
+     * Null for a development build.
+     */
+    private final String version;
     private final Background background;
     private final Consumer<Boolean> save;
-    private final ReadOnlyStringWrapper newVersion = new ReadOnlyStringWrapper();
+    private final ReadOnlyObjectWrapper<Release> release = new ReadOnlyObjectWrapper<>();
     private boolean enabled;
     private boolean started;
-    private String found;
+    private Release found;
 
     /**
-     * @param save saves the choice of the user
+     * @param updater installs newer versions, or null if this copy cannot replace itself
+     * @param version the version of this copy, or null for a development build
+     * @param save    saves the choice of the user
      */
-    public ReleaseNotice(ReleaseCheck check, Background background, boolean enabled, Consumer<Boolean> save) {
+    public ReleaseNotice(
+            ReleaseCheck check, AppUpdater updater, String version, Background background, boolean enabled,
+            Consumer<Boolean> save
+    ) {
         this.check = check;
+        this.updater = updater;
+        this.version = version;
         this.background = background;
         this.enabled = enabled;
         this.save = save;
@@ -33,15 +51,28 @@ public final class ReleaseNotice {
     /**
      * The version of this build, or null: only the packaged jar file knows it.
      */
-    static String currentVersion() {
+    public static String currentVersion() {
         return ReleaseNotice.class.getPackage().getImplementationVersion();
     }
 
     /**
      * The newer version to tell the user about, or null.
      */
-    ReadOnlyStringProperty newVersion() {
-        return newVersion.getReadOnlyProperty();
+    ReadOnlyObjectProperty<Release> release() {
+        return release.getReadOnlyProperty();
+    }
+
+    String version() {
+        return version;
+    }
+
+    /**
+     * Installs the newer version. Returns nothing if the user has to do this: this copy cannot replace itself, or the
+     * release does not contain the right file yet.
+     */
+    Optional<AppUpdater> updater() {
+        return Optional.ofNullable(updater)
+                .filter(current -> release.get() != null && current.fileOf(release.get()).isPresent());
     }
 
     boolean isEnabled() {
@@ -64,8 +95,8 @@ public final class ReleaseNotice {
         }
         started = true;
         background.run(
-                () -> check.newerThan(currentVersion()), version -> {
-                    found = version.orElse(null);
+                () -> check.newerThan(version), newest -> {
+                    found = newest.orElse(null);
                     update();
                 }, error -> {
                     // Being offline is normal, and the check is not important enough to interrupt the user.
@@ -74,6 +105,6 @@ public final class ReleaseNotice {
     }
 
     private void update() {
-        newVersion.set(enabled ? found : null);
+        release.set(enabled ? found : null);
     }
 }

@@ -19,6 +19,7 @@ import io.github.justedlev.spawnkeeper.ui.Texts;
 import io.github.justedlev.spawnkeeper.ui.Themes;
 import io.github.justedlev.spawnkeeper.ui.TitleBars;
 import io.github.justedlev.spawnkeeper.ui.UiContext;
+import io.github.justedlev.spawnkeeper.update.AppUpdater;
 import io.github.palexdev.materialfx.controls.MFXButton;
 import io.vavr.control.Try;
 import javafx.animation.Animation;
@@ -39,6 +40,7 @@ import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Consumer;
 
 @Slf4j
 public class SpawnkeeperApplication extends Application {
@@ -94,8 +96,8 @@ public class SpawnkeeperApplication extends Application {
                             "/io/github/palexdev/materialfx/fonts/OpenSans/OpenSans-" + style + ".ttf"), 13
             );
         }
-        releaseNotice = new ReleaseNotice(
-                new ReleaseCheck(configuration), background, settings.checkReleases(),
+        releaseNotice = createReleaseNotice(
+                configuration, background, settings.checkReleases(),
                 enabled -> saveOrShowError(settings.withCheckReleases(enabled))
         );
         themes = createThemes(settings.theme());
@@ -116,6 +118,38 @@ public class SpawnkeeperApplication extends Application {
         Timeline backups = new Timeline(new KeyFrame(javafx.util.Duration.seconds(10), event -> checkBackups()));
         backups.setCycleCount(Animation.INDEFINITE);
         backups.play();
+        finishUpdate();
+    }
+
+    /**
+     * Tests replace it, because a development build has no newer version.
+     */
+    protected ReleaseNotice createReleaseNotice(
+            Configuration configuration, Background background, boolean enabled, Consumer<Boolean> save
+    ) {
+        return new ReleaseNotice(
+                new ReleaseCheck(configuration), AppUpdater.create(configuration).orElse(null),
+                ReleaseNotice.currentVersion(), background, enabled, save
+        );
+    }
+
+    /**
+     * After an update, deletes the old version, or tells that it is still there. Unfinished downloads are deleted too.
+     */
+    private void finishUpdate() {
+        List<String> javaPrograms = manager.servers().stream()
+                .map(server -> server.profile().javaPath())
+                .filter(path -> !path.isEmpty())
+                .toList();
+        AppUpdater.create(configuration).ifPresent(updater -> background.run(
+                () -> {
+                    updater.cleanUp(javaPrograms);
+                    return null;
+                }, result -> {
+                }, error -> LOG.error("The files of an older version were not deleted", error)
+        ));
+        AppUpdater.failedVersion(System.getenv(), ReleaseNotice.currentVersion())
+                .ifPresent(version -> Platform.runLater(() -> controller.showFailedUpdate(version)));
     }
 
     private void checkBackups() {

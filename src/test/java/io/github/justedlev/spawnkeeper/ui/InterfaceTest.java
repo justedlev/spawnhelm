@@ -15,6 +15,8 @@ import io.github.justedlev.spawnkeeper.server.FakeServer;
 import io.github.justedlev.spawnkeeper.server.PlayerAddress;
 import io.github.justedlev.spawnkeeper.server.Server;
 import io.github.justedlev.spawnkeeper.server.ServerState;
+import io.github.justedlev.spawnkeeper.update.AppUpdater;
+import io.github.palexdev.materialfx.controls.MFXButton;
 import io.github.palexdev.materialfx.controls.MFXToggleButton;
 import javafx.application.ColorScheme;
 import javafx.application.Platform;
@@ -89,6 +91,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -2855,6 +2858,136 @@ class InterfaceTest {
 
     private static void putInClipboard(String text) throws Exception {
         TestWindow.onInterface(() -> Clipboard.getSystemClipboard().setContent(Map.of(DataFormat.PLAIN_TEXT, text)));
+    }
+
+    /**
+     * Opens the window like {@link #open}, with a newer version on a local web server.
+     */
+    private TestWindow openWithNewVersion(
+            String language, UpdatableApplication.Releases releases, AppUpdater.Starter starter
+    ) throws Exception {
+        prepare(language, "First");
+        new ObjectMapper().writeValue(
+                home.resolve(".spawnkeeper/settings.json").toFile(),
+                Map.of("language", language, "checkReleases", true)
+        );
+        Path launcher = home.resolve("Program/Spawnkeeper.exe");
+        return TestWindow.open(home, () -> new UpdatableApplication(releases, launcher, starter));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "ru"})
+    void installsNewVersionOnlyAfterConfirmation(String language) throws Exception {
+        Texts texts = new Texts(language);
+        String title = texts.get("update.title", "1.3.0");
+        List<ProcessBuilder> started = new CopyOnWriteArrayList<>();
+        // The application would end after a successful start, together with all other tests.
+        AppUpdater.Starter starter = program -> {
+            started.add(program);
+            throw new IOException("There is no such program");
+        };
+        try (
+                UpdatableApplication.Releases releases = new UpdatableApplication.Releases(true, "installer");
+                TestWindow window = openWithNewVersion(language, releases, starter)
+        ) {
+            window.awaitText("newVersionLink", texts.get("sidebar.new-version", "1.3.0"));
+            window.awaitText("updateButton", texts.get("update.button"));
+            window.click("serversButton");
+            window.await("updateButton", Labeled.class, button -> button.getTooltip() != null);
+            window.click("serversButton");
+
+            clickLater(window, "updateButton");
+            TestWindow.awaitDialog(title, texts.get("update.download"));
+            assertEquals("Features\n\n• a new button", updateChanges());
+            TestWindow.answer(title, texts.get("action.cancel"));
+            TestWindow.awaitNoDialogs();
+            assertEquals(List.of("/releases"), releases.requests());
+
+            // Downloaded, but not installed.
+            clickLater(window, "updateButton");
+            TestWindow.answer(title, texts.get("update.download"));
+            TestWindow.answer("Spawnkeeper", texts.get("action.cancel"));
+            TestWindow.awaitNoDialogs();
+            assertEquals(List.of("/releases", "/file"), releases.requests());
+
+            window.click("startButton");
+            window.awaitText("stateLabel", texts.get("state.RUNNING"));
+            clickLater(window, "updateButton");
+            TestWindow.answer(title, texts.get("update.download"));
+            TestWindow.awaitDialog("Spawnkeeper", texts.get("update.stop"));
+            assertEquals(List.of(), started);
+            window.awaitText("stateLabel", texts.get("state.RUNNING"));
+            TestWindow.answer("Spawnkeeper", texts.get("update.stop"));
+
+            // The installation fails, so everything can be used again.
+            TestWindow.answer("Spawnkeeper", texts.get("action.close"));
+            TestWindow.awaitNoDialogs();
+            assertEquals(1, started.size());
+            assertStopped(window, texts);
+            window.selectTab("settingsTab");
+            window.type("name", "Survival");
+            window.click("startButton");
+            window.awaitText("stateLabel", texts.get("state.RUNNING"));
+        }
+    }
+
+    private static void clickLater(TestWindow window, String button) throws Exception {
+        // The click only returns after the dialog is closed.
+        MFXButton target = window.read(button, MFXButton.class, node -> node);
+        Platform.runLater(target::fire);
+    }
+
+    private static String updateChanges() throws Exception {
+        return TestWindow.onInterface(() -> Window.getWindows().stream()
+                .map(window -> window.getScene().getRoot().lookup("#updateChanges"))
+                .filter(Label.class::isInstance)
+                .map(node -> ((Label) node).getText())
+                .findFirst()
+                .orElseThrow());
+    }
+
+    @Test
+    void offersOnlyLinkUntilFileIsThere() throws Exception {
+        try (
+                UpdatableApplication.Releases releases = new UpdatableApplication.Releases(false, "");
+                TestWindow window = openWithNewVersion("en", releases, program -> {
+                })
+        ) {
+            window.awaitText("newVersionLink", new Texts("en").get("sidebar.new-version", "1.3.0"));
+            assertFalse(window.isShown("updateButton"));
+        }
+    }
+
+    @Test
+    void hidesNewVersionIfCheckIsTurnedOff() throws Exception {
+        try (
+                UpdatableApplication.Releases releases = new UpdatableApplication.Releases(true, "installer");
+                TestWindow window = openWithNewVersion("en", releases, program -> {
+                })
+        ) {
+            window.await("updateButton", MFXButton.class, button -> true);
+            CheckMenuItem item = (CheckMenuItem) window.menuItem(entry -> "checkReleases".equals(entry.getId()));
+            TestWindow.onInterface(() -> {
+                item.setSelected(false);
+                item.getOnAction().handle(new ActionEvent());
+                return null;
+            });
+            window.awaitHidden("updateButton");
+            window.awaitHidden("newVersionLink");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "ru"})
+    void tellsThatUpdateWasNotInstalled(String language) throws Exception {
+        Texts texts = new Texts(language);
+        try (TestWindow window = open(language, "First")) {
+            MainController main = window.main();
+            Platform.runLater(() -> main.showFailedUpdate("1.3.0"));
+            TestWindow.awaitDialog("Spawnkeeper", texts.get("update.release"));
+            TestWindow.answer("Spawnkeeper", texts.get("action.close"));
+            TestWindow.awaitNoDialogs();
+        }
     }
 
     @Test

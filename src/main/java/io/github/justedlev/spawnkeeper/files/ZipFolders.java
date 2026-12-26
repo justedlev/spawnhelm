@@ -24,12 +24,12 @@ import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
 /**
- * Puts folders into zip files and gets them out again, for backups and for exported servers.
+ * Puts folders into zip files and gets them out again, for backups, exported servers, and updates.
  *
  * <p>Zipping follows links, so the archive contains the files that the server sees. Unzipping never creates a link.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
-final class ZipFolders {
+public final class ZipFolders {
 
     private static final int BUFFER = 64 * 1024;
 
@@ -63,7 +63,7 @@ final class ZipFolders {
     /**
      * Follows the unzipping, and stops it with an exception.
      */
-    interface Writing {
+    public interface Writing {
 
         /**
          * @param bytes how much is about to be written. 0 before each file or folder.
@@ -190,7 +190,7 @@ final class ZipFolders {
      * @param prefix what the names of all entries have to begin with. It is left out in the target.
      * @return the number of entries
      */
-    static int extract(ZipInputStream zip, Path target, String prefix, Writing writing)
+    public static int extract(ZipInputStream zip, Path target, String prefix, Writing writing)
             throws IOException, UserException {
         int count = 0;
         byte[] buffer = new byte[BUFFER];

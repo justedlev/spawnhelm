@@ -35,6 +35,8 @@ options=(
     --main-jar "spawnkeeper-$version.jar"
     --main-class io.github.justedlev.spawnkeeper.SpawnkeeperLauncher
     --java-options --enable-native-access=ALL-UNNAMED
+    # Tells the application which file of a release can update it.
+    --java-options "-Dspawnkeeper.package=$type"
     --add-modules "$modules"
     --jlink-options "--strip-java-debug-attributes --no-man-pages --no-header-files"
 )
@@ -55,10 +57,17 @@ if [ "$type" = zip ] || [ "$type" = tar.gz ]; then
         --java-options '-Djna.tmpdir=$ROOTDIR/cache'
     )
 elif [ "$type" = exe ]; then
+    # The installer of jpackage removes the previous version before it begins the transaction. If it then fails, no
+    # version is left. After this change, Windows brings the previous version back.
+    resources=target/installer-resources
+    "$JAVA_HOME/bin/jimage" extract --dir "$resources/jdk" --include '**/main.wxs' "$JAVA_HOME/lib/modules"
+    find "$resources/jdk" -name main.wxs -exec packaging/change-installer.sh {} "$resources/main.wxs" \;
+    test -s "$resources/main.wxs"
     # The upgrade UUID must never change: Windows uses it to replace the previous version.
     options+=(
         --type exe
         --dest target/installer
+        --resource-dir "$resources"
         --license-file LICENSE
         --win-per-user-install
         --win-dir-chooser

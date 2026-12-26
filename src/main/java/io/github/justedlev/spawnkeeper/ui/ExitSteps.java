@@ -14,6 +14,11 @@ final class ExitSteps {
     private final Texts texts;
     private final Runnable end;
     private boolean accepted;
+    /**
+     * Installs a new version instead of only ending the application, or null.
+     */
+    private Runnable update;
+    private boolean updating;
 
     /**
      * Whether the user has agreed, so that the application ends as soon as possible.
@@ -30,6 +35,10 @@ final class ExitSteps {
      */
     boolean request() {
         boolean active = manager.hasActiveServers();
+        if (updating) {
+            // The application ends in a moment. Before that, the new version could not be installed.
+            return false;
+        }
         if (!manager.hasUnfinishedWork()) {
             end.run();
         } else if (!accepted) {
@@ -52,11 +61,46 @@ final class ExitSteps {
     }
 
     /**
+     * Installs a new version after everything has finished. The user has already agreed to that and to stopping the
+     * servers. {@link #proceed} has to be called regularly from now on.
+     */
+    void acceptUpdate(Runnable update) {
+        this.update = update;
+        accepted = true;
+    }
+
+    /**
+     * Ends the application at once, after a new version has been installed or its installation has begun.
+     */
+    void finish() {
+        end.run();
+    }
+
+    /**
+     * Continues normally, because the new version could not be installed.
+     */
+    void cancel() {
+        update = null;
+        updating = false;
+        accepted = false;
+    }
+
+    /**
      * Stops the servers that are not being backed up. Returns true once everything is finished and the end begins.
      */
     boolean proceed() {
+        if (updating) {
+            return true;
+        }
         if (manager.hasUnfinishedWork()) {
             manager.stopIdle();
+        } else if (update != null) {
+            // An open dialog can be creating or importing a server, which the update must not interrupt.
+            if (!dialogs.isAnyOpen()) {
+                updating = true;
+                update.run();
+                return true;
+            }
         } else if (!dialogs.isShowingError()) {
             end.run();
             return true;
