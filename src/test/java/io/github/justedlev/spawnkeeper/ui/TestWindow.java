@@ -278,6 +278,7 @@ final class TestWindow implements AutoCloseable {
         onInterface(() -> {
             // The name in the cell, because users rarely hit the cell itself.
             rightClick(cell(name).findFirst().orElseThrow().lookup(".section"));
+            keepServerMenuOpen();
             return null;
         });
     }
@@ -321,20 +322,33 @@ final class TestWindow implements AutoCloseable {
                             list,
                             new KeyEvent(KeyEvent.KEY_PRESSED, "", key.getName(), key, shift, false, false, false)
                     );
+                    keepServerMenuOpen();
                     return null;
                 }
         );
     }
 
     /**
+     * JavaFX closes a menu when its window loses the focus, which any other window on the desktop can take. Without
+     * this, only the application closes the menu. It must run in the same step that opens the menu.
+     */
+    private static void keepServerMenuOpen() {
+        findServerMenu().ifPresent(menu -> menu.setAutoHide(false));
+    }
+
+    /**
      * The open menu of a server in the list.
      */
     static Optional<ContextMenu> serverMenu() throws Exception {
-        return onInterface(() -> List.copyOf(Window.getWindows()).stream()
+        return onInterface(TestWindow::findServerMenu);
+    }
+
+    private static Optional<ContextMenu> findServerMenu() {
+        return List.copyOf(Window.getWindows()).stream()
                 .filter(ContextMenu.class::isInstance)
                 .map(ContextMenu.class::cast)
                 .filter(menu -> menu.getItems().stream().anyMatch(item -> "deleteServer".equals(item.getId())))
-                .findFirst());
+                .findFirst();
     }
 
     static MenuItem serverMenuItem(String id) throws Exception {

@@ -852,7 +852,8 @@ class InterfaceTest {
     }
 
     /**
-     * Checks both menus. Each stays open only for one step, because it closes if another window gets the focus.
+     * Checks both menus. The application menu stays open only for one step, because it closes if another window gets
+     * the focus.
      */
     private static void assertDeleteColor(TestWindow window, Theme theme, boolean available) throws Exception {
         window.rightClickServer("First");
