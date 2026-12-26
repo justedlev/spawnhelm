@@ -650,31 +650,9 @@ Some network drives do not support this check. If your data is on one, do not op
 Some values that rarely need a change are not in the window. To change them:
 
 1. In the folder with the list of servers, shown in [Where your data is](#where-your-data-is), create a text file with
-   the name `spawnkeeper.yml`.
-2. Add only the values you want to change, as in the example below.
+   the name `spawnkeeper.properties`.
+2. Add a line for each value you want to change, for example `backup.save-timeout-seconds=300`.
 3. Restart Spawnkeeper.
-
-The table below shows the names of the settings. Each dot in a name starts a new level. Indent the levels with spaces,
-not tabs:
-
-```yaml
-backup:
-  save-timeout-seconds: 300
-console:
-  lines: 10000
-```
-
-Names with dots, such as `console.lines: 10000`, also work. The file can also have the name `spawnkeeper.yaml`.
-
-A file with the name `spawnkeeper.properties` works too. In it, each setting is one line:
-
-```properties
-backup.save-timeout-seconds=300
-console.lines=10000
-```
-
-Use only one file. If there are several, Spawnkeeper uses `spawnkeeper.properties` first, then `spawnkeeper.yml`, and
-writes a warning about the others to its log file.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -701,11 +679,9 @@ writes a warning about the others to its log file.
 | `logging.files` | 2 | Number of log files |
 | `logging.level` | `INFO` | The lowest level that is written to the log file: `ERROR`, `WARN`, `INFO`, or `DEBUG`. `DEBUG` writes the most |
 
-If a name is wrong, a value cannot be used, or a setting appears more than once in a YAML file, Spawnkeeper uses the
-default and writes a warning to its log file. If the whole file is damaged, it uses all defaults. The
-[default file](../src/main/resources/spawnkeeper.yml) shows which values are allowed. The names `log.level`,
-`log.files`, and `log.file-size-kb` from version 1.1.0 and earlier still work in `spawnkeeper.properties`, but not in
-YAML.
+If a name is wrong or a value cannot be used, Spawnkeeper uses the default and writes a warning to its log file. The
+[default file](../src/main/resources/spawnkeeper.properties) shows which values are allowed. The names `log.level`,
+`log.files`, and `log.file-size-kb` from version 1.1.0 and earlier still work.
 
 **Only enter addresses you trust.** The services decide which server files are downloaded, and these programs run on
 your computer. Addresses must start with `https://`. Mod files always come from Modrinth's own file server.
