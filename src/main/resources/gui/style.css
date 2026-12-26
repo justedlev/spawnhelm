@@ -19,8 +19,12 @@
 
 /* Layout */
 .title-bar { -fx-background-color: -sk-sidebar; }
-.sidebar { -fx-background-color: -sk-sidebar; -fx-padding: 12 16 16 16; -fx-spacing: 10; }
-.brand { -fx-padding: 0 0 14 4; }
+.sidebar { -fx-background-color: -sk-sidebar; -fx-min-width: 270; -fx-padding: 12 16 16 16; -fx-pref-width: 270; -fx-spacing: 10; }
+.sidebar:collapsed { -fx-min-width: 76; -fx-padding: 12 8 16 8; -fx-pref-width: 76; }
+/* The same height without the icon, so the list of servers stays where it is. */
+.brand { -fx-min-height: 52; -fx-padding: 0 0 14 4; }
+.sidebar:collapsed .brand { -fx-alignment: center; -fx-padding: 0 0 14 0; }
+.brand .mfx-button { -fx-padding: 0.9em 0.538em 0.538em 0.538em; -fx-pref-width: 2.3em; }
 .header { -fx-padding: 20 24 16 24; }
 .dashboard { -fx-padding: 0 24 20 24; -fx-spacing: 12; }
 .page { -fx-padding: 16 24 20 24; }
@@ -38,6 +42,7 @@
 .property-key { -fx-font-family: "Monospaced"; -fx-font-size: 11px; -fx-text-fill: -sk-muted; }
 .dialog-pane .hyperlink { -fx-padding: 2 0 2 0; }
 .hyperlink { -fx-text-fill: -sk-grass; }
+.hyperlink .mfx-font-icon { -mfx-color: -sk-grass; }
 .small-link { -fx-font-size: 11px; -fx-padding: 0; }
 .field-error { -fx-font-size: 12px; -fx-text-fill: -sk-danger; }
 .notice { -fx-background-color: -sk-warning-back; -fx-text-fill: -sk-notice-text; -fx-padding: 12 16 12 16; -fx-background-radius: 12; }
@@ -51,6 +56,11 @@
 .tile.running .mfx-font-icon { -mfx-color: -sk-grass; }
 .tile.starting .mfx-font-icon, .tile.stopping .mfx-font-icon { -mfx-color: -sk-warning; }
 .tile.crashed .mfx-font-icon { -mfx-color: -sk-danger; }
+/* A server in the narrow bar. The badges have a different icon for each state, because colors alone are not enough. */
+.sidebar:collapsed .list-cell { -fx-alignment: center; -fx-padding: 8 0 8 0; }
+.server-icon { -fx-max-height: 34; -fx-max-width: 34; -fx-pref-height: 34; -fx-pref-width: 34; }
+.server-badge { -fx-background-color: -sk-sidebar; -fx-background-radius: 8; -fx-max-height: 16; -fx-max-width: 16; -fx-min-height: 16; -fx-min-width: 16; }
+.tile .server-badge.warning .mfx-font-icon { -mfx-color: -sk-warning; }
 .pill { -fx-background-color: -sk-raised; -fx-background-radius: 20; -fx-padding: 3 12 3 12; -fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: -sk-muted; }
 .pill.running { -fx-background-color: -sk-running-back; }
 .pill.starting, .pill.stopping { -fx-background-color: -sk-warning-back; }

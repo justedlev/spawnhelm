@@ -10,16 +10,20 @@ import io.github.justedlev.spawnkeeper.server.Server;
 import io.github.justedlev.spawnkeeper.server.ServerPorts;
 import io.github.justedlev.spawnkeeper.server.ServerState;
 import io.github.palexdev.materialfx.controls.MFXButton;
+import io.github.palexdev.mfxresources.fonts.MFXFontIcon;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.ReadOnlyStringProperty;
+import javafx.css.PseudoClass;
 import javafx.fxml.FXML;
 import javafx.scene.Node;
 import javafx.scene.control.CheckMenuItem;
+import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
+import javafx.scene.control.Labeled;
 import javafx.scene.control.ListView;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuButton;
@@ -30,6 +34,8 @@ import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TextInputControl;
 import javafx.scene.control.ToggleGroup;
+import javafx.scene.control.Tooltip;
+import javafx.scene.image.ImageView;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.KeyCombination;
 import javafx.scene.layout.VBox;
@@ -49,6 +55,7 @@ import java.util.stream.Stream;
 public class MainController {
 
     private static final String PROJECT = "https://github.com/justedlev/spawnkeeper";
+    private static final PseudoClass COLLAPSED = PseudoClass.getPseudoClass("collapsed");
 
     private final UiContext context;
     private final Texts texts;
@@ -70,7 +77,20 @@ public class MainController {
      */
     private Map<MenuItem, Predicate<Server>> rules;
     private ServerContextMenu contextMenu;
+    private boolean serversShown;
 
+    @FXML
+    private VBox sidebar;
+    @FXML
+    private ImageView brandIcon;
+    @FXML
+    private VBox brandText;
+    @FXML
+    private MFXButton serversButton;
+    @FXML
+    private MFXButton createButton;
+    @FXML
+    private MFXButton importButton;
     @FXML
     private ListView<Server> serverList;
     @FXML
@@ -101,6 +121,8 @@ public class MainController {
     private Menu viewMenu;
     @FXML
     private MenuItem dashboardItem;
+    @FXML
+    private MenuItem serversItem;
     @FXML
     private Menu serverMenu;
     @FXML
@@ -225,7 +247,8 @@ public class MainController {
         );
 
         showNewVersion();
-        serverList.setCellFactory(list -> new ServerCell(texts, contextMenu::server));
+        serverList.setCellFactory(list -> new ServerCell(texts, contextMenu::server, () -> !serversShown));
+        showServers(context.showServers());
         serverList.getSelectionModel().selectedItemProperty().addListener((property, old, server) -> select(server));
         overview.visibleProperty().bind(dashboardButton.selectedProperty());
         tabs.visibleProperty().bind(manageButton.selectedProperty());
@@ -509,6 +532,43 @@ public class MainController {
     @FXML
     void showDashboard() {
         dashboardButton.setSelected(true);
+    }
+
+    @FXML
+    void toggleServers() {
+        // This changes the width of the console, and ConsoleScroll keeps the place.
+        showServers(!serversShown);
+        context.saveShowServers().accept(serversShown);
+    }
+
+    private void showServers(boolean shown) {
+        serversShown = shown;
+        sidebar.pseudoClassStateChanged(COLLAPSED, !shown);
+        Stream.of(brandIcon, brandText).forEach(node -> {
+            node.setVisible(shown);
+            node.setManaged(shown);
+        });
+        Stream.of(createButton, importButton, newVersionLink).forEach(button -> showText(button, shown));
+        String action = texts.get(shown ? "sidebar.collapse" : "sidebar.expand");
+        serversItem.setText(action);
+        serversButton.setAccessibleText(action);
+        serversButton.getTooltip().setText(action);
+        serversButton.setGraphic(new MFXFontIcon(shown ? "fas-chevron-left" : "fas-chevron-right", 14));
+        serverList.refresh();
+    }
+
+    /**
+     * Without its text, a button shows only its icon. Screen readers still read the text.
+     */
+    private static void showText(Labeled button, boolean shown) {
+        button.setContentDisplay(shown ? ContentDisplay.LEFT : ContentDisplay.GRAPHIC_ONLY);
+        if (shown) {
+            button.setTooltip(null);
+        } else {
+            Tooltip tooltip = new Tooltip();
+            tooltip.textProperty().bind(button.textProperty());
+            button.setTooltip(tooltip);
+        }
     }
 
     @FXML
