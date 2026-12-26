@@ -235,7 +235,7 @@ final class ZipFolders {
      * Visits everything in a folder that is not skipped, also behind links. A link to a directory around it is reported
      * as a failure.
      */
-    private static void walk(Path folder, Predicate<Path> skipped, Reading reading, SimpleFileVisitor<Path> visitor)
+    static void walk(Path folder, Predicate<Path> skipped, Reading reading, SimpleFileVisitor<Path> visitor)
             throws IOException {
         Files.walkFileTree(
                 folder, Set.of(FileVisitOption.FOLLOW_LINKS), Integer.MAX_VALUE, new SimpleFileVisitor<>() {

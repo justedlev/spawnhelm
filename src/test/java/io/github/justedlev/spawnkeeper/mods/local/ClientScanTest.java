@@ -13,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import static io.github.justedlev.spawnkeeper.mods.local.TestMods.fabric;
@@ -351,6 +352,46 @@ class ClientScanTest {
                 "error.mods.folder",
                 assertThrows(UserException.class, () -> ClientFolder.modsDirectory(roaming.getParent())).key()
         );
+    }
+
+    /**
+     * A new server can also take over worlds, so clients without mods count too.
+     */
+    @Test
+    void findsClientsForNewServer() throws Exception {
+        Path home = directory.resolve("home");
+        Path linux = Files.createDirectories(home.resolve(".minecraft/saves/World")).getParent().getParent();
+        Path instances = home.resolve(".local/share/PrismLauncher/instances");
+        Path modded = Files.createDirectories(instances.resolve("Modded/minecraft/mods")).getParent().getParent();
+        Files.createDirectories(instances.resolve("Unused/.minecraft/saves"));
+        assertEquals(
+                List.of(modded, linux).stream().sorted().toList(),
+                ClientFolder.suggestionsForServer(home, Map.of()).stream().sorted().toList()
+        );
+        assertEquals(List.of(modded), ClientFolder.suggestions(home, Map.of()));
+
+        assertEquals(Optional.of(linux.resolve("saves")), ClientFolder.findWorlds(linux));
+        assertEquals(Optional.of(linux.resolve("saves")), ClientFolder.findWorlds(linux.resolve("saves")));
+        assertEquals(Optional.empty(), ClientFolder.findWorlds(modded));
+        assertEquals(linux, ClientFolder.gameOf(linux.resolve("saves")));
+        assertEquals(linux, ClientFolder.gameOf(linux));
+        assertTrue(ClientFolder.hasMods(modded));
+        assertFalse(ClientFolder.hasMods(linux));
+    }
+
+    @Test
+    void readsModsForNewServer() throws Exception {
+        fabric(mods, "both", BOTH);
+        fabric(mods, "client", "\"environment\": \"client\"");
+        fabric(mods, "unclear", "");
+        fabric(mods, "twice-1.jar", "twice", "1", BOTH);
+        fabric(mods, "twice-2.jar", "twice", "2", BOTH);
+        ClientScan scan = ClientScan.of(client, new GameSetup(Loader.FABRIC, ""));
+        assertEquals(List.of("both"), ids(scan.recommended()));
+        assertEquals(List.of("twice", "twice", "unclear"), ids(scan.undecided()).stream().sorted().toList());
+        assertEquals(List.of(), scan.existing());
+        assertEquals(new GameSetup(Loader.FABRIC, "1.20.1"), scan.client());
+        assertEquals(List.of(), ClientScan.of(client, new GameSetup(Loader.FORGE, "")).recommended());
     }
 
     @Test

@@ -11,7 +11,7 @@ import java.util.stream.Stream;
  */
 public record GameSetup(Loader loader, String minecraftVersion) {
 
-    static final GameSetup UNKNOWN = new GameSetup(Loader.UNKNOWN, "");
+    public static final GameSetup UNKNOWN = new GameSetup(Loader.UNKNOWN, "");
 
     /**
      * A problem to show to the user. The key refers to a text in the {@code i18n} resource bundle.
@@ -36,7 +36,7 @@ public record GameSetup(Loader loader, String minecraftVersion) {
     /**
      * Reasons why mods of the client may not work on the server.
      */
-    static List<Warning> compare(GameSetup client, GameSetup server) {
+    public static List<Warning> compare(GameSetup client, GameSetup server) {
         return Stream.of(
                 compareLoaders(client.loader, server.loader),
                 compareVersions(client.minecraftVersion, server.minecraftVersion)

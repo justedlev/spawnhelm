@@ -40,11 +40,12 @@ All packages are inside `io.github.justedlev.spawnkeeper`:
 |---|---|
 | The package itself | The start of the application, `Configuration`, and `UserException` |
 | `model` | `ServerProfile`: the saved settings of a server and their validation. `Arguments` splits custom arguments, and `NeoForgeVersion` derives the Minecraft version of NeoForge |
-| `server` | Server processes, log parsing, the list of servers, backups of running servers, and exporting and importing servers |
+| `server` | Server processes, log parsing, the list of servers, backups of running servers, exporting and importing servers, and creating them from a client |
 | `files` | Reading and writing files: application data, `server.properties`, `eula.txt`, scripts, backups, exported servers, and deleting a server |
 | `download` | Version lists, server downloads, and running the installers of Quilt, Forge, and NeoForge |
 | `mods.catalog` | Finding mods on Modrinth, installing them on a server, and copying them to a client |
 | `mods.local` | Reading mod files of clients and servers, and copying mods to a server |
+| `worlds` | Reading single-player worlds of a client |
 | `ui` | JavaFX controllers and dialogs |
 
 Only `ui` and `SpawnkeeperApplication` use JavaFX. The layouts and styles are in `src/main/resources/gui`,
@@ -546,6 +547,30 @@ required dependencies to the user's selection, and `ModCopy` copies the files. E
 
 `mods.toml` files are read with the TOML module of Jackson, which the application already uses for JSON. They contain
 nested tables and multi-line texts, which are easy to get wrong in a parser of our own.
+
+## Servers from a client
+
+`ClientContent` reads what a client has: its version, mod loader, mods, and worlds. `ClientImportDialog` suggests a server
+that fits, and `ClientImport` creates it: it downloads the server, copies the world and the mods, and writes the settings.
+
+- **Never change the client.** This includes `session.lock`: `WorldLock` only looks whether Minecraft has locked it. On
+  Linux, it reads `/proc/locks`. On Windows, a locked file cannot be read. Even a short lock of our own could make
+  Minecraft refuse the world. The tests compare the client before and after, with the times of the files.
+- **Changed worlds.** Minecraft before 1.16 does not lock a world, so `WorldFiles` compares the files before and after the
+  copy.
+- **Reading worlds.** `NbtReader` keeps only the wanted values and limits the size and the nesting, because worlds are
+  often downloaded. It is small enough that a library is not worth it.
+- **Versions.** `WorldVersion` offers a server only if it is certainly not older than the world. The names of snapshots
+  do not always tell this, so a snapshot fits only itself and later releases. If the version is not known, the user has
+  to choose. Do not guess it.
+- **Player data.** A server reads only the files of the players, never the copy of the owner's data in `level.dat`, and
+  Minecraft 26.1 has removed that copy. `ClientWorld.Owner` tells whether the owner would lose the inventory.
+- **Settings.** The server takes the difficulty and the game mode from `server.properties`, but hardcore from the world.
+  Servers before 1.14 only understand numbers for them.
+- **Mods.** Only mods that say that a server needs them are copied, and those they depend on. The user decides about the
+  others in `ClientModsDialog` when the server exists.
+- **Canceling.** Downloads and installers only stop when their thread is interrupted, but an interrupted copy could fail
+  in confusing ways. `ClientImport.Steps` tells the dialog when interrupting is allowed.
 
 ## Tests
 

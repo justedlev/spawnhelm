@@ -13,7 +13,7 @@ import java.util.zip.ZipOutputStream;
 /**
  * Creates small mod files.
  */
-final class TestMods {
+public final class TestMods {
 
     private TestMods() {
     }
@@ -36,7 +36,7 @@ final class TestMods {
         return Files.write(file, content);
     }
 
-    static Path write(Path file, String content) throws IOException {
+    public static Path write(Path file, String content) throws IOException {
         return write(file, content.getBytes(StandardCharsets.UTF_8));
     }
 
@@ -49,11 +49,11 @@ final class TestMods {
                 """.formatted(id, version, id, rest.isEmpty() ? "" : ", " + rest);
     }
 
-    static Path fabric(Path folder, String id, String rest) throws IOException {
+    public static Path fabric(Path folder, String id, String rest) throws IOException {
         return fabric(folder, id + ".jar", id, "1.0", rest);
     }
 
-    static Path fabric(Path folder, String fileName, String id, String version, String rest) throws IOException {
+    public static Path fabric(Path folder, String fileName, String id, String version, String rest) throws IOException {
         return write(folder.resolve(fileName), jar(Map.of("fabric.mod.json", fabricJson(id, version, rest))));
     }
 
@@ -81,7 +81,7 @@ final class TestMods {
         );
     }
 
-    static void fabricLog(Path client, String minecraft) throws IOException {
+    public static void fabricLog(Path client, String minecraft) throws IOException {
         write(
                 client.resolve("logs/latest.log"),
                 "[12:00:00] [main/INFO]: Loading Minecraft " + minecraft + " with Fabric Loader 0.15.11\n"

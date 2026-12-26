@@ -1,6 +1,7 @@
 # User guide
 
 - [Create a server](#create-a-server)
+- [Import from a Minecraft client](#import-from-a-minecraft-client)
 - [Add a server you already have](#add-a-server-you-already-have)
 - [Move a server to another computer](#move-a-server-to-another-computer)
 - [Start and stop](#start-and-stop)
@@ -83,6 +84,45 @@ it in **Launch settings**.
 The new server gets the first free port, starting from 25565, that no other server in the list uses. Players add a port
 other than 25565 to the address, for example `192.168.1.5:25566`. The dashboard shows
 [the whole address](#invite-players) and copies it.
+
+## Import from a Minecraft client
+
+Spawnkeeper can create a server that fits the Minecraft client you play with: with the same version and mod loader, the
+mods that the server needs, and a copy of one of your single-player worlds.
+
+1. If you want to copy a world, close it in Minecraft.
+2. Click **Import from client**.
+3. Choose the folder of your client. Spawnkeeper suggests the usual places of the official launcher, Prism Launcher,
+   MultiMC, the Modrinth App, and CurseForge. For others, click **Browse** and choose the game folder.
+4. Choose a world, or **New world**. The one you played last is selected at first. Below it, you see when you played it,
+   its game mode, and its folder.
+5. Check the server type and the version, which Spawnkeeper suggests. You can choose Vanilla, Fabric, Quilt, Forge, or
+   NeoForge.
+6. Check the mods. Spawnkeeper copies those that say that the server needs them, together with the mods they need. To
+   create the server without mods, turn off the switch.
+7. Check the name and the location, and click **Create server**.
+
+Some mods do not clearly say whether the server needs them, which is common for Forge and NeoForge. When the server is
+ready, Spawnkeeper asks whether you want to [choose them](#add-mods-from-your-client).
+
+Spawnkeeper never changes the client, does not start the new server, and does not accept the Minecraft EULA for you. If
+you cancel or something fails, it deletes the unfinished server.
+
+**The version.** An older version of Minecraft can damage a world, so the list only has the version that saved the world
+and later ones. A later version upgrades the copy when the server starts for the first time. Your own world stays as it
+is. Minecraft 1.8 and earlier do not save their version in the world. In this case, choose it yourself, and do not choose
+one that is older than the version you played with.
+
+**The world.** The server gets the seed, difficulty, game mode, and hardcore mode of the world. Spawnkeeper refuses a
+world that is open in Minecraft. Versions before 1.16 do not show that a world is open, so close it yourself. If a file
+changes during the copy, Spawnkeeper stops and creates nothing.
+
+**Your inventory.** Minecraft can keep your inventory, position, and other progress in a part of the world that servers
+do not read. The window tells you before the copy if this is the case. You then start on the server like a new player, but
+your buildings and chests are all there. To keep important items, put them into a chest before you copy the world.
+
+**What is not copied.** The settings of mods in the `config` folder, resource packs, and the list of servers in the
+client stay where they are. Copy the settings of mods yourself if you have changed them.
 
 ## Add a server you already have
 
@@ -184,9 +224,9 @@ To make more room for the console and the settings, click the arrow button above
   starting, an arrow down for stopping, and a cross for crashed.
 - A warning sign in the upper corner means that there is a problem with the automatic backups.
 
-You can select a server and open its menu as in the full list. The buttons below, **New server** and **Add existing**,
-show only their icons, and so does the link to a [new version](#new-versions). Click the arrow button again to expand
-the list. The choice stays after a restart.
+You can select a server and open its menu as in the full list. The buttons below, such as **New server**, show only
+their icons, and so does the link to a [new version](#new-versions). Click the arrow button again to expand the list.
+The choice stays after a restart.
 
 The action has no keyboard shortcut at first, but you can [give it one](#application-menu).
 
@@ -546,7 +586,8 @@ remove those that you have removed from the server.
 ## Add mods from your client
 
 If you already play with mods, Spawnkeeper can copy the ones that the server needs too. The server must have a mod
-loader, such as Fabric. An official Mojang server ignores mods. A Quilt server can also use mods for Fabric.
+loader, such as Fabric. An official Mojang server ignores mods. A Quilt server can also use mods for Fabric. If you do not
+have a server yet, [create one from the client](#import-from-a-minecraft-client).
 
 1. Stop the server, open the application menu, and choose **Server** > **Add mods from a client**.
 2. Choose the folder of your Minecraft client. Spawnkeeper suggests the usual places of the official launcher, Prism

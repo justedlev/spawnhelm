@@ -37,6 +37,7 @@ abstract class TransferDialog<T> extends Dialog<T> {
     private final Button actionButton;
     private final Button cancelButton;
     private boolean working;
+    private boolean possible = true;
     private volatile boolean canceled;
 
     /**
@@ -112,6 +113,32 @@ abstract class TransferDialog<T> extends Dialog<T> {
         );
     }
 
+    /**
+     * Called when the user cancels the work, for work that does not notice this by itself soon enough.
+     */
+    void interrupt() {
+    }
+
+    /**
+     * Shows the next step, which reports its own progress or none. Can be called in the background.
+     */
+    void showStep(String message) {
+        Platform.runLater(() -> {
+            if (working && !canceled) {
+                progress.setProgress(MFXProgressBar.INDETERMINATE_PROGRESS);
+                showStatus(message);
+            }
+        });
+    }
+
+    /**
+     * Whether the user has entered enough to begin.
+     */
+    void setPossible(boolean possible) {
+        this.possible = possible;
+        actionButton.setDisable(working || !possible);
+    }
+
     void showStatus(String message) {
         status.setText(message);
         resize();
@@ -132,6 +159,7 @@ abstract class TransferDialog<T> extends Dialog<T> {
         }
         event.consume();
         canceled = true;
+        interrupt();
         cancelButton.setDisable(true);
         showStatus(texts.get("transfer.canceling"));
     }
@@ -139,7 +167,7 @@ abstract class TransferDialog<T> extends Dialog<T> {
     private void setBusy(boolean busy) {
         progress.setVisible(busy);
         details.setDisable(busy);
-        actionButton.setDisable(busy);
+        actionButton.setDisable(busy || !possible);
     }
 
     /**

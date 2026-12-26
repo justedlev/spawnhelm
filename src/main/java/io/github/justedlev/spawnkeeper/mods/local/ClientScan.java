@@ -53,12 +53,28 @@ public record ClientScan(
         Path directory = ClientFolder.modsDirectory(chosenFolder);
         Path serverDirectory = ServerLayout.mods(profile.directoryPath());
         checkSeparate(directory, serverDirectory);
-        GameSetup server = ServerSetup.detect(profile);
+        return of(directory, serverDirectory, ServerSetup.detect(profile));
+    }
+
+    /**
+     * Reads the mods in a client folder for a server that does not exist yet.
+     */
+    public static ClientScan of(Path chosenFolder, GameSetup server)
+            throws UserException, IOException, InterruptedException {
+        return of(ClientFolder.modsDirectory(chosenFolder), null, server);
+    }
+
+    /**
+     * @param serverDirectory the mods of the server, or null if there are none yet
+     */
+    private static ClientScan of(Path directory, Path serverDirectory, GameSetup server)
+            throws IOException, InterruptedException {
         GameSetup client = ClientFolder.setup(directory);
         Folder found = read(directory, server.loader().isKnown() ? server.loader() : client.loader());
         client = client.or(new GameSetup(commonLoader(found.mods()), ""));
 
-        List<ModFile> serverMods = read(serverDirectory, server.loader()).mods();
+        List<ModFile> serverMods = serverDirectory == null
+                ? List.of() : read(serverDirectory, server.loader()).mods();
         List<ModFile> missing = new ArrayList<>();
         List<Existing> existing = new ArrayList<>();
         for (ModFile mod : found.mods()) {
@@ -78,6 +94,17 @@ public record ClientScan(
      */
     public List<ModFile> recommended() {
         return mods.stream().filter(mod -> mod.side() == Side.BOTH && !isDuplicate(mod) && fitsServer(mod)).toList();
+    }
+
+    /**
+     * The mods that may belong on the server, but only the user can decide it: they do not say where they are needed,
+     * or are in several files.
+     */
+    public List<ModFile> undecided() {
+        return mods.stream()
+                .filter(mod -> fitsServer(mod)
+                        && (mod.side() == Side.UNKNOWN || mod.side() == Side.BOTH && isDuplicate(mod)))
+                .toList();
     }
 
     public boolean isDuplicate(ModFile mod) {

@@ -92,6 +92,8 @@ public class MainController {
     @FXML
     private MFXButton importButton;
     @FXML
+    private MFXButton fromClientButton;
+    @FXML
     private ListView<Server> serverList;
     @FXML
     private MenuButton appMenu;
@@ -360,6 +362,32 @@ public class MainController {
     }
 
     @FXML
+    void importFromClient() {
+        // Asked first, because the new server is shown afterwards.
+        if (unsavedChanges.canLeave()) {
+            new ClientImportDialog(context).showAndWait().ifPresent(this::showImported);
+        }
+    }
+
+    /**
+     * Shows the new server, and lets the user decide about mods that do not tell whether a server needs them.
+     */
+    void showImported(ClientImportDialog.Imported imported) {
+        reloadServers(imported.server());
+        int current = Runtime.version().feature();
+        int needed = imported.javaVersion();
+        if (needed > current) {
+            context.dialogs().info(texts.get("create.java", needed, current, needed));
+        }
+        if (imported.undecided() != null && context.dialogs().confirm(
+                texts.get("client.undecided"), texts.get("client.undecided.choose"), texts.get("client.undecided.later")
+        )) {
+            new ClientModsDialog(context, imported.server(), imported.undecided()).showAndWait();
+            modsController.refresh(isOpen(modsTab));
+        }
+    }
+
+    @FXML
     void importServer() {
         if (!unsavedChanges.canLeave()) {
             return;
@@ -548,7 +576,8 @@ public class MainController {
             node.setVisible(shown);
             node.setManaged(shown);
         });
-        Stream.of(createButton, importButton, newVersionLink).forEach(button -> showText(button, shown));
+        Stream.of(createButton, importButton, fromClientButton, newVersionLink)
+                .forEach(button -> showText(button, shown));
         String action = texts.get(shown ? "sidebar.collapse" : "sidebar.expand");
         serversItem.setText(action);
         serversButton.setAccessibleText(action);

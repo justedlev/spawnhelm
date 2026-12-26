@@ -30,6 +30,7 @@ import java.util.stream.Stream;
 public final class ClientFolder {
 
     private static final String MODS = "mods";
+    private static final String WORLDS = "saves";
     /**
      * Some launchers keep the game in a folder inside the one of the instance.
      */
@@ -56,6 +57,29 @@ public final class ClientFolder {
     }
 
     static List<Path> suggestions(Path home, Map<String, String> environment) {
+        return clients(home, environment)
+                .filter(folder -> findMods(folder).isPresent())
+                .toList();
+    }
+
+    /**
+     * The clients in the usual places that have mods or single-player worlds.
+     */
+    public static List<Path> suggestionsForServer() {
+        return suggestionsForServer(Path.of(System.getProperty("user.home")), System.getenv());
+    }
+
+    static List<Path> suggestionsForServer(Path home, Map<String, String> environment) {
+        return clients(home, environment)
+                .filter(folder -> findMods(folder).isPresent()
+                        || findWorlds(folder).filter(worlds -> !children(worlds).isEmpty()).isPresent())
+                .toList();
+    }
+
+    /**
+     * The usual places of clients, whether they exist or not.
+     */
+    private static Stream<Path> clients(Path home, Map<String, String> environment) {
         List<Path> data = Stream.of(
                         folder(environment.get("APPDATA")), folder(environment.get("XDG_DATA_HOME")),
                         Optional.of(home.resolve(".local/share")),
@@ -73,9 +97,7 @@ public final class ClientFolder {
                                 .flatMap(instances -> children(home.resolve(instances)).stream())
                 )
                 .flatMap(Function.identity())
-                .distinct()
-                .filter(folder -> findMods(folder).isPresent())
-                .toList();
+                .distinct();
     }
 
     private static Optional<Path> folder(String path) {
@@ -119,22 +141,55 @@ public final class ClientFolder {
                 .resolve(MODS));
     }
 
+    /**
+     * Whether the client has a folder for mods. Accepts the same folders as {@link #modsDirectory}.
+     */
+    public static boolean hasMods(Path chosen) {
+        return findMods(chosen).isPresent();
+    }
+
+    /**
+     * Returns the folder with the single-player worlds, if there is one. Accepts the same folders as
+     * {@link #modsDirectory}, or the folder with the worlds itself.
+     */
+    public static Optional<Path> findWorlds(Path chosen) {
+        return find(gameOf(chosen), WORLDS);
+    }
+
+    /**
+     * Returns the folder around the one with the mods or worlds, or the given folder if it is something else.
+     */
+    public static Path gameOf(Path chosen) {
+        Path absolute = chosen.toAbsolutePath().normalize();
+        return Optional.ofNullable(absolute.getFileName())
+                .map(Path::toString)
+                .filter(name -> name.equalsIgnoreCase(MODS) || name.equalsIgnoreCase(WORLDS))
+                .map(name -> absolute.getParent())
+                .orElse(absolute);
+    }
+
     private static Optional<Path> findMods(Path chosen) {
+        return find(chosen, MODS);
+    }
+
+    private static Optional<Path> find(Path chosen, String folder) {
         Path name = chosen.getFileName();
-        if (name != null && name.toString().equalsIgnoreCase(MODS) && Files.isDirectory(chosen)) {
+        if (name != null && name.toString().equalsIgnoreCase(folder) && Files.isDirectory(chosen)) {
             return Optional.of(chosen);
         }
         return Stream.concat(Stream.of(chosen), GAME.stream().map(chosen::resolve))
-                .map(game -> game.resolve(MODS))
+                .map(game -> game.resolve(folder))
                 .filter(Files::isDirectory)
                 .findFirst();
     }
 
     /**
      * Reads the game version from the launcher's own files, or else from the log of the last start.
+     *
+     * @param directory a folder directly in the game folder, such as the one with the mods
      */
-    static GameSetup setup(Path modsDirectory) {
-        Path game = modsDirectory.toAbsolutePath().normalize().getParent();
+    public static GameSetup setup(Path directory) {
+        Path game = directory.toAbsolutePath().normalize().getParent();
         if (game == null) {
             return GameSetup.UNKNOWN;
         }
