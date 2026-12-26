@@ -131,6 +131,9 @@ Click **Add existing** and choose the server's `.jar` file. The files stay where
 Servers that start from one `.jar` file should work, including Vanilla, Paper, Folia, Purpur, Fabric, and Quilt. For
 Quilt, choose `quilt-server-launch.jar`, not `server.jar`, which is Minecraft without Quilt.
 
+Each folder can be in the list only once, because two servers would damage the same world. Spawnkeeper also recognizes a
+folder that you choose through a link or another path.
+
 ### Forge and NeoForge
 
 Spawnkeeper can [create a Forge or NeoForge server](#create-a-server) for you. To add another one,
@@ -815,6 +818,12 @@ later, stop the server and back it up then, or [allow more time](#technical-sett
 **Spawnkeeper could not read its saved data.** One of the files in the `.spawnkeeper` folder, or in `data` for the
 portable version, is damaged. Move `servers.json`, `backups.json`, and `settings.json` out of that folder, start Spawnkeeper, and add
 your servers again. Your worlds are not affected.
+
+**"These servers use the same folder."** The list has two or more entries for one folder, for example from an older
+version or through a link. Spawnkeeper changes nothing by itself, but you cannot start, back up, or export these servers,
+change their mods, or delete them with their files. Decide which entry has the settings you want to keep, select each of
+the others, and choose **Remove from list**. This does not touch the files. The message appears at every start until
+only one entry is left. Your other servers work as usual.
 
 **Spawnkeeper is already open.** Another copy uses the same data. Look for its window, also on other desktops. A copy that
 is still stopping its servers counts as open. If there is no window, end the Spawnkeeper process in Task Manager on

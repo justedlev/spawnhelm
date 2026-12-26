@@ -268,6 +268,37 @@ class InterfaceTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "ru"})
+    void serversWithSameFolderWaitForDecision(String language) throws Exception {
+        Texts texts = new Texts(language);
+        prepare(language, "First", "Other");
+        AppStorage storage = AppStorage.inHome(home);
+        List<ServerProfile> saved = new ArrayList<>(storage.loadServers());
+        saved.add(ServerProfile.create("Copy", servers.resolve("Other/../First/my server.jar"))
+                .withPaths(servers.resolve("Other/../First").toString(), ""));
+        storage.saveServers(saved);
+
+        try (TestWindow window = TestWindow.open(home)) {
+            TestWindow.answer("Spawnkeeper", texts.get("action.close"));
+            assertEquals(saved, storage.loadServers());
+
+            window.awaitText("serverName", "First");
+            window.click("startButton");
+            TestWindow.answer(texts.get("error.title"), texts.get("action.close"));
+            window.awaitText("stateLabel", texts.get("state.STOPPED"));
+
+            window.selectServer("Copy");
+            window.awaitText("serverName", "Copy");
+            window.fireMenuItem("removeServer");
+            TestWindow.answer("Spawnkeeper", texts.get("settings.remove"));
+            window.awaitText("serverName", "First");
+            assertEquals(saved.subList(0, 2), storage.loadServers());
+            window.click("startButton");
+            window.awaitText("stateLabel", texts.get("state.RUNNING"));
+        }
+    }
+
     @Test
     void opensWithoutServers() throws Exception {
         try (TestWindow window = open("en")) {

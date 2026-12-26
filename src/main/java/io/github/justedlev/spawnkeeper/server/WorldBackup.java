@@ -31,7 +31,7 @@ public final class WorldBackup {
      * Backs up the world. A running server is told to pause automatic saving meanwhile.
      */
     public static Path create(Server server) throws IOException, UserException, InterruptedException {
-        server.process().reserve(false);
+        server.reserve(false);
         try {
             Path backup = server.process().state().isActive()
                     ? createRunning(server, Backups::create)
@@ -130,7 +130,7 @@ public final class WorldBackup {
      * Replaces the world with a backup, and keeps the current world in the folder with the backups.
      */
     public static void restore(Server server, Path backup) throws IOException, UserException {
-        server.process().reserve(true);
+        server.reserve(true);
         try {
             Backups.restore(server.profile().directoryPath(), backup);
             LOG.info(server.profile().logName() + ": restored the backup " + Backups.logName(backup));
@@ -148,7 +148,7 @@ public final class WorldBackup {
      * @return what could not be deleted of the replaced world. The backup is restored in any case.
      */
     public static List<Path> restoreAndDeleteCurrent(Server server, Path backup) throws IOException, UserException {
-        server.process().reserve(true);
+        server.reserve(true);
         try {
             List<Path> left = Backups.restoreAndDeleteCurrent(server.profile().directoryPath(), backup);
             LOG.info(server.profile().logName() + ": restored the backup " + Backups.logName(backup)
@@ -170,7 +170,7 @@ public final class WorldBackup {
      * Deletes a backup permanently. The server can be running, because it does not use its backups.
      */
     public static void delete(Server server, Path backup) throws IOException, UserException {
-        server.process().reserve(false);
+        server.reserve(false);
         try {
             Backups.delete(server.profile().directoryPath(), backup);
             LOG.info(server.profile().logName() + ": deleted the backup " + Backups.logName(backup));

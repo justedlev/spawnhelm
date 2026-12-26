@@ -440,6 +440,20 @@ public class MainController {
     @FXML
     void start() {
         Server server = selected();
+        if (server.folderChecked()) {
+            start(server);
+            return;
+        }
+        // Before any question, and in the background, because this can read the folders of all servers.
+        context.background().run(
+                () -> {
+                    server.checkFolder();
+                    return null;
+                }, done -> start(server), context.dialogs()::error
+        );
+    }
+
+    private void start(Server server) {
         if (!confirmPort(server, "port.start")) {
             return;
         }
@@ -749,6 +763,24 @@ public class MainController {
         }
     }
 
+    /**
+     * Tells which servers cannot be used because they have the same folder.
+     *
+     * @param shared the servers of each such folder
+     */
+    public void showSharedFolders(List<List<Server>> shared) {
+        if (shared.isEmpty()) {
+            return;
+        }
+        String folders = shared.stream()
+                .map(servers -> servers.stream()
+                        .map(Server::profile)
+                        .map(profile -> texts.get("folder.shared.server", profile.name(), profile.directory()))
+                        .collect(Collectors.joining("\n")))
+                .collect(Collectors.joining("\n\n"));
+        context.dialogs().info(texts.get("folder.shared", folders));
+    }
+
     @FXML
     void changeReleaseCheck() {
         context.releaseNotice().setEnabled(checkReleasesItem.isSelected());
@@ -807,18 +839,25 @@ public class MainController {
     }
 
     private void add(ServerProfile profile, boolean created) {
+        context.background().run(
+                () -> context.manager().add(profile), server -> showAdded(server, created), context.dialogs()::error
+        );
+    }
+
+    private void showAdded(Server server, boolean created) {
+        // The list may have been loaded again meanwhile.
+        if (!serverList.getItems().contains(server)) {
+            serverList.getItems().add(server);
+        }
         try {
-            Server server = context.manager().add(profile);
-            try {
-                if (created) {
-                    ServerPorts.assignFree(server, context.manager().servers());
-                }
-            } finally {
-                reloadServers(server);
+            if (created) {
+                ServerPorts.assignFree(server, context.manager().servers());
             }
-        } catch (UserException | IOException e) {
+        } catch (IOException e) {
             context.dialogs().error(e);
         }
+        // Asks first if the user has begun to edit another server meanwhile.
+        leaveFor(server);
     }
 
     private Stage stage() {
