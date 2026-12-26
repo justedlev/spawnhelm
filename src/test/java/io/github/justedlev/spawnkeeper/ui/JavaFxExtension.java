@@ -2,12 +2,9 @@ package io.github.justedlev.spawnkeeper.ui;
 
 import javafx.application.Platform;
 import org.junit.jupiter.api.extension.BeforeAllCallback;
-import org.junit.jupiter.api.extension.ConditionEvaluationResult;
-import org.junit.jupiter.api.extension.ExecutionCondition;
 import org.junit.jupiter.api.extension.ExtensionContext;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -16,34 +13,12 @@ import java.util.concurrent.TimeUnit;
 /**
  * Starts JavaFX for tests that open windows.
  *
- * <p>Without a display, the tests are skipped. In CI they fail instead, so that nobody misses it.
+ * <p>The windows only exist in memory, so the tests need no display and do not disturb whoever uses the computer. Set
+ * the system property {@code tests.visible} to {@code true} to open real windows, as CI does.
  */
-class JavaFxExtension implements ExecutionCondition, BeforeAllCallback {
+class JavaFxExtension implements BeforeAllCallback {
 
     private static final Queue<Throwable> UNCAUGHT = new ConcurrentLinkedQueue<>();
-
-    @Override
-    public ConditionEvaluationResult evaluateExecutionCondition(ExtensionContext context) {
-        ConditionEvaluationResult result = evaluate(System.getProperty("os.name"), System.getenv());
-        if (result.isDisabled()) {
-            // Maven only prints the number of skipped tests.
-            System.out.println("Skipped " + context.getDisplayName() + ": " + result.getReason().orElseThrow());
-        }
-        return result;
-    }
-
-    static ConditionEvaluationResult evaluate(String system, Map<String, String> environment) {
-        // JavaFX uses X11 on Linux, also on a Wayland desktop. Windows always has a display.
-        if (!system.equals("Linux") || !environment.getOrDefault("DISPLAY", "").isBlank()) {
-            return ConditionEvaluationResult.enabled("There is a display");
-        }
-        String reason = "There is no display (DISPLAY is not set). Use xvfb-run to run the interface tests without one.";
-        // GitHub Actions and most other CI systems set this variable.
-        if (environment.getOrDefault("CI", "").equals("true")) {
-            throw new IllegalStateException(reason);
-        }
-        return ConditionEvaluationResult.disabled(reason);
-    }
 
     /**
      * JavaFX can only be started once in a process, so all test classes share it.
@@ -71,6 +46,11 @@ class JavaFxExtension implements ExecutionCondition, BeforeAllCallback {
         private final Thread thread;
 
         private Toolkit() {
+            if (!Boolean.getBoolean("tests.visible")) {
+                System.setProperty("glass.platform", "Headless");
+                // The graphics card needs a display.
+                System.setProperty("prism.order", "sw");
+            }
             CompletableFuture<Thread> started = new CompletableFuture<>();
             Platform.startup(() -> {
                 Thread.currentThread().setUncaughtExceptionHandler((thread, error) -> UNCAUGHT.add(error));

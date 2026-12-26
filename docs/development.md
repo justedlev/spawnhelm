@@ -537,11 +537,15 @@ process, and `VersionCatalogTest` uses a local web server.
 every tab in English and Russian, selects a server, saves settings, and starts and stops a server. It does not check how
 the window looks or most dialogs, so check changes to those by hand in both languages.
 
-The tests open windows for a few seconds. On Linux, they need a display:
+The windows only exist in memory, through the headless platform of JavaFX. The tests need no display, and you can keep
+working while they run. To watch them, or to test with the window system of your computer, open real windows:
 
-- To keep the windows off your screen, install Xvfb and run `xvfb-run -a ./mvnw test`.
-- If `DISPLAY` is not set, the tests are skipped, and the output says why. If the variable `CI` is `true`, they fail
-  instead, so that a workflow without a display is noticed.
+```bash
+./mvnw test -Dtests.visible=true
+```
+
+The build workflow does this on Windows and, with Xvfb, on Linux. This finds problems that only real windows have. On
+Linux, real windows need a display, and the tests fail without one.
 
 JavaFX writes a copy of the icon font for each icon, so the tests need about 700 MB in the temporary folder. They delete
 the copies at the end, but not if you stop them early. If icons fail to load, delete old `+JXF*` files there.
