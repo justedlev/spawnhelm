@@ -59,7 +59,10 @@ public final class VersionCatalog implements ServerSource {
      */
     int javaVersion(String id) throws IOException, InterruptedException, UserException {
         Optional<Version> known = versions().stream().filter(version -> version.id().equals(id)).findFirst();
-        return known.isPresent() ? javaVersion(downloader.json(known.get().details())) : 0;
+        if (known.isEmpty()) {
+            return 0;
+        }
+        return javaVersion(downloader.json(known.get().details()));
     }
 
     private static int javaVersion(JsonNode details) {

@@ -62,8 +62,10 @@ public final class ServerSetup {
 
     private static GameSetup fromInstalledVersion(String installed) {
         String version = installed.substring(installed.lastIndexOf('/') + 1);
-        return installed.contains("/neoforge/")
-                ? new GameSetup(Loader.NEOFORGE, NeoForgeVersion.minecraft(version).orElse("")) : forge(version);
+        if (installed.contains("/neoforge/")) {
+            return new GameSetup(Loader.NEOFORGE, NeoForgeVersion.minecraft(version).orElse(""));
+        }
+        return forge(version);
     }
 
     /**
@@ -131,7 +133,10 @@ public final class ServerSetup {
      */
     private static String gameVersion(ZipFile jar) throws IOException {
         Optional<byte[]> version = Archives.read(jar, "version.json");
-        return version.isEmpty() ? "" : new ObjectMapper().readTree(version.get()).path("id").asText();
+        if (version.isEmpty()) {
+            return "";
+        }
+        return new ObjectMapper().readTree(version.get()).path("id").asText();
     }
 
     static Properties load(byte[] content) throws IOException {

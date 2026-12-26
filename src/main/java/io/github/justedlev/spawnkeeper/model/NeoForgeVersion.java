@@ -28,7 +28,9 @@ public final class NeoForgeVersion {
     public static Optional<String> minecraft(String neoForge) {
         return Optional.of(VERSION.matcher(neoForge))
                 .filter(Matcher::matches)
-                .map(version -> version.group("old") != null ? "1." + version.group("old") : version.group("full"))
+                .map(version -> Optional.ofNullable(version.group("old"))
+                        .map("1."::concat)
+                        .orElseGet(() -> version.group("full")))
                 // Minecraft leaves out a patch number of zero.
                 .map(version -> version.replaceFirst("^(\\d+\\.\\d+)\\.0$", "$1"));
     }

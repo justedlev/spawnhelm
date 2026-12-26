@@ -109,7 +109,9 @@ public final class AutomaticBackups {
             return Optional.of(last.time().plus(last.retryDelay()));
         }
         Instant previous = changedLater ? since : last.time();
-        return Optional.of(previous == null ? now : current.nextAfter(previous, zone));
+        return Optional.ofNullable(previous)
+                .map(time -> current.nextAfter(time, zone))
+                .or(() -> Optional.of(now));
     }
 
     void setLastAttempt(Attempt lastAttempt) {

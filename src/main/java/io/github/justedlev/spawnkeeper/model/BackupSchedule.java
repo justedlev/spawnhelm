@@ -17,6 +17,7 @@ import java.util.Collections;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -79,15 +80,16 @@ public record BackupSchedule(int intervalHours, LocalTime time, Set<DayOfWeek> d
      */
     @JsonCreator(mode = JsonCreator.Mode.DELEGATING)
     static BackupSchedule fromJson(JsonNode json) {
-        LocalTime time = json.hasNonNull("time")
-                ? Try.of(() -> LocalTime.parse(json.get("time").asText()))
-                .getOrElse(DEFAULT_TIME)
-                : null;
-        Set<DayOfWeek> days = json.hasNonNull("days")
-                ? StreamSupport.stream(json.get("days").spliterator(), false)
-                .flatMap(day -> Try.of(() -> DayOfWeek.valueOf(day.asText())).toJavaStream())
-                .collect(Collectors.toSet())
-                : null;
+        LocalTime time = Optional.ofNullable(json.get("time"))
+                .filter(saved -> !saved.isNull())
+                .map(saved -> Try.of(() -> LocalTime.parse(saved.asText())).getOrElse(DEFAULT_TIME))
+                .orElse(null);
+        Set<DayOfWeek> days = Optional.ofNullable(json.get("days"))
+                .filter(saved -> !saved.isNull())
+                .map(saved -> StreamSupport.stream(saved.spliterator(), false)
+                        .flatMap(day -> Try.of(() -> DayOfWeek.valueOf(day.asText())).toJavaStream())
+                        .collect(Collectors.toSet()))
+                .orElse(null);
         Instant since = Try.of(() -> Instant.parse(json.path("since").asText()))
                 .filter(instant -> instant.isAfter(Instant.EPOCH))
                 .getOrNull();

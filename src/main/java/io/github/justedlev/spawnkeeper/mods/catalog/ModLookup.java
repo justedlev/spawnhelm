@@ -45,7 +45,10 @@ final class ModLookup {
         Optional<ModVersion> chosen = pinned(dependency)
                 .filter(version -> version.projectId().equals(project) && version.file() != null
                         && version.fits(target));
-        return chosen.isPresent() ? List.of(chosen.get()) : catalog.versions(project, target);
+        if (chosen.isPresent()) {
+            return List.of(chosen.get());
+        }
+        return catalog.versions(project, target);
     }
 
     /**
