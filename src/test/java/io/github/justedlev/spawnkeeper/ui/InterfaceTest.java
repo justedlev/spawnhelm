@@ -1369,7 +1369,7 @@ class InterfaceTest {
     }
 
     private static void cancelNewServer(TestWindow window, Texts texts) throws Exception {
-        ButtonBase create = window.read("createButton", ButtonBase.class, button -> button);
+        ButtonBase create = window.read("newServerButton", ButtonBase.class, button -> button);
         // Pressing the button only returns when the dialog is closed.
         Platform.runLater(create::fire);
         TestWindow.answer(texts.get("create.title"), texts.get("action.cancel"));
@@ -1382,10 +1382,12 @@ class InterfaceTest {
         assertEquals(action, window.read("serversButton", ButtonBase.class, button -> button.getTooltip().getText()));
         assertEquals(action, window.menuItem(item -> "toggleServers".equals(item.getId())).getText());
         assertEquals(shown, window.isShown("brandText"));
-        for (String key : List.of("create", "import")) {
-            Labeled button = window.read(key + "Button", Labeled.class, node -> node);
+        Map<String, String> buttons = Map.of(
+                "newServerButton", "sidebar.create", "addExistingButton", "sidebar.import");
+        for (String id : buttons.keySet()) {
+            Labeled button = window.read(id, Labeled.class, node -> node);
             // The text stays for screen readers.
-            assertEquals(texts.get("sidebar." + key), button.getText());
+            assertEquals(texts.get(buttons.get(id)), button.getText());
             assertEquals(shown ? ContentDisplay.LEFT : ContentDisplay.GRAPHIC_ONLY, button.getContentDisplay());
             assertEquals(shown, button.getTooltip() == null);
             assertTrue(shown || button.getText().equals(button.getTooltip().getText()));
@@ -1453,7 +1455,7 @@ class InterfaceTest {
                 assertFalse(window.isDisabled("saveButton"));
                 // The scroll bar does not cover the servers.
                 window.await("serverList", ListView.class, InterfaceTest::isBarBesideServers);
-                for (String button : List.of("serversButton", "createButton", "importButton")) {
+                for (String button : List.of("serversButton", "newServerButton", "addExistingButton")) {
                     window.await(
                             button, Node.class, node -> node.getScene().getRoot().getLayoutBounds()
                                     .contains(node.localToScene(node.getLayoutBounds()))
