@@ -67,4 +67,15 @@ final class SafeFiles {
             throw e;
         }
     }
+
+    /**
+     * Makes the names in a folder survive a power failure too. Call it before deleting the original of a copied file.
+     */
+    static void syncDirectory(Path directory) {
+        try (FileChannel channel = FileChannel.open(directory, StandardOpenOption.READ)) {
+            channel.force(true);
+        } catch (IOException e) {
+            // Windows cannot open a folder like this. Its file system records changes of names in their order.
+        }
+    }
 }

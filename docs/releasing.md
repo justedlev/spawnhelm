@@ -104,7 +104,7 @@ Each installer and portable archive must stay open for 20 seconds:
 
 | Type | Where it is tested |
 |---|---|
-| `exe` | On the Windows runner, installed silently over version 1.0.0. The old files must be gone, the included Java must work, and the main window must be open |
+| `exe` | On the Windows runner, installed silently over version 1.0.0. The old files must be gone, the included Java must work, the main window must be open, and the files in `.spawnkeeper` must be moved. Then a second installer with a higher version updates it, in the default folder and in another one. The settings must stay after the update, and be gone after uninstalling, but the list of servers must not |
 | `deb` | On the Ubuntu runner, on a virtual display |
 | `rpm` | In a container with the latest Fedora, on a virtual display. Only the dependencies the package names are installed before it, so a missing one is noticed |
 | `zip`, `tar.gz` | On the runner that built it. All data must stay in the folder of the application |
@@ -146,6 +146,14 @@ The result is saved in `target/installer`.
   so a failure would leave no version. `packaging/change-installer.sh` changes the template `main.wxs` of the JDK, so
   that Windows brings the previous version back. If a new JDK has another template, the build stops with an error. Then
   compare the template and adapt the script.
+- **Settings on Windows.** The settings of the user are in the installation folder. The installer of jpackage deletes that
+  whole folder when a version is removed, also during an update. `packaging/change-installer.sh` turns this off for
+  updates: it clears the property with the folder if `UPGRADINGPRODUCTCODE` is set, and the installer then removes only its
+  own files. Uninstalling still deletes the folder with the settings. This rule is in the installer of the version that is
+  removed, so a mistake in it only shows in the update after the next one, and cannot be corrected anymore. The test
+  with a second installer covers it. Never release if that test fails.
+- **Installation folder on Windows.** jpackage does not remember a folder that the user has chosen. The changed template
+  saves it in the registry, in `HKCU\Software\justedlev\Spawnkeeper`, so that updates use it again.
 - **Third-party licenses.** The packages include `NOTICE` and the `licenses` folder. When you add, remove, or replace a
   dependency, update both. Include the libraries, fonts, and icons that the dependency brings with it.
 - **Signing.** The Windows installer and portable version are not signed. Signing needs a code signing certificate.

@@ -136,7 +136,7 @@ final class ImportDialog extends TransferDialog<Server> {
         String serverName = name.getText().trim();
         Path directory;
         try {
-            directory = ServerFolder.choose(serverName, location.getText());
+            directory = ServerFolder.choose(context.manager(), serverName, location.getText());
         } catch (UserException | IOException e) {
             showStatus(texts.describe(e));
             return;

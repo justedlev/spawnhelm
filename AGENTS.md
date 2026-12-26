@@ -18,8 +18,8 @@ Use the Maven Wrapper (`mvnw.cmd` on Windows). There is no separate linter or fo
 ./mvnw -B test -Dtest=ServerProcessTest   # One test class
 ```
 
-To run the application, use a separate home folder. Otherwise it reads and changes the user's real server list in
-`~/.spawnkeeper`:
+To run the application, use a separate home folder. Otherwise it moves and changes the user's real server list in
+`~/Spawnkeeper` and `~/.spawnkeeper`:
 
 ```bash
 ./mvnw clean package && java -Duser.home=/tmp/spawnkeeper-test -jar target/spawnkeeper-*.jar
@@ -68,7 +68,10 @@ The entry point is `SpawnkeeperLauncher`. JavaFX refuses to start `SpawnkeeperAp
 Mistakes here can destroy a player's world or server list:
 
 - Save application data and configuration files through `SafeFiles`, so an interrupted write does not damage them.
-- Get data locations from `AppStorage`, not from `user.home`. The portable version keeps its data in its own folder.
+- Get data locations from `AppStorage`, not from `user.home`. The portable version keeps its data in its own folder, and
+  the settings of the installed version can be in the installation folder.
+- In `DataMove`, delete an original only after its copy is checked, and stop the start if the list of servers cannot be
+  moved.
 - Back up and restore through `WorldBackup`, not `Backups` directly. It reserves the server and coordinates saving.
 - Change other files of a stopped server, such as mods, inside `Server.whileStopped`.
 - If saved data cannot be read, stop with an error. Continuing with an empty list would overwrite it.

@@ -21,6 +21,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Stream;
 
@@ -61,16 +62,16 @@ class SpawnkeeperApplicationTest {
             Files.writeString(data.resolve("servers.json"), "[]");
             Files.writeString(data.resolve("backups.json"), "{}");
             // Full, so the next line would start a new file and delete the older ones.
-            Files.writeString(data.resolve(LOG), "x".repeat(70_000));
-            Files.writeString(data.resolve(LOG + ".1"), "older");
-            Files.writeString(data.resolve(LOG + ".2"), "oldest");
-            Map<String, String> before = files(data);
+            Files.writeString(storage.logDirectory().resolve(LOG), "x".repeat(70_000));
+            Files.writeString(storage.logDirectory().resolve(LOG + ".1"), "older");
+            Files.writeString(storage.logDirectory().resolve(LOG + ".2"), "oldest");
+            Map<String, String> before = files(directory);
 
             start(portable);
             assertEquals(new Texts(language).get("error.already-open", data), shown());
-            assertEquals(before, files(data));
+            assertEquals(before, files(directory));
             finish();
-            assertEquals(before, files(data));
+            assertEquals(before, files(directory));
             // Without the file, the reason is still on the standard error stream.
             assertTrue(errors().contains("error.already-open"), errors());
         } finally {
@@ -90,7 +91,7 @@ class SpawnkeeperApplicationTest {
             assertEquals("error.already-open", assertThrows(UserException.class, storage::lock).key());
             finish();
 
-            List<String> lines = Files.readAllLines(data.resolve(LOG));
+            List<String> lines = Files.readAllLines(storage.logDirectory().resolve(LOG));
             assertEquals(3 * count, lines.size(), lines::toString);
             List<String> last = lines.subList(3 * count - 3, 3 * count);
             assertTrue(last.get(0).contains("Spawnkeeper (development version) started, Java "), last.get(0));
@@ -110,10 +111,10 @@ class SpawnkeeperApplicationTest {
         assertTrue(shown().startsWith(new Texts("en").get("error.startup", "")));
         // The message is still open.
         assertDoesNotReserve(storage);
-        String log = Files.readString(data.resolve(LOG));
+        String log = Files.readString(storage.logDirectory().resolve(LOG));
         assertTrue(log.contains(": The application cannot start"), log);
         finish();
-        assertEquals(log, Files.readString(data.resolve(LOG)));
+        assertEquals(log, Files.readString(storage.logDirectory().resolve(LOG)));
         assertEquals("damaged", Files.readString(data.resolve("servers.json")));
 
         Files.writeString(data.resolve("servers.json"), "[]");
@@ -122,13 +123,62 @@ class SpawnkeeperApplicationTest {
         finish();
     }
 
+    /**
+     * The configuration is read from the old folder too, and the log continues in the same file.
+     */
+    @Test
+    void movesFilesOfOlderVersion() throws Exception {
+        Path old = prepareOldFiles("console.lines=wrong\n");
+        Files.writeString(old.resolve("servers.json"), "[]");
+        Files.writeString(old.resolve(LOG), "older line\n");
+        start(false);
+        assertEquals(ObservedCopy.WINDOW, shown());
+        finish();
+        assertEquals(Set.of(LOG), files(old).keySet());
+        assertEquals(
+                Set.of("servers.json", "settings.json", "spawnkeeper.properties", "spawnkeeper.lock"),
+                files(directory.resolve("home/Spawnkeeper")).keySet()
+        );
+        String log = Files.readString(old.resolve(LOG));
+        assertTrue(log.startsWith("older line") && log.contains("console.lines must be"), log);
+    }
+
+    @Test
+    void differentListsStopTheStart() throws Exception {
+        Path old = prepareOldFiles("");
+        Files.writeString(old.resolve("servers.json"), "[]");
+        Path data = Files.createDirectories(directory.resolve("home/Spawnkeeper"));
+        Files.writeString(data.resolve("servers.json"), "[ ]");
+        start(false);
+        assertEquals(
+                new Texts("ru").get("error.data.twice", old.resolve("servers.json"), data.resolve("servers.json")),
+                shown()
+        );
+        // The message is still open, and the user can already repair the files and start again.
+        assertDoesNotReserve(storage(false));
+        finish();
+        assertEquals("[]", Files.readString(old.resolve("servers.json")));
+        assertEquals("[ ]", Files.readString(data.resolve("servers.json")));
+        assertFalse(Files.exists(old.resolve(LOG)));
+    }
+
+    /**
+     * The files that version 1.2.0 has with Russian as the language.
+     */
+    private Path prepareOldFiles(String configuration) throws IOException {
+        Path old = Files.createDirectories(directory.resolve("home/.spawnkeeper"));
+        Files.writeString(old.resolve("settings.json"), "{\"language\": \"ru\", \"checkReleases\": false}");
+        Files.writeString(old.resolve("spawnkeeper.properties"), configuration);
+        return old;
+    }
+
     @Test
     void failureOfInterfaceReachesLogFile() throws Exception {
         AppStorage storage = storage(false);
         Path data = prepare(storage, "en", "");
         start(false, "-Dglass.platform=Missing");
         assertEquals(1, copy.waitFor(), errors());
-        String log = Files.readString(data.resolve(LOG));
+        String log = Files.readString(storage.logDirectory().resolve(LOG));
         assertTrue(log.contains(": The application failed"), log);
         assertDoesNotReserve(storage);
     }
@@ -155,7 +205,8 @@ class SpawnkeeperApplicationTest {
      * Writes the settings of the user and returns the data folder.
      */
     private static Path prepare(AppStorage storage, String language, String configuration) throws IOException {
-        Path data = Files.createDirectories(storage.logDirectory());
+        Files.createDirectories(storage.logDirectory());
+        Path data = Files.createDirectories(storage.configurationFile().getParent());
         // The tests must not use the internet, for example to look for new releases.
         Files.writeString(
                 data.resolve("settings.json"), "{\"language\": \"" + language + "\", \"checkReleases\": false}"
@@ -212,12 +263,14 @@ class SpawnkeeperApplicationTest {
     /**
      * The content of all files except the lock, which Windows does not let anyone read while it is held.
      */
-    private static Map<String, String> files(Path data) throws IOException {
+    private static Map<String, String> files(Path folder) throws IOException {
         Map<String, String> files = new TreeMap<>();
-        try (Stream<Path> list = Files.list(data)) {
-            for (Path file : list.toList()) {
-                String name = file.getFileName().toString();
-                files.put(name, name.equals("spawnkeeper.lock") ? "" : Files.readString(file));
+        try (Stream<Path> list = Files.walk(folder)) {
+            for (Path file : list.filter(Files::isRegularFile).filter(file -> !file.endsWith("errors.txt")).toList()) {
+                files.put(
+                        folder.relativize(file).toString(),
+                        file.endsWith("spawnkeeper.lock") ? "" : Files.readString(file)
+                );
             }
         }
         return files;

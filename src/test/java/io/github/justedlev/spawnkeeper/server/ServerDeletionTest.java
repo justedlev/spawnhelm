@@ -262,8 +262,10 @@ class ServerDeletionTest {
     @ParameterizedTest
     @ValueSource(strings = {"home", "home/.spawnkeeper", "home/Spawnkeeper", "home/Downloads", "."})
     void refusesBroadFolders(String name) throws Exception {
-        Server server = add(createFiles(name));
-        assertRefused("error.delete.folder", server);
+        // Older versions also allowed the folder of the data.
+        storage.saveServers(List.of(ServerProfile.create("A", createFiles(name).resolve("server.jar"))));
+        manager = new ServerManager(storage, Configuration.defaults());
+        assertRefused("error.delete.folder", manager.servers().getFirst());
         assertTrue(Files.exists(temporary.resolve(name).resolve("world/level.dat")));
     }
 
@@ -374,7 +376,7 @@ class ServerDeletionTest {
     void keepsServerInListIfItCannotBeSaved() throws Exception {
         Server server = add(createFiles("a"));
         ServerFiles.Contents contents = manager.inspectFiles(server);
-        Path data = home.resolve(".spawnkeeper");
+        Path data = home.resolve("Spawnkeeper");
         Files.delete(data.resolve("servers.json"));
         Files.delete(data);
         Files.createFile(data);

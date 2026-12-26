@@ -9,31 +9,34 @@ import io.github.justedlev.spawnkeeper.UserException;
 import io.github.justedlev.spawnkeeper.model.BackupSchedule;
 import io.github.justedlev.spawnkeeper.model.ServerProfile;
 import io.github.justedlev.spawnkeeper.model.Theme;
+import io.github.justedlev.spawnkeeper.server.LaunchCommand;
+import io.vavr.control.Try;
 import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
 import lombok.Getter;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 
 import java.io.File;
 import java.io.IOException;
-import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 /**
- * Saves the application data as JSON files in one directory.
+ * Saves the application data as JSON files, and knows all places where they are.
+ *
+ * <p>An installed version keeps the data in the folder of the servers, and the settings in the installation folder if
+ * it is writable.
  *
  * <p>The portable version keeps everything in its own folder. Paths inside that folder are saved relative to it, so
  * they stay correct when the folder is moved.
  */
-@Slf4j
-@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
 public final class AppStorage {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
@@ -41,13 +44,25 @@ public final class AppStorage {
      * Set by {@code packaging/build-installer.sh} to the application folder, only in the portable version.
      */
     private static final String PORTABLE_PROPERTY = "spawnkeeper.portable";
-    private static final String SERVERS = "servers.json";
+    /**
+     * Set by the launcher that jpackage creates, to its own path.
+     */
+    private static final String LAUNCHER_PROPERTY = "jpackage.app-path";
+    static final String SERVERS = "servers.json";
     /**
      * Separate from the servers, so that an older version, which does not know these settings, keeps them.
      */
-    private static final String BACKUPS = "backups.json";
+    static final String BACKUPS = "backups.json";
     private static final String SETTINGS = "settings.json";
-    private static final String LOCK = "spawnkeeper.lock";
+    static final List<String> SETTINGS_FILES = List.of(SETTINGS, Configuration.FILE);
+    /**
+     * All files with data, without the lock.
+     */
+    static final List<String> FILES = List.of(SERVERS, BACKUPS, SETTINGS, Configuration.FILE);
+    /**
+     * Where the log files will be. No server may use this name.
+     */
+    private static final String LOGS = "logs";
 
     /**
      * @param language      language tag, for example {@code en}
@@ -108,6 +123,9 @@ public final class AppStorage {
         }
     }
 
+    /**
+     * The servers, the settings of their backups, and the lock.
+     */
     private final Path directory;
     /**
      * Where new servers are created unless the user chooses another place.
@@ -119,46 +137,103 @@ public final class AppStorage {
      */
     private final Path portableRoot;
     /**
-     * Holds the lock, or null if the data is not reserved. An unreachable channel would be closed and lose its lock.
+     * The folder of version 1.2.0 and earlier, or null for the portable version, which has not changed.
      */
-    private FileChannel lockChannel;
+    private final Path oldDirectory;
+    /**
+     * Where the application is installed, or null for the portable version and for builds that are not installed.
+     */
+    private final Path installation;
+    /**
+     * Where the settings are saved. {@link #moveFiles} chooses it.
+     */
+    private Path settingsDirectory;
+    /**
+     * Null if the data is not reserved.
+     */
+    private DataLock lock;
 
     /**
      * The storage for this copy of the application: its own folder if it is portable, or the home folder.
      */
     public static AppStorage create() {
         String root = System.getProperty(PORTABLE_PROPERTY);
-        return root == null ? inHome(Path.of(System.getProperty("user.home"))) : portable(Path.of(root));
+        if (root != null) {
+            return portable(Path.of(root));
+        }
+        Path installation = Optional.ofNullable(System.getProperty(LAUNCHER_PROPERTY))
+                .map(launcher -> Path.of(launcher).toAbsolutePath().getParent())
+                // On Linux, the launcher is in the folder "bin".
+                .map(folder -> LaunchCommand.isWindows() ? folder : folder.getParent())
+                .orElse(null);
+        return installed(Path.of(System.getProperty("user.home")), installation);
     }
 
+    /**
+     * For a build that is not installed, so all files are in the home folder.
+     */
     public static AppStorage inHome(Path home) {
-        return new AppStorage(home.resolve(".spawnkeeper"), home.resolve("Spawnkeeper"), null);
+        return installed(home, null);
+    }
+
+    /**
+     * @param installation the installation folder, or null if there is none
+     */
+    static AppStorage installed(Path home, Path installation) {
+        Path data = home.resolve("Spawnkeeper");
+        return new AppStorage(data, data, null, home.resolve(".spawnkeeper"), installation, data, null);
     }
 
     public static AppStorage portable(Path folder) {
         Path root = folder.toAbsolutePath().normalize();
-        return new AppStorage(root.resolve("data"), root.resolve("servers"), root);
+        Path data = root.resolve("data");
+        return new AppStorage(data, root.resolve("servers"), root, null, null, data, null);
     }
 
     /**
      * Where {@link LogSystem} writes its files.
      */
     public Path logDirectory() {
-        return directory;
+        return oldDirectory == null ? directory : oldDirectory;
     }
 
     /**
      * Whether Spawnkeeper keeps data in a file with this name. Windows does not distinguish upper and lower case.
      */
     static boolean isDataFile(String name) {
-        return Stream.of(SERVERS, BACKUPS, SETTINGS, LOCK, Configuration.FILE).anyMatch(name::equalsIgnoreCase);
+        return Stream.concat(FILES.stream(), Stream.of(DataLock.FILE)).anyMatch(name::equalsIgnoreCase);
     }
 
     /**
-     * Where the user can change the technical settings. The file does not exist unless the user creates it.
+     * Whether a server in this folder would be in the way of Spawnkeeper's own files. This is the data folder itself,
+     * and the names in it that Spawnkeeper uses. This reads the file system.
+     */
+    public boolean isReserved(Path folder) {
+        Path real = Try.of(folder::toRealPath)
+                .recover(IOException.class, e -> folder.toAbsolutePath().normalize())
+                .get();
+        if (DataMove.isSame(real, directory)) {
+            return true;
+        }
+        if (real.getParent() == null || !DataMove.isSame(real.getParent(), directory)) {
+            return false;
+        }
+        String name = real.getFileName().toString();
+        return isDataFile(name) || name.equalsIgnoreCase(LOGS);
+    }
+
+    /**
+     * The technical settings of the user. The file does not exist unless the user creates it.
      */
     public Path configurationFile() {
-        return directory.resolve(Configuration.FILE);
+        return settingsFile(Configuration.FILE);
+    }
+
+    /**
+     * The file that has the current settings, also before {@link #moveFiles} or if that failed.
+     */
+    private Path settingsFile(String name) {
+        return DataMove.find(name, directory, installation, oldDirectory).orElse(settingsDirectory.resolve(name));
     }
 
     /**
@@ -166,23 +241,32 @@ public final class AppStorage {
      */
     public List<Path> protectedFolders() {
         Path home = portableRoot == null ? directory.getParent() : Path.of(System.getProperty("user.home"));
-        return List.of(
-                directory, serversDirectory, portableRoot == null ? home : portableRoot, home,
-                home.resolve("Desktop"), home.resolve("Documents"), home.resolve("Downloads")
-        );
+        return Stream.of(
+                        directory, serversDirectory, portableRoot, oldDirectory, installation, home,
+                        home.resolve("Desktop"), home.resolve("Documents"), home.resolve("Downloads")
+                )
+                .filter(Objects::nonNull)
+                .toList();
     }
 
     /**
-     * Fails if the portable version is in a folder where it cannot save anything.
+     * Fails if the portable version is in a folder where it cannot save anything, or if a folder has the name of a data
+     * file, for example a server from an older version.
      */
     public void checkWritable() throws UserException {
+        Optional<Path> blocked = Stream.concat(FILES.stream(), Stream.of(DataLock.FILE))
+                .map(directory::resolve)
+                .filter(Files::isDirectory)
+                .findFirst();
+        if (blocked.isPresent()) {
+            throw new UserException("error.data.blocked", blocked.get());
+        }
         if (portableRoot == null) {
             return;
         }
         try {
             Files.createDirectories(directory);
-            // Files.isWritable is not reliable for folders on Windows.
-            Files.delete(Files.createTempFile(directory, "check", ".tmp"));
+            DataMove.checkWritable(directory);
         } catch (IOException e) {
             throw new UserException("error.portable.read-only", portableRoot);
         }
@@ -192,61 +276,46 @@ public final class AppStorage {
      * Reserves the data for this copy of the application until {@link #unlock} or the end of its process. Call it
      * before reading any data or opening the log files.
      *
-     * <p>The operating system releases the lock, also after a crash. The file itself stays: if it were deleted, two
-     * copies could lock different files with the same name.
-     *
-     * <p>If the file system reports that it cannot lock, the data counts as reserved, without any protection from
-     * another copy. Every other failure refuses the start.
+     * <p>The lock file itself stays: if it were deleted, two copies could lock different files with the same name.
      *
      * @throws UserException if another copy uses the data, or if the lock file cannot be created
      */
     public void lock() throws UserException {
-        if (lockChannel != null) {
+        if (lock != null) {
             throw new IllegalStateException("The data is already reserved");
         }
-        FileChannel channel;
-        try {
-            Files.createDirectories(directory);
-            channel = FileChannel.open(directory.resolve(LOCK), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
-        } catch (IOException e) {
-            throw new UserException("error.data.read-only", directory);
-        }
-        boolean locked;
-        try {
-            locked = channel.tryLock() != null;
-        } catch (IOException e) {
-            // Some network drives do not support locks. Refusing to start there would lock users out of their servers.
-            locked = true;
-        }
-        if (!locked) {
-            close(channel);
-            throw new UserException("error.already-open", directory);
-        }
-        lockChannel = channel;
+        lock = DataLock.take(directory);
     }
 
     /**
      * Lets another copy use the data, after a start that failed. Does nothing if the data is not reserved.
      */
     public void unlock() {
-        if (lockChannel != null) {
-            close(lockChannel);
-            lockChannel = null;
+        if (lock != null) {
+            lock.close();
+            lock = null;
         }
     }
 
-    private static void close(FileChannel channel) {
-        try {
-            channel.close();
-        } catch (IOException e) {
-            // Nothing was written, and the lock ends with the process at the latest.
-            LOG.warn("The lock file was not closed", e);
+    /**
+     * Brings the files of an older version to the current places, and chooses the place of the settings. Call it while
+     * the data is reserved, and before anything is loaded.
+     *
+     * @return notes for the log
+     * @throws UserException if a file cannot be moved. Nothing may be loaded then, because the list would be empty
+     */
+    public List<String> moveFiles() throws UserException {
+        if (oldDirectory == null) {
+            return List.of();
         }
+        DataMove move = new DataMove(oldDirectory, directory, installation, SafeFiles.ATOMIC);
+        settingsDirectory = move.run();
+        return move.notes();
     }
 
     public List<ServerProfile> loadServers() throws IOException {
         Path file = directory.resolve(SERVERS);
-        if (!Files.exists(file)) {
+        if (!DataMove.exists(file)) {
             return List.of();
         }
         List<ServerProfile> servers = MAPPER.readValue(
@@ -260,7 +329,7 @@ public final class AppStorage {
 
     public void saveServers(List<ServerProfile> servers) throws IOException {
         write(
-                SERVERS, portableRoot == null ? servers : servers.stream()
+                directory.resolve(SERVERS), portableRoot == null ? servers : servers.stream()
                         .map(server -> withPaths(server, this::toPortable))
                         .toList()
         );
@@ -271,14 +340,14 @@ public final class AppStorage {
      */
     public Map<String, BackupSchedule> loadBackupSchedules() throws IOException {
         Path file = directory.resolve(BACKUPS);
-        return Files.exists(file) ? MAPPER.readValue(
+        return DataMove.exists(file) ? MAPPER.readValue(
                 file.toFile(), new TypeReference<>() {
                 }
         ) : Map.of();
     }
 
     public void saveBackupSchedules(Map<String, BackupSchedule> schedules) throws IOException {
-        write(BACKUPS, schedules);
+        write(directory.resolve(BACKUPS), schedules);
     }
 
     private static ServerProfile withPaths(ServerProfile server, UnaryOperator<String> change) {
@@ -299,20 +368,17 @@ public final class AppStorage {
     }
 
     public Settings loadSettings() throws IOException {
-        Path file = directory.resolve(SETTINGS);
-        return Files.exists(file)
+        Path file = settingsFile(SETTINGS);
+        return DataMove.exists(file)
                 ? MAPPER.readValue(file.toFile(), Settings.class)
                 : new Settings(Locale.getDefault().toLanguageTag(), Map.of(), true, Theme.DARK, true, true, true);
     }
 
     public void saveSettings(Settings settings) throws IOException {
-        write(SETTINGS, settings);
+        write(settingsDirectory.resolve(SETTINGS), settings);
     }
 
-    private void write(String name, Object value) throws IOException {
-        SafeFiles.write(
-                directory.resolve(name),
-                MAPPER.writerWithDefaultPrettyPrinter().writeValueAsBytes(value)
-        );
+    private static void write(Path file, Object value) throws IOException {
+        SafeFiles.write(file, MAPPER.writerWithDefaultPrettyPrinter().writeValueAsBytes(value));
     }
 }
