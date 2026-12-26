@@ -17,6 +17,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Uses real processes, because locks belong to a process and must disappear with it.
@@ -56,6 +57,27 @@ class AppStorageLockTest {
         assertEquals(LOCKED, answer(start("home", directory.resolve("other"))));
         assertEquals(LOCKED, answer(start("portable", directory)));
         assertEquals("error.already-open", answer(start("portable", directory)));
+    }
+
+    @Test
+    void releasesDataWhileProcessContinues() throws Exception {
+        AppStorage storage = AppStorage.inHome(directory);
+        // Nothing to release yet.
+        storage.unlock();
+        storage.lock();
+        assertThrows(IllegalStateException.class, storage::lock);
+        // The rejected second call must not release the lock.
+        assertEquals("error.already-open", answer(start("home", directory)));
+
+        storage.unlock();
+        Process other = start("home", directory);
+        assertEquals(LOCKED, answer(other));
+        assertEquals("error.already-open", assertThrows(UserException.class, storage::lock).key());
+        kill(other);
+        // Neither the refusal nor the release prevents another attempt.
+        storage.lock();
+        storage.unlock();
+        assertTrue(Files.exists(directory.resolve(".spawnkeeper/spawnkeeper.lock")));
     }
 
     @Test

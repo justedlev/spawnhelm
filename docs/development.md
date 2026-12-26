@@ -38,7 +38,7 @@ All packages are inside `io.github.justedlev.spawnkeeper`:
 
 | Package | Responsibility |
 |---|---|
-| The package itself | The start of the application, `Configuration`, and `UserException` |
+| The package itself | The start of the application with `Startup`, `Configuration`, and `UserException` |
 | `model` | `ServerProfile`: the saved settings of a server and their validation. `Arguments` splits custom arguments, and `NeoForgeVersion` derives the Minecraft version of NeoForge |
 | `server` | Server processes, log parsing, the list of servers, backups of running servers, exporting and importing servers, and creating them from a client |
 | `files` | Reading and writing files: application data, `server.properties`, `eula.txt`, scripts, backups, exported servers, and deleting a server |
@@ -329,7 +329,8 @@ their technical message.
 **Application log.** It is set up as in Spring Boot. Classes with `@Slf4j` get the field `LOG` from Lombok. SLF4J passes
 the messages to [Log4j](https://logging.apache.org/log4j/2.x/), which writes them to `spawnkeeper.0.log` in the data
 folder and keeps one older file. `log4j2-spawnkeeper.xml` contains the pattern of the lines and the files. `LogSystem`
-passes it the values of `spawnkeeper.properties` as system properties, and starts it. The shutdown hook of Log4j is
+passes it the values of `spawnkeeper.properties` as system properties, and starts it. Until the data folder is locked,
+`log4j2-spawnkeeper-console.xml` sends the messages only to the standard error stream. The shutdown hook of Log4j is
 turned off in `log4j2.component.properties`, so that stopping the servers at the end is still logged. Messages of
 libraries only go to the standard error stream.
 
@@ -372,10 +373,20 @@ survives a power failure still depends on the file system and the disk. Otherwis
 saves the servers and the backup schedules only in synchronized methods. The settings and the properties of the servers
 in the list are only changed on the JavaFX thread.
 
-**One copy per data folder.** `AppStorage.lock` locks `spawnkeeper.lock` in the data folder before any data is read, and
-holds it until the process ends. A second copy with the same folder shows a message and exits. The operating system
-releases the lock after a crash, so the file is never deleted. If the file system does not support locks, the
-application starts without this protection.
+**One copy per data folder.** `AppStorage.lock` locks `spawnkeeper.lock` in the data folder before any data is read or a
+log file is opened. A second copy with the same folder shows a message and exits, without changing the data or the log
+files of the first one. The operating system releases the lock after a crash, so the file is never deleted.
+
+- **Start.** `Startup` holds the storage and the settings of one start, which are loaded only once. `main` lets it take
+  the lock and start the log before JavaFX, so that a failure of JavaFX is logged too. If the lock is refused,
+  `SpawnkeeperApplication` shows the reason as soon as JavaFX runs. Tests create the application without `main`. It then
+  takes the lock itself and starts no log.
+- **Release.** If the start fails, `Startup.close` closes the log files and then releases the lock, so the user can try
+  again while the message is still open. After a successful start, only the end of the process releases it. Do not
+  release it earlier: servers are stopped while Java shuts down, and an update waits for the end of the process anyway.
+- **File systems without locks.** If the attempt to lock fails with an `IOException`, as on some network drives, the
+  application starts without this protection. Refusing would lock users out of their servers. This is the only
+  exception: if another copy holds the lock, or the lock file cannot be opened, the application does not start.
 
 **Portable version.** The launcher of the portable version sets `spawnkeeper.portable` to the application folder.
 `AppStorage` then saves data there instead of the home folder, and saves paths inside that folder as relative paths. The

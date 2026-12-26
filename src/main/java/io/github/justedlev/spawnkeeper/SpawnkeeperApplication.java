@@ -45,11 +45,15 @@ import java.util.function.Consumer;
 @Slf4j
 public class SpawnkeeperApplication extends Application {
 
-    private final AppStorage storage = AppStorage.create();
     /**
-     * Mistakes in the file have already been logged at the start of the program.
+     * What {@link #main} has prepared, because JavaFX creates the application itself. Null in tests, which create it
+     * without {@code main}.
      */
-    private final Configuration configuration = Configuration.load(storage.configurationFile()).configuration();
+    private static Startup prepared;
+
+    private final Startup startup = prepared == null ? new Startup(AppStorage.create()) : prepared;
+    private final AppStorage storage = startup.storage();
+    private final Configuration configuration = startup.configuration();
     private final VersionCatalog catalog = new VersionCatalog(configuration);
     private final ServerMods mods = new ServerMods(new ModCatalog(configuration));
     private final Background background = new Background();
@@ -69,12 +73,13 @@ public class SpawnkeeperApplication extends Application {
     public void start(Stage primaryStage) throws IOException {
         stage = primaryStage;
         try {
-            storage.checkWritable();
-            storage.lock();
+            startup.reserve();
             settings = storage.loadSettings();
             manager = new ServerManager(storage, configuration);
         } catch (IOException e) {
             LOG.error("The application cannot start", e);
+            // The user can repair the files and start again while the message is still open.
+            startup.close();
             // Continuing with an empty list would overwrite the saved servers.
             Texts texts = new Texts("en");
             new Dialogs(null, texts, createThemes(Theme.DARK)).error(texts.get("error.startup", e.getMessage()));
@@ -256,18 +261,15 @@ public class SpawnkeeperApplication extends Application {
     }
 
     public static void main(String[] args) {
-        startLog(AppStorage.create());
-        launch(args);
-    }
-
-    static void startLog(AppStorage storage) {
-        Configuration.Loaded loaded = Configuration.load(storage.configurationFile());
-        LogSystem.start(storage.logDirectory(), loaded.configuration());
-        // Only the packaged jar file knows its version.
-        String version = SpawnkeeperApplication.class.getPackage().getImplementationVersion();
-        LOG.info("Spawnkeeper " + (version == null ? "(development version)" : version) + " started, Java "
-                + System.getProperty("java.version") + ", " + System.getProperty("os.name") + " "
-                + System.getProperty("os.version"));
-        loaded.problems().forEach(LOG::warn);
+        LogSystem.startConsole();
+        prepared = Startup.prepare(AppStorage.create());
+        try {
+            launch(args);
+        } catch (RuntimeException | Error e) {
+            // Logged here, because the log file is closed when the exception leaves this method.
+            LOG.error("The application failed", e);
+            prepared.close();
+            throw e;
+        }
     }
 }

@@ -300,6 +300,24 @@ class LogSystemTest {
     }
 
     @Test
+    void consoleLeavesFilesAlone() throws IOException {
+        file = new LogFile(directory);
+        LogSystem.startConsole();
+        LOG.error("before");
+        try (Stream<Path> list = Files.list(directory)) {
+            assertEquals(List.of(), list.toList());
+        }
+        start("");
+        LOG.info("reserved");
+        LogSystem.startConsole();
+        LOG.error("after");
+        assertTrue(log().endsWith(": reserved" + System.lineSeparator()), log());
+        assertEquals(1, log().lines().count());
+        // Windows can only delete the file after it is closed.
+        Files.delete(directory.resolve("spawnkeeper.0.log"));
+    }
+
+    @Test
     void portableVersionLogsToItsFolder() {
         assertEquals(directory.resolve(".spawnkeeper"), AppStorage.inHome(directory).logDirectory());
         assertEquals(directory.toAbsolutePath().resolve("data"), AppStorage.portable(directory).logDirectory());

@@ -1,40 +1,225 @@
 package io.github.justedlev.spawnkeeper;
 
 import io.github.justedlev.spawnkeeper.files.AppStorage;
-import io.github.justedlev.spawnkeeper.files.LogFile;
+import io.github.justedlev.spawnkeeper.server.LaunchCommand;
+import io.github.justedlev.spawnkeeper.ui.Texts;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/**
+ * Starts the application in a process of its own, because the lock belongs to a process and JavaFX starts only once.
+ */
+@Timeout(120)
 class SpawnkeeperApplicationTest {
 
+    private static final String LOG = "spawnkeeper.0.log";
+
     @TempDir
-    Path home;
+    Path directory;
+
+    private Process copy;
+
+    @AfterEach
+    void closeCopy() throws InterruptedException {
+        if (copy != null) {
+            copy.destroyForcibly().waitFor();
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"installed, en", "installed, ru", "portable, en"})
+    void secondCopyChangesNothing(String version, String language) throws Exception {
+        boolean portable = version.equals("portable");
+        AppStorage storage = storage(portable);
+        // Another process than the copy, so this is the first one.
+        storage.lock();
+        try {
+            Path data = prepare(storage, language, "logging.file-size-kb=64\nlogging.files=2\nunknown=1\n");
+            Files.writeString(data.resolve("servers.json"), "[]");
+            Files.writeString(data.resolve("backups.json"), "{}");
+            // Full, so the next line would start a new file and delete the older ones.
+            Files.writeString(data.resolve(LOG), "x".repeat(70_000));
+            Files.writeString(data.resolve("spawnkeeper.1.log"), "older");
+            Files.writeString(data.resolve("spawnkeeper.2.log"), "oldest");
+            Map<String, String> before = files(data);
+
+            start(portable);
+            assertEquals(new Texts(language).get("error.already-open", data), shown());
+            assertEquals(before, files(data));
+            finish();
+            assertEquals(before, files(data));
+            // Without the file, the reason is still on the standard error stream.
+            assertTrue(errors().contains("error.already-open"), errors());
+        } finally {
+            storage.unlock();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void reservesDataUntilProcessEnds(boolean portable) throws Exception {
+        AppStorage storage = storage(portable);
+        Path data = prepare(storage, "en", "logging.level=secret\n");
+        // The second start needs what the first one released.
+        for (int count = 1; count <= 2; count++) {
+            start(portable);
+            assertEquals(ObservedCopy.WINDOW, shown());
+            assertEquals("error.already-open", assertThrows(UserException.class, storage::lock).key());
+            finish();
+
+            List<String> lines = Files.readAllLines(data.resolve(LOG));
+            assertEquals(3 * count, lines.size(), lines::toString);
+            List<String> last = lines.subList(3 * count - 3, 3 * count);
+            assertTrue(last.get(0).contains("Spawnkeeper (development version) started, Java "), last.get(0));
+            assertTrue(last.get(1).contains(" WARN ") && last.get(1).contains("logging.level must be"), last.get(1));
+            assertTrue(last.get(2).endsWith(": Spawnkeeper closes"), last.get(2));
+            assertFalse(last.toString().contains("secret"));
+        }
+        assertDoesNotReserve(storage);
+    }
 
     @Test
-    void logsStartProblemsAndEnd() throws Exception {
-        AppStorage storage = AppStorage.inHome(home);
-        Files.createDirectories(storage.logDirectory());
-        Files.writeString(storage.configurationFile(), "logging.level=secret\n");
-        try (LogFile log = new LogFile(storage.logDirectory())) {
-            SpawnkeeperApplication.startLog(storage);
-            new SpawnkeeperApplication().stop();
-            List<String> lines = log.read().lines().toList();
-            assertEquals(3, lines.size());
-            assertTrue(
-                    lines.get(0).contains("] i.g.j.s.SpawnkeeperApplication           : Spawnkeeper (development "
-                            + "version) started, Java " + System.getProperty("java.version")), lines.get(0)
-            );
-            assertTrue(lines.get(1).contains(" WARN ") && lines.get(1).contains("logging.level must be"), lines.get(1));
-            assertTrue(lines.get(2).endsWith(": Spawnkeeper closes"), lines.get(2));
-            assertFalse(log.read().contains("secret"));
+    void failedStartReleasesData() throws Exception {
+        AppStorage storage = storage(false);
+        Path data = prepare(storage, "en", "");
+        Files.writeString(data.resolve("servers.json"), "damaged");
+        start(false);
+        assertTrue(shown().startsWith(new Texts("en").get("error.startup", "")));
+        // The message is still open.
+        assertDoesNotReserve(storage);
+        String log = Files.readString(data.resolve(LOG));
+        assertTrue(log.contains(": The application cannot start"), log);
+        finish();
+        assertEquals(log, Files.readString(data.resolve(LOG)));
+        assertEquals("damaged", Files.readString(data.resolve("servers.json")));
+
+        Files.writeString(data.resolve("servers.json"), "[]");
+        start(false);
+        assertEquals(ObservedCopy.WINDOW, shown());
+        finish();
+    }
+
+    @Test
+    void failureOfInterfaceReachesLogFile() throws Exception {
+        AppStorage storage = storage(false);
+        Path data = prepare(storage, "en", "");
+        start(false, "-Dglass.platform=Missing");
+        assertEquals(1, copy.waitFor(), errors());
+        String log = Files.readString(data.resolve(LOG));
+        assertTrue(log.contains(": The application failed"), log);
+        assertDoesNotReserve(storage);
+    }
+
+    @Test
+    void reportsPortableFolderWithoutAccess() throws Exception {
+        // A file in place of the folder fails on every system, also for administrators.
+        Files.writeString(directory.resolve("portable"), "file");
+        start(true, "-Duser.language=en");
+        assertEquals(
+                new Texts("en").get("error.portable.read-only", directory.resolve("portable")), shown()
+        );
+        finish();
+        assertEquals("file", Files.readString(directory.resolve("portable")));
+    }
+
+    private AppStorage storage(boolean portable) {
+        return portable
+                ? AppStorage.portable(directory.resolve("portable"))
+                : AppStorage.inHome(directory.resolve("home"));
+    }
+
+    /**
+     * Writes the settings of the user and returns the data folder.
+     */
+    private static Path prepare(AppStorage storage, String language, String configuration) throws IOException {
+        Path data = Files.createDirectories(storage.logDirectory());
+        // The tests must not use the internet, for example to look for new releases.
+        Files.writeString(
+                data.resolve("settings.json"), "{\"language\": \"" + language + "\", \"checkReleases\": false}"
+        );
+        Files.writeString(storage.configurationFile(), configuration);
+        return data;
+    }
+
+    private void start(boolean portable, String... options) throws IOException {
+        List<String> command = new ArrayList<>(List.of(
+                LaunchCommand.defaultJava(), "-Xmx256m", "-Dstdout.encoding=UTF-8", "-Dglass.platform=Headless",
+                "-Dprism.order=sw", "-Djavafx.cachedir=" + System.getProperty("javafx.cachedir"),
+                "-Djava.io.tmpdir=" + System.getProperty("java.io.tmpdir"),
+                // Also for the portable version, so that a mistake cannot reach the real data.
+                "-Duser.home=" + directory.resolve("home")
+        ));
+        if (portable) {
+            command.add("-Dspawnkeeper.portable=" + directory.resolve("portable"));
         }
+        command.addAll(List.of(options));
+        command.addAll(List.of("-cp", System.getProperty("java.class.path"), ObservedCopy.class.getName()));
+        copy = new ProcessBuilder(command).redirectError(errorFile()).start();
+    }
+
+    private String shown() throws IOException {
+        String line = new BufferedReader(new InputStreamReader(copy.getInputStream(), StandardCharsets.UTF_8))
+                .readLine();
+        assertTrue(line != null, errors());
+        return line;
+    }
+
+    /**
+     * Closes what the copy shows and waits until its process ends by itself.
+     */
+    private void finish() throws Exception {
+        copy.getOutputStream().write('\n');
+        copy.getOutputStream().flush();
+        assertEquals(0, copy.waitFor(), errors());
+    }
+
+    private File errorFile() {
+        return directory.resolve("errors.txt").toFile();
+    }
+
+    private String errors() throws IOException {
+        return Files.readString(errorFile().toPath());
+    }
+
+    private static void assertDoesNotReserve(AppStorage storage) throws UserException {
+        storage.lock();
+        storage.unlock();
+    }
+
+    /**
+     * The content of all files except the lock, which Windows does not let anyone read while it is held.
+     */
+    private static Map<String, String> files(Path data) throws IOException {
+        Map<String, String> files = new TreeMap<>();
+        try (Stream<Path> list = Files.list(data)) {
+            for (Path file : list.toList()) {
+                String name = file.getFileName().toString();
+                files.put(name, name.equals("spawnkeeper.lock") ? "" : Files.readString(file));
+            }
+        }
+        return files;
     }
 }
