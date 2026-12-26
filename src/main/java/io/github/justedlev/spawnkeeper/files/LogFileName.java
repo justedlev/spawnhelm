@@ -15,7 +15,7 @@ import java.util.regex.Pattern;
 public final class LogFileName {
 
     /**
-     * Most file systems allow 255 bytes. The rest is for what older files add to the name.
+     * Most file systems allow 255 bytes. The rest is for copies, whose names are longer.
      */
     private static final int MAX_BYTES = 200;
     private static final Pattern FORBIDDEN = Pattern.compile("[<>:\"/\\\\|?*\\p{Cntrl}]");
@@ -26,12 +26,9 @@ public final class LogFileName {
             "(con|prn|aux|nul|conin\\$|conout\\$|(com|lpt)[0-9\u00B9\u00B2\u00B3]) *(\\..*)?", Pattern.CASE_INSENSITIVE
     );
     /**
-     * Older log files, also those of version 1.2.0 and earlier. With such a name, the current file could be deleted as
-     * an old one.
+     * The log files of version 1.2.0 and earlier.
      */
-    private static final Pattern OLDER = Pattern.compile(
-            ".*\\.\\d+|spawnkeeper\\.\\d+\\.log", Pattern.CASE_INSENSITIVE
-    );
+    private static final Pattern OLDER = Pattern.compile("spawnkeeper\\.\\d+\\.log", Pattern.CASE_INSENSITIVE);
 
     /**
      * Returns the name if it is a plain file name on Windows and Linux that Spawnkeeper does not use for anything else.
@@ -45,9 +42,11 @@ public final class LogFileName {
                 .filter(name -> !name.endsWith("."))
                 .filter(name -> !FORBIDDEN.matcher(name).find() && !DEVICE.matcher(name).matches())
                 .filter(name -> name.getBytes(StandardCharsets.UTF_8).length <= MAX_BYTES)
-                // Log4j would replace a variable, and not in the same way for the current and the older files.
+                // Log4j would replace a variable.
                 .filter(name -> !name.contains("${"))
-                .filter(name -> !OLDER.matcher(name).matches() && !AppStorage.isDataFile(name))
+                // The current file could be deleted as an old one.
+                .filter(name -> !OLDER.matcher(name).matches() && !LogArchives.isSimilar(name))
+                .filter(name -> !AppStorage.isDataFile(name))
                 // Some characters do not exist in the character set of the system.
                 .map(name -> Path.of(name).toString());
     }

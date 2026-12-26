@@ -30,7 +30,8 @@ import java.util.function.Function;
  *
  * @param stableUptime after this time without a crash, the automatic restarts are counted from the beginning
  * @param logFileName  the current log file, see {@link LogFileName}
- * @param logFileSize  in bytes
+ * @param logFileSize  in bytes, before the current log file is compressed into an archive
+ * @param logFiles     how many archives are kept in addition to the current log file
  * @param logLevel     the lowest level that is written to the log file
  */
 public record Configuration(
@@ -175,7 +176,7 @@ public record Configuration(
                             LogFileName::parse
                     ),
                     number("logging.file-size-kb", 64, 102_400) * 1024,
-                    number("logging.files", 1, 20),
+                    number("logging.files", 0, 100),
                     value(
                             "logging.level", "ERROR, WARN, INFO, or DEBUG",
                             text -> Optional.of(LogLevel.valueOf(text.toUpperCase(Locale.ROOT)))

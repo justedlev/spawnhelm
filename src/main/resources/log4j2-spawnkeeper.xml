@@ -12,17 +12,12 @@
         <Console name="console" target="SYSTEM_ERR">
             <PatternLayout pattern="${pattern}"/>
         </Console>
-        <!-- The older files have a number after the whole name, and 1 is the newest of them. -->
+        <!-- LogRolloverStrategy names the archives. Log4j requires a filePattern, but nothing uses it. -->
         <RollingFile name="file" fileName="${sys:spawnkeeper.logging.directory}/${sys:spawnkeeper.logging.file-name}"
-                     filePattern="${sys:spawnkeeper.logging.older-files}.%i">
+                     filePattern="unused">
             <PatternLayout pattern="${pattern}" charset="UTF-8"/>
             <SizeBasedTriggeringPolicy size="${sys:spawnkeeper.logging.file-size}"/>
-            <DefaultRolloverStrategy fileIndex="min" max="${sys:spawnkeeper.logging.highest-index}">
-                <!-- Also deletes files that are left when the user chooses a lower number of files. -->
-                <Delete basePath="${sys:spawnkeeper.logging.directory}">
-                    <IfFileName regex="${sys:spawnkeeper.logging.unwanted-files}"/>
-                </Delete>
-            </DefaultRolloverStrategy>
+            <LogRolloverStrategy archives="${sys:spawnkeeper.logging.archives}"/>
         </RollingFile>
     </Appenders>
 

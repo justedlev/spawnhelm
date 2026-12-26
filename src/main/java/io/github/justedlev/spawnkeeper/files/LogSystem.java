@@ -11,9 +11,6 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.regex.Pattern;
-import java.util.stream.Collectors;
-import java.util.stream.IntStream;
 
 /**
  * Starts the log, as Spring Boot does: the settings become system properties, which {@code log4j2-spawnkeeper.xml}
@@ -29,10 +26,6 @@ public final class LogSystem {
     private static final String CONFIGURATION = "/log4j2-spawnkeeper.xml";
     private static final String CONSOLE_CONFIGURATION = "/log4j2-spawnkeeper-console.xml";
     private static final String PREFIX = "spawnkeeper.logging.";
-    /**
-     * The highest number that {@code logging.files} allows.
-     */
-    private static final int MAX_FILES = 20;
 
     /**
      * Logs only to the standard error stream, also uncaught exceptions. Closes the files if they are open.
@@ -53,31 +46,30 @@ public final class LogSystem {
     static void start(Path directory, Configuration configuration, int maxFileSize) {
         logUncaughtExceptions();
         set("level", configuration.logLevel());
-        String name = configuration.logFileName();
         set("directory", directory);
-        set("file-name", name);
-        // A percent sign has a special meaning in the names of older files.
-        set("older-files", directory.resolve(name).toString().replace("%", "%%"));
+        set("file-name", configuration.logFileName());
         set("file-size", maxFileSize);
-        // Log4j always keeps one older file, so a single file needs the list below.
-        set("highest-index", Math.max(1, configuration.logFiles() - 1));
-        set(
-                "unwanted-files",
-                IntStream.rangeClosed(configuration.logFiles(), MAX_FILES)
-                        .mapToObj(String::valueOf)
-                        // The name can contain characters with a special meaning in a regular expression.
-                        .collect(Collectors.joining("|", Pattern.quote(name + ".") + "(", ")"))
-        );
-        IOException problem = null;
+        set("archives", configuration.logFiles());
+        IOException noFile = null;
+        IOException noArchives = null;
         try {
             Files.createDirectories(directory);
+            try {
+                // Finishes what was interrupted, and applies a lower number. Log4j does not use the files yet.
+                new LogArchives(directory, configuration.logFiles()).tidy();
+            } catch (IOException e) {
+                noArchives = e;
+            }
         } catch (IOException e) {
-            problem = e;
+            noFile = e;
         }
         Configurator.reconfigure(resource(CONFIGURATION));
-        if (problem != null) {
-            // The application works without the file, and the messages still go to the standard error stream.
-            LOG.warn("The log file cannot be written", problem);
+        // The application works without the files, and the messages still go to the standard error stream.
+        if (noFile != null) {
+            LOG.warn("The log file cannot be written", noFile);
+        }
+        if (noArchives != null) {
+            LOG.warn("Older log files cannot be compressed or deleted", noArchives);
         }
     }
 
