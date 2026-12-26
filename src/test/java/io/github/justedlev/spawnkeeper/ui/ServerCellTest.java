@@ -1,10 +1,15 @@
 package io.github.justedlev.spawnkeeper.ui;
 
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+/**
+ * Loading the class of a cell needs JavaFX, also for a method that only works with text.
+ */
+@ExtendWith(JavaFxExtension.class)
 class ServerCellTest {
 
     @ParameterizedTest

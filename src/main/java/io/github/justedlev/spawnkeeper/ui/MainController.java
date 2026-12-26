@@ -88,9 +88,9 @@ public class MainController {
     @FXML
     private MFXButton serversButton;
     @FXML
-    private MFXButton createButton;
+    private MFXButton newServerButton;
     @FXML
-    private MFXButton importButton;
+    private MFXButton addExistingButton;
     @FXML
     private MFXButton fromClientButton;
     @FXML
@@ -576,7 +576,7 @@ public class MainController {
             node.setVisible(shown);
             node.setManaged(shown);
         });
-        Stream.of(createButton, importButton, fromClientButton, newVersionLink)
+        Stream.of(newServerButton, addExistingButton, fromClientButton, newVersionLink)
                 .forEach(button -> showText(button, shown));
         String action = texts.get(shown ? "sidebar.collapse" : "sidebar.expand");
         serversItem.setText(action);
