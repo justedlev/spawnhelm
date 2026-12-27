@@ -206,7 +206,8 @@ The buttons next to the server name show only icons. Point to a button to see it
 
 If you close Spawnkeeper while servers are running, it offers to stop them first. Servers do not keep running without
 it. If a world is being backed up or restored, or a server is being deleted, Spawnkeeper finishes that before it closes.
-While it closes, you cannot start servers or begin other work with them.
+While it closes, you cannot start servers or begin other work with them. Work that [waits for its turn](#waiting-work)
+does not begin anymore, and the question tells you so.
 
 Close Spawnkeeper before you shut down the computer or log out. Otherwise, Spawnkeeper tries to stop the servers in the
 same way, but the system may not give it enough time.
@@ -498,6 +499,16 @@ need the world: a `before-restore-...` folder may contain its only copy.
   as a world. Close the programs that use the files and try again.
 
 All backups are on the same disk as the server, so copy important ones to another disk.
+
+### Waiting work
+
+Spawnkeeper works with the files of at most two servers at the same time, because more would only make the disk slower.
+This counts backups that you make or restore, exports, imports, and copied mods. Two more places are for downloads: new
+servers, mods from the catalog, and updates of Spawnkeeper. Automatic backups and deletions do not wait.
+
+If you begin more, it shows that it is waiting, and begins by itself in the same order. **Cancel** takes it back. You can
+use other servers meanwhile. If you start a server while its restore is waiting, nothing is replaced, and a message tells
+you to restore the backup again.
 
 ### Automatic backups
 

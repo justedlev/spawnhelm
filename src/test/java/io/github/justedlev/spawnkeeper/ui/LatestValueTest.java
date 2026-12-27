@@ -127,6 +127,23 @@ class LatestValueTest {
         assertEquals(Optional.empty(), value.get());
     }
 
+    /**
+     * As when the window gets another language.
+     */
+    @Test
+    void ignoresResultAfterView() throws Exception {
+        LatestValue<Integer> value = counting(LONG);
+        value.refresh(first, true);
+        // The reading has already ended, but its report has not reached the interface.
+        Runnable report = interfaceThread.poll(10, TimeUnit.SECONDS);
+        assertNotNull(report, "Nothing was reported");
+        value.refresh(null, false);
+        report.run();
+        assertEquals(Optional.empty(), value.get());
+        value.refresh(null, false);
+        assertEquals(1, readings.get());
+    }
+
     @Test
     void forgetsValueAfterFailure() throws Exception {
         LatestValue<Integer> value = new LatestValue<>(

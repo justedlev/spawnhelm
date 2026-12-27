@@ -29,7 +29,6 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.concurrent.Future;
 
 /**
  * Downloads a server into a new directory, and installs it there if it needs that.
@@ -51,7 +50,7 @@ final class NewServerDialog extends Dialog<ServerProfile> {
     private final ButtonType createType;
     private final Button createButton;
     private List<Version> versions = List.of();
-    private Future<?> work;
+    private Background.Task work;
 
     NewServerDialog(UiContext context) {
         this.context = context;
@@ -77,7 +76,7 @@ final class NewServerDialog extends Dialog<ServerProfile> {
         );
         // Only a finished download sets a result. Without a converter, canceling would return the button itself.
         setResultConverter(button -> null);
-        setOnHidden(event -> work.cancel(true));
+        setOnHidden(event -> work.cancel());
         loadVersions();
     }
 
@@ -179,7 +178,8 @@ final class NewServerDialog extends Dialog<ServerProfile> {
         ServerSource source = source();
         ServerType selectedType = type.getValue();
         work = context.background().run(
-                () -> {
+                Background.Load.DOWNLOADS, null, () -> {
+                    Platform.runLater(this::showBeginning);
                     Download download = source.download(selected, directory, new DownloadProgress());
                     LOG.info("Created the files of a new " + selectedType + " server, Minecraft " + selected.id());
                     return download;
@@ -187,6 +187,17 @@ final class NewServerDialog extends Dialog<ServerProfile> {
                 download -> finish(serverName, download),
                 this::fail
         );
+        if (work.isWaiting()) {
+            progress.setVisible(false);
+            status.setText(texts.get("work.waiting"));
+        }
+    }
+
+    private void showBeginning() {
+        if (!progress.isVisible()) {
+            progress.setVisible(true);
+            status.setText(texts.get("create.downloading"));
+        }
     }
 
     private Path directory(String serverName, Version selected) throws UserException, IOException {
@@ -197,9 +208,6 @@ final class NewServerDialog extends Dialog<ServerProfile> {
     }
 
     private void finish(String serverName, Download download) {
-        if (!isShowing()) {
-            return;
-        }
         setResult(ServerProfile.create(serverName, download.jar()));
         close();
         int current = Runtime.version().feature();
@@ -209,10 +217,6 @@ final class NewServerDialog extends Dialog<ServerProfile> {
     }
 
     private void fail(Throwable error) {
-        if (work.isCancelled()) {
-            // The dialog was closed, which interrupts the download or the installation. This is not an error to log.
-            return;
-        }
         setBusy(false, texts.describe(error));
         // The button repeats the step that failed: loading the versions or downloading the server.
         createButton.setText(texts.get("create.retry"));

@@ -26,7 +26,6 @@ import javafx.scene.layout.VBox;
 
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.Future;
 import java.util.stream.Collectors;
 
 /**
@@ -42,7 +41,7 @@ final class ModSearchDialog extends Dialog<List<ModProject>> {
     private final MFXButton search = new MFXButton();
     private final ListView<ModProject> results = new ListView<>();
     private final Label status = new Label();
-    private Future<?> work;
+    private Background.Task work;
 
     ModSearchDialog(UiContext context, Overview overview) {
         this.context = context;
@@ -68,7 +67,7 @@ final class ModSearchDialog extends Dialog<List<ModProject>> {
         results.getSelectionModel().getSelectedItems().addListener(
                 (javafx.collections.ListChangeListener<ModProject>) change -> button.setDisable(selected().isEmpty()));
         setResultConverter(type -> type == install ? selected() : null);
-        setOnHidden(event -> work.cancel(true));
+        setOnHidden(event -> work.cancel());
         setOnShown(event -> query.requestFocus());
         search();
     }
@@ -120,26 +119,18 @@ final class ModSearchDialog extends Dialog<List<ModProject>> {
 
     private void search() {
         if (work != null) {
-            work.cancel(true);
+            // It would replace the newer results if it ended later.
+            work.cancel();
         }
         status.setText(texts.get("catalog.search.running"));
         String text = query.getText();
-        Future<?>[] started = new Future<?>[1];
-        started[0] = context.background().run(
+        work = context.background().run(
                 () -> context.mods().catalog().search(overview.target(), text), found -> {
-                    // An earlier search may end later.
-                    if (work == started[0]) {
-                        results.getItems().setAll(found);
-                        results.scrollTo(0);
-                        status.setText(found.isEmpty() ? texts.get("catalog.search.none") : "");
-                    }
-                }, error -> {
-                    if (work == started[0]) {
-                        status.setText(texts.describe(error));
-                    }
-                }
+                    results.getItems().setAll(found);
+                    results.scrollTo(0);
+                    status.setText(found.isEmpty() ? texts.get("catalog.search.none") : "");
+                }, error -> status.setText(texts.describe(error))
         );
-        work = started[0];
     }
 
     private final class ProjectCell extends ListCell<ModProject> {

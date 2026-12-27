@@ -36,6 +36,10 @@ abstract class TransferDialog<T> extends Dialog<T> {
     private final VBox details = new VBox(12);
     private final Button actionButton;
     private final Button cancelButton;
+    /**
+     * Null before the first work.
+     */
+    private Background.Task task;
     private boolean working;
     private boolean possible = true;
     private volatile boolean canceled;
@@ -88,15 +92,18 @@ abstract class TransferDialog<T> extends Dialog<T> {
         details.getChildren().setAll(nodes);
     }
 
-    void run(String message, Work<T> work) {
+    void run(Background.Load load, String message, Work<T> work) {
         working = true;
         canceled = false;
         setBusy(true);
         progress.setProgress(0);
         showStatus(message);
         TransferProgress reporter = new Reporter();
-        context.background().run(
-                () -> work.run(reporter), result -> {
+        task = context.background().run(
+                load, null, () -> {
+                    Platform.runLater(() -> showBeginning(message));
+                    return work.run(reporter);
+                }, result -> {
                     working = false;
                     // Also if it was canceled too late: the work is done and nothing was undone.
                     setResult(result);
@@ -111,6 +118,17 @@ abstract class TransferDialog<T> extends Dialog<T> {
                     }
                 }
         );
+        if (task.isWaiting()) {
+            progress.setVisible(false);
+            showStatus(texts.get("work.waiting"));
+        }
+    }
+
+    private void showBeginning(String message) {
+        if (working && !canceled && !progress.isVisible()) {
+            progress.setVisible(true);
+            showStatus(message);
+        }
     }
 
     /**
@@ -162,6 +180,11 @@ abstract class TransferDialog<T> extends Dialog<T> {
 
     private void cancelInsteadOfClosing(Event event) {
         if (!working) {
+            return;
+        }
+        if (task.cancelWaiting()) {
+            // Nothing has begun, so the dialog can close at once.
+            working = false;
             return;
         }
         event.consume();

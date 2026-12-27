@@ -107,6 +107,9 @@ final class ExportDialog extends TransferDialog<Path> {
 
     void exportTo(Path file) {
         ServerArchive.Parts parts = parts();
-        run(texts.get("export.running"), progress -> ServerTransfer.exportTo(server, parts, file, progress));
+        run(
+                Background.Load.FILES, texts.get("export.running"),
+                progress -> ServerTransfer.exportTo(server, parts, file, progress)
+        );
     }
 }
