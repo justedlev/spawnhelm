@@ -59,7 +59,7 @@ class ExitStepsTest {
     void setUp() throws Exception {
         ServerManager manager = new ServerManager(
                 AppStorage.inHome(directory.resolve("home")),
-                Configuration.defaults()
+                Configuration.defaults().servers()
         );
         Path jar = FakeServer.createJar(Files.createDirectory(directory.resolve("server")));
         Eula.setAccepted(jar.getParent(), true);

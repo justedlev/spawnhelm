@@ -378,7 +378,7 @@ class DataMoveTest {
     )
     void refusesServerInPlaceOfOwnFiles(String name) throws Exception {
         AppStorage storage = AppStorage.inHome(home);
-        ServerManager manager = new ServerManager(storage, Configuration.defaults());
+        ServerManager manager = new ServerManager(storage, Configuration.defaults().servers());
         Path folder = Files.createDirectories(data.resolve(name));
         ServerProfile profile = ServerProfile.create("A", folder.resolve("server.jar"));
         assertEquals(
@@ -390,7 +390,7 @@ class DataMoveTest {
 
         // An older version allowed it.
         storage.saveServers(List.of(profile));
-        ServerManager next = new ServerManager(storage, Configuration.defaults());
+        ServerManager next = new ServerManager(storage, Configuration.defaults().servers());
         Server server = next.servers().getFirst();
         next.update(server, ServerProfile.create("Renamed", folder.resolve("server.jar")));
         assertEquals("Renamed", storage.loadServers().getFirst().name());

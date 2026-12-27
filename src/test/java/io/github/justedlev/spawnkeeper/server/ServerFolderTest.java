@@ -262,7 +262,7 @@ class ServerFolderTest {
     }
 
     private void load() throws IOException {
-        manager = new ServerManager(storage, Configuration.defaults());
+        manager = new ServerManager(storage, Configuration.defaults().servers());
     }
 
     private static void run(Server server) throws Exception {

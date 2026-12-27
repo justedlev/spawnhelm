@@ -1,6 +1,5 @@
 package io.github.justedlev.spawnkeeper.server;
 
-import io.github.justedlev.spawnkeeper.Configuration;
 import io.github.justedlev.spawnkeeper.UserException;
 import io.github.justedlev.spawnkeeper.model.ServerProfile;
 import io.github.justedlev.spawnkeeper.mods.local.ServerSoftware;
@@ -16,7 +15,7 @@ import java.util.concurrent.Callable;
 @Getter
 public final class Server {
 
-    private final Configuration configuration;
+    private final ServerSettings settings;
     private final ServerProcess process;
     private volatile ServerProfile profile;
     private final AutomaticBackups automaticBackups = new AutomaticBackups();
@@ -39,16 +38,16 @@ public final class Server {
     /**
      * Creates a server that is not in a list, so no other one can have its folder.
      */
-    Server(ServerProfile profile, Configuration configuration) {
-        this(profile, configuration, server -> {
+    Server(ServerProfile profile, ServerSettings settings) {
+        this(profile, settings, server -> {
         });
     }
 
-    Server(ServerProfile profile, Configuration configuration, FolderCheck folderCheck) {
+    Server(ServerProfile profile, ServerSettings settings, FolderCheck folderCheck) {
         this.folderCheck = folderCheck;
         this.profile = profile;
-        this.configuration = configuration;
-        process = new ServerProcess(configuration);
+        this.settings = settings;
+        process = new ServerProcess(settings);
     }
 
     void setProfile(ServerProfile profile) {

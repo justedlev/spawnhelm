@@ -58,16 +58,31 @@ and the texts are in `src/main/resources/i18n`.
 the explanation of each value are in `src/main/resources/spawnkeeper.properties`. A file with the same name in the data
 folder can change single values. It is only read, never written.
 
-Classes receive `Configuration`, or the values they need, through their constructor. A wrong value or an unknown name
-must not prevent the start: the default is used, and the log gets a warning. The warning does not contain the value,
-because an address can include a password and log files are shared. Unknown names are only counted, because any part of
-the file can become a name after a mistake in its format. When you remove a setting, add it to `REMOVED`, which contains
-the old names that the warning may show.
+`Configuration` never changes after it was read, and has groups for values that belong together. Each group is a record
+in the package that uses it: `ServiceAddresses` in `download`, `ServerSettings` in `server`, and `LogSettings` in
+`files`. All other values are single components. `ApplicationRuntime`, `Startup`, and `SpawnkeeperApplication` pass them
+on: services receive only their group or the single values that they use, never the whole `Configuration`. The
+controllers find it in `UiContext`.
 
-To add a setting, add it to the file, to `Configuration`, to the test of the defaults, and to the table in the
-[user guide](user-guide.md#technical-settings). Do not make a value configurable if changing it can lose data or
-weaken a check. For example, these stay in the code: the number of backups to keep if the saved number is damaged, the host that
-mod files may come from, checksums, limits for archives, and the `User-Agent`.
+A wrong value or an unknown name must not prevent the start: the default is used, and the log gets a warning. The
+warning does not contain the value, because an address can include a password and log files are shared. For the same
+reason, do not log `Configuration` or `ServiceAddresses`. Unknown names are only counted, because any part of the file
+can become a name after a mistake in its format. When you remove a setting, add it to `REMOVED`, which contains the old
+names that the warning may show.
+
+To add a setting:
+
+1. Add it with its default, its range, and an explanation to `spawnkeeper.properties`.
+2. Add a component to the group of the class that uses it, or to `Configuration` if it fits none. Create a group only if
+   several values are used together.
+3. Read it in `Configuration.Values`, at the same position as in the file, because mistakes are reported in this order.
+4. Pass the group or the value to the class that uses it.
+5. Add it to `ConfigurationTest`: to the defaults, to `SETTINGS`, to the limits, and to the order of the mistakes.
+6. Add it to the table in the [user guide](user-guide.md#technical-settings).
+
+Do not make a value configurable if changing it can lose data or weaken a check. For example, these stay in the code:
+the number of backups to keep if the saved number is damaged, the host that mod files may come from, checksums, limits
+for archives, and the `User-Agent`.
 
 ## Code style
 

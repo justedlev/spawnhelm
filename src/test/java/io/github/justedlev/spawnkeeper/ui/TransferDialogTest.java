@@ -63,7 +63,7 @@ class TransferDialogTest {
     @BeforeEach
     void setUp() throws Exception {
         background = new Background(workers);
-        manager = new ServerManager(AppStorage.inHome(temporary.resolve("home")), Configuration.defaults());
+        manager = new ServerManager(AppStorage.inHome(temporary.resolve("home")), Configuration.defaults().servers());
         Path folder = Files.createDirectory(temporary.resolve("First"));
         server = manager.add(ServerProfile.create("First", FakeServer.createJar(folder)));
     }

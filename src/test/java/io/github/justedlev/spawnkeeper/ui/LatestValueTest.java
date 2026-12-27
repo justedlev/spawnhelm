@@ -53,7 +53,7 @@ class LatestValueTest {
 
     @BeforeEach
     void createServers() throws Exception {
-        ServerManager manager = new ServerManager(AppStorage.inHome(directory), Configuration.defaults());
+        ServerManager manager = new ServerManager(AppStorage.inHome(directory), Configuration.defaults().servers());
         first = manager.add(ServerProfile.create("First", createJar("first")));
         second = manager.add(ServerProfile.create("Second", createJar("second")));
     }

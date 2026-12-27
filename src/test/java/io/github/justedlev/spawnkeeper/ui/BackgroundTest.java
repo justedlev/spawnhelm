@@ -294,7 +294,7 @@ class BackgroundTest {
 
     @Test
     void findsWaitingWorkOfServer(@TempDir Path directory) throws Exception {
-        ServerManager manager = new ServerManager(AppStorage.inHome(directory), Configuration.defaults());
+        ServerManager manager = new ServerManager(AppStorage.inHome(directory), Configuration.defaults().servers());
         Path jar = Files.createFile(Files.createDirectory(directory.resolve("first")).resolve("server.jar"));
         Server server = manager.add(ServerProfile.create("First", jar));
         occupy(Load.FILES);

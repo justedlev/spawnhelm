@@ -83,18 +83,8 @@ final class UpdatableApplication extends SpawnkeeperApplication {
     protected ReleaseNotice createReleaseNotice(
             Configuration configuration, Background background, boolean enabled, Consumer<Boolean> save
     ) {
-        Configuration local = new Configuration(
-                configuration.mojang(), configuration.paper(), configuration.purpur(), configuration.fabric(),
-                configuration.quilt(), configuration.forge(), configuration.forgePromotions(),
-                configuration.neoForge(), configuration.modrinth(), releases.uri("/releases"),
-                configuration.stallTimeout(), configuration.releaseCheckTimeout(), configuration.saveTimeout(),
-                configuration.backupRetryDelay(), configuration.automaticRestarts(), configuration.stableUptime(),
-                configuration.consoleLines(), configuration.usageInterval(), configuration.folderTimeout(),
-                configuration.logFileName(), configuration.logFileSize(), configuration.logHistory(),
-                configuration.logTotalSize(), configuration.logLevel()
-        );
         return new ReleaseNotice(
-                new ReleaseCheck(local),
+                new ReleaseCheck(releases.uri("/releases"), configuration.releaseCheckTimeout()),
                 new AppUpdater(PackageType.EXE, launcher, new ReleaseDownload(Duration.ofSeconds(10)), starter),
                 "1.2.0", background, enabled, save
         );

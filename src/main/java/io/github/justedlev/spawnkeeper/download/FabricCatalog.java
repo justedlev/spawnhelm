@@ -1,6 +1,5 @@
 package io.github.justedlev.spawnkeeper.download;
 
-import io.github.justedlev.spawnkeeper.Configuration;
 import io.github.justedlev.spawnkeeper.UserException;
 
 import java.io.ByteArrayInputStream;
@@ -30,11 +29,7 @@ public final class FabricCatalog implements ServerSource {
     /**
      * @param minecraft tells which Java version the Minecraft server needs, because Fabric does not
      */
-    public FabricCatalog(Configuration configuration, VersionCatalog minecraft) {
-        this(configuration.fabric(), minecraft, configuration.stallTimeout());
-    }
-
-    FabricCatalog(URI service, VersionCatalog minecraft, Duration stallTimeout) {
+    public FabricCatalog(URI service, VersionCatalog minecraft, Duration stallTimeout) {
         this.service = service;
         this.minecraft = minecraft;
         this.downloader = new Downloader(stallTimeout);

@@ -4,7 +4,6 @@ import io.github.justedlev.spawnkeeper.Configuration;
 import io.github.justedlev.spawnkeeper.download.FakeInstaller;
 import io.github.justedlev.spawnkeeper.download.FakeInstaller.Behavior;
 import io.github.justedlev.spawnkeeper.download.FakeService;
-import io.github.justedlev.spawnkeeper.download.VersionCatalog;
 import io.github.justedlev.spawnkeeper.files.AppStorage;
 import io.github.justedlev.spawnkeeper.model.ServerProfile;
 import io.github.justedlev.spawnkeeper.model.Theme;
@@ -32,7 +31,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
-import java.time.Duration;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
@@ -127,17 +125,8 @@ class NewServerDialogTest {
      * Opens the dialog, chooses the type, and starts the download.
      */
     private void create(Texts texts, String type) throws Exception {
-        Configuration defaults = Configuration.defaults();
-        Configuration configuration = new Configuration(
-                service.uri().resolve("manifest"), service.uri(),
-                service.uri(), service.uri(), service.uri(), service.uri(), service.uri().resolve("promotions"),
-                service.uri(), service.uri(), service.uri(), Duration.ofSeconds(30), defaults.releaseCheckTimeout(),
-                defaults.saveTimeout(), defaults.backupRetryDelay(), defaults.automaticRestarts(),
-                defaults.stableUptime(), defaults.consoleLines(), defaults.usageInterval(), defaults.folderTimeout(),
-                defaults.logFileName(), defaults.logFileSize(), defaults.logHistory(), defaults.logTotalSize(),
-                defaults.logLevel()
-        );
-        ServerManager manager = new ServerManager(AppStorage.inHome(servers.resolve("home")), configuration);
+        Configuration configuration = service.configuration();
+        ServerManager manager = new ServerManager(AppStorage.inHome(servers.resolve("home")), configuration.servers());
         TestWindow.onInterface(() -> {
             Themes themes = new Themes(
                     Theme.DARK, new SimpleObjectProperty<>(ColorScheme.DARK), theme -> {
@@ -145,7 +134,7 @@ class NewServerDialogTest {
             );
             dialog = new NewServerDialog(new UiContext(
                     configuration, manager, servers,
-                    new VersionCatalog(configuration), null, new Background(workers), texts,
+                    service.catalog(), null, new Background(workers), texts,
                     new Dialogs(null, texts, themes), address -> {
                     }, language -> {
             }, Map.of(), shortcuts -> {

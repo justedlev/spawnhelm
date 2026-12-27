@@ -114,6 +114,27 @@ class LogSystemTest {
         assertEquals(2, lines.size());
     }
 
+    /**
+     * Starts again with other settings, which must replace all of the earlier ones.
+     */
+    @Test
+    void passesSettingsToLogback() {
+        start("");
+        assertProperties("INFO", "latest.log", "1048576", "30", "20971520");
+        stop();
+        start("logging.level=WARN\nlogging.file-name=other.log\nlogging.file-size-kb=65\n"
+                + "logging.history-days=7\nlogging.total-size-mb=11\n");
+        assertProperties("WARN", "other.log", "66560", "7", "11534336");
+    }
+
+    private static void assertProperties(String... expected) {
+        assertEquals(
+                List.of(expected), Stream.of("level", "file-name", "file-size", "history-days", "total-size")
+                        .map(name -> System.getProperty("spawnkeeper.logging." + name))
+                        .toList()
+        );
+    }
+
     @Test
     void writesOnlyChosenLevels() throws IOException {
         start("logging.level=warn");
@@ -289,7 +310,7 @@ class LogSystemTest {
         public static void main(String[] arguments) {
             LogSystem.startConsole();
             LOG.info("before");
-            LogSystem.start(Path.of(arguments[0]).toAbsolutePath(), Configuration.defaults());
+            LogSystem.start(Path.of(arguments[0]).toAbsolutePath(), Configuration.defaults().logging());
             try (var _ = LogScope.of(server("3f2a9c1e"))) {
                 LOG.info("after");
             }
@@ -566,7 +587,7 @@ class LogSystemTest {
         assertEquals(List.of(), loaded.problems());
         this.file = new LogFile(data);
         separateDeletions();
-        LogSystem.start(data, loaded.configuration(), 2000);
+        LogSystem.start(data, loaded.configuration().logging(), 2000);
     }
 
     private static void logMessages(int from, int to) {
@@ -867,7 +888,7 @@ class LogSystemTest {
         public static void main(String[] arguments) throws IOException {
             separateDeletions();
             LogSystem.start(
-                    Path.of(arguments[0]), Configuration.load(Path.of(arguments[1])).configuration(), 20_000
+                    Path.of(arguments[0]), Configuration.load(Path.of(arguments[1])).configuration().logging(), 20_000
             );
             Path file = Path.of(arguments[0], "latest.log");
             if (arguments[2].equals("halt")) {
@@ -918,7 +939,7 @@ class LogSystemTest {
     void worksWithoutFile() throws IOException {
         Path blocked = Files.createFile(directory.resolve("file"));
         file = new LogFile(directory);
-        assertDoesNotThrow(() -> LogSystem.start(blocked, Configuration.defaults()));
+        assertDoesNotThrow(() -> LogSystem.start(blocked, Configuration.defaults().logging()));
         assertDoesNotThrow(() -> LOG.error("Unexpected error", new IOException("test")));
         assertDoesNotThrow(() -> LOG.info("test"));
     }

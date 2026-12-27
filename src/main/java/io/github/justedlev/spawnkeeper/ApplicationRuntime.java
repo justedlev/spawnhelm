@@ -133,9 +133,9 @@ final class ApplicationRuntime implements AutoCloseable {
             startup.reserve();
             AppStorage.Settings settings = storage().loadSettings();
             Configuration configuration = configuration();
-            manager = new ServerManager(storage(), configuration);
-            catalog = new VersionCatalog(configuration);
-            mods = new ServerMods(new ModCatalog(configuration));
+            manager = new ServerManager(storage(), configuration.servers());
+            catalog = new VersionCatalog(configuration.services().mojang(), configuration.stallTimeout());
+            mods = new ServerMods(new ModCatalog(configuration.services().modrinth(), configuration.stallTimeout()));
             usage = new UsageMonitor(configuration.usageInterval(), manager::servers);
             new BackupScheduler(Clock.systemDefaultZone(), configuration.backupRetryDelay())
                     .start(backups, this::serversToBackUp);

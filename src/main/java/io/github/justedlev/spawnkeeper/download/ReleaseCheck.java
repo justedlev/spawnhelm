@@ -2,9 +2,7 @@ package io.github.justedlev.spawnkeeper.download;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.justedlev.spawnkeeper.Configuration;
 import io.vavr.control.Try;
-import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 
 import java.io.IOException;
@@ -28,7 +26,7 @@ import java.util.stream.Collectors;
 /**
  * Asks GitHub whether a newer version of Spawnkeeper was released. {@link ReleaseDownload} downloads it.
  */
-@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
+@RequiredArgsConstructor
 public final class ReleaseCheck {
 
     private static final Pattern VERSION = Pattern.compile("(\\d{1,9})\\.(\\d{1,9})\\.(\\d{1,9})");
@@ -41,10 +39,6 @@ public final class ReleaseCheck {
      */
     private final URI releases;
     private final Duration timeLimit;
-
-    public ReleaseCheck(Configuration configuration) {
-        this(configuration.releases(), configuration.releaseCheckTimeout());
-    }
 
     /**
      * Whether this is the version of a release, and not of a development build, whose version is null.

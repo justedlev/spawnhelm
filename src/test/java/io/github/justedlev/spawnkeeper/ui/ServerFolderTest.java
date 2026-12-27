@@ -25,7 +25,7 @@ class ServerFolderTest {
     @Test
     void refusesFolderForLogFiles() throws Exception {
         AppStorage storage = AppStorage.inHome(home);
-        ServerManager manager = new ServerManager(storage, Configuration.defaults());
+        ServerManager manager = new ServerManager(storage, Configuration.defaults().servers());
         String location = storage.serversDirectory().toString();
         for (String name : new String[]{"logs", "Logs", "logs!"}) {
             assertEquals(

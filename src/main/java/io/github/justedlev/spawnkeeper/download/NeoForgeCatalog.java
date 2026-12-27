@@ -1,6 +1,5 @@
 package io.github.justedlev.spawnkeeper.download;
 
-import io.github.justedlev.spawnkeeper.Configuration;
 import io.github.justedlev.spawnkeeper.UserException;
 import io.github.justedlev.spawnkeeper.model.NeoForgeVersion;
 
@@ -31,11 +30,7 @@ public final class NeoForgeCatalog implements ServerSource {
     /**
      * @param minecraft tells which Java version the Minecraft server needs, because NeoForge does not
      */
-    public NeoForgeCatalog(Configuration configuration, VersionCatalog minecraft) {
-        this(configuration.neoForge(), minecraft, configuration.stallTimeout());
-    }
-
-    NeoForgeCatalog(URI repository, VersionCatalog minecraft, Duration stallTimeout) {
+    public NeoForgeCatalog(URI repository, VersionCatalog minecraft, Duration stallTimeout) {
         this.installers = new MavenInstallers(new Downloader(stallTimeout), repository, "net/neoforged", "neoforge");
         this.minecraft = minecraft;
     }

@@ -1,7 +1,6 @@
 package io.github.justedlev.spawnkeeper.download;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import io.github.justedlev.spawnkeeper.Configuration;
 import io.github.justedlev.spawnkeeper.UserException;
 
 import java.io.IOException;
@@ -19,11 +18,7 @@ public final class VersionCatalog implements ServerSource {
     private final URI manifest;
     private final Downloader downloader;
 
-    public VersionCatalog(Configuration configuration) {
-        this(configuration.mojang(), configuration.stallTimeout());
-    }
-
-    VersionCatalog(URI manifest, Duration stallTimeout) {
+    public VersionCatalog(URI manifest, Duration stallTimeout) {
         this.manifest = manifest;
         this.downloader = new Downloader(stallTimeout);
     }

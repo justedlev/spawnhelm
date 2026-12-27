@@ -1,7 +1,6 @@
 package io.github.justedlev.spawnkeeper.download;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import io.github.justedlev.spawnkeeper.Configuration;
 import io.github.justedlev.spawnkeeper.UserException;
 
 import java.io.IOException;
@@ -27,11 +26,7 @@ public final class QuiltCatalog implements ServerSource {
     /**
      * @param minecraft provides the Minecraft server, which Quilt starts
      */
-    public QuiltCatalog(Configuration configuration, VersionCatalog minecraft) {
-        this(configuration.quilt(), minecraft, configuration.stallTimeout());
-    }
-
-    QuiltCatalog(URI service, VersionCatalog minecraft, Duration stallTimeout) {
+    public QuiltCatalog(URI service, VersionCatalog minecraft, Duration stallTimeout) {
         this.service = service;
         this.minecraft = minecraft;
         this.downloader = new Downloader(stallTimeout);
