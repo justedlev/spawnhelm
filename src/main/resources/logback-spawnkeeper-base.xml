@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- What logback.xml and logback-spawnkeeper.xml have in common. -->
+<included>
+
+    <!-- Do not use %ex, which writes private data. -->
+    <conversionRule conversionWord="safeEx" class="io.github.justedlev.spawnkeeper.files.SafeThrowableConverter"/>
+
+    <!-- The message stays in one line, so that no text can look like an entry of its own. -->
+    <property name="pattern"
+              value="%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %5level ${spawnkeeper.logging.pid:-} --- [%15.15thread] %-40.40logger{1} : %replace(%replace(%replace(%msg){'\r', '\\r'}){'\n', '\\n'}){'[\x00-\x1F\x7F]', ''}%safeEx%n"/>
+
+    <appender name="console" class="ch.qos.logback.core.ConsoleAppender">
+        <target>System.err</target>
+        <encoder>
+            <pattern>${pattern}</pattern>
+        </encoder>
+    </appender>
+
+    <!-- Messages of the libraries stay out of the file, because they can contain private data. -->
+    <root level="WARN">
+        <appender-ref ref="console"/>
+    </root>
+
+</included>

@@ -90,8 +90,8 @@ final class UpdatableApplication extends SpawnkeeperApplication {
                 configuration.stallTimeout(), configuration.releaseCheckTimeout(), configuration.saveTimeout(),
                 configuration.backupRetryDelay(), configuration.automaticRestarts(), configuration.stableUptime(),
                 configuration.consoleLines(), configuration.usageInterval(), configuration.folderTimeout(),
-                configuration.logFileName(), configuration.logFileSize(), configuration.logFiles(),
-                configuration.logLevel()
+                configuration.logFileName(), configuration.logFileSize(), configuration.logHistory(),
+                configuration.logTotalSize(), configuration.logLevel()
         );
         return new ReleaseNotice(
                 new ReleaseCheck(local),

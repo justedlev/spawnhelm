@@ -18,7 +18,10 @@ public final class LogFileName {
      * Most file systems allow 255 bytes. The rest is for copies, whose names are longer.
      */
     private static final int MAX_BYTES = 200;
-    private static final Pattern FORBIDDEN = Pattern.compile("[<>:\"/\\\\|?*\\p{Cntrl}]");
+    /**
+     * Braces work on every system, but Logback uses them for variables.
+     */
+    private static final Pattern FORBIDDEN = Pattern.compile("[<>:\"/\\\\|?*{}\\p{Cntrl}]");
     /**
      * Windows opens a device instead of a file with such a name, whatever the extension is.
      */
@@ -46,8 +49,6 @@ public final class LogFileName {
                 .filter(name -> !name.endsWith("."))
                 .filter(name -> !FORBIDDEN.matcher(name).find() && !DEVICE.matcher(name).matches())
                 .filter(name -> name.getBytes(StandardCharsets.UTF_8).length <= MAX_BYTES)
-                // Log4j would replace a variable.
-                .filter(name -> !name.contains("${"))
                 .filter(name -> !OLDER.matcher(name).matches() && !AppStorage.isDataFile(name))
                 // Some characters do not exist in the character set of the system.
                 .map(name -> Path.of(name).toString());
