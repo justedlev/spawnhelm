@@ -201,8 +201,9 @@ class ConfigurationTest {
 
     @Test
     void reportsUnknownKeys() {
-        Configuration.Loaded loaded = Configuration.parse("console.line=200\n");
-        assertEquals(List.of("spawnkeeper.properties: unknown setting console.line"), loaded.problems());
+        // The second line is a value that continues without the backslash, so its beginning becomes a name.
+        Configuration.Loaded loaded = Configuration.parse("console.line=200\nhttps://anna:hunter2@example.org/\n");
+        assertEquals(List.of("spawnkeeper.properties: unknown settings: 2 (names left out)"), loaded.problems());
         assertEquals(Configuration.defaults(), loaded.configuration());
     }
 

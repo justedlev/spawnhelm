@@ -107,10 +107,17 @@ abstract class TransferDialog<T> extends Dialog<T> {
                         close();
                     } else {
                         setBusy(false);
-                        showStatus(texts.describe(error));
+                        showStatus(describe(error));
                     }
                 }
         );
+    }
+
+    /**
+     * Returns the message to show for an error, and logs the error.
+     */
+    String describe(Throwable error) {
+        return texts.describe(error);
     }
 
     /**

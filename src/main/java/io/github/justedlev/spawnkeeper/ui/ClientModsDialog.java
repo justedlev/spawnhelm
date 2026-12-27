@@ -195,7 +195,7 @@ final class ClientModsDialog extends Dialog<Void> {
                     showScan(result);
                 }, error -> {
                     setBusy(false);
-                    status.setText(texts.describe(error));
+                    status.setText(texts.describe(server.profile(), error));
                 }
         );
     }
@@ -331,7 +331,7 @@ final class ClientModsDialog extends Dialog<Void> {
                 }, error -> {
                     setBusy(false);
                     updatePlan();
-                    context.dialogs().error(error);
+                    context.dialogs().error(server.profile(), error);
                 }
         );
     }

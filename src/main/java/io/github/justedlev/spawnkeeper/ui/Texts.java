@@ -1,6 +1,8 @@
 package io.github.justedlev.spawnkeeper.ui;
 
 import io.github.justedlev.spawnkeeper.UserException;
+import io.github.justedlev.spawnkeeper.model.ServerProfile;
+import io.github.justedlev.spawnkeeper.server.LogScope;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 
@@ -82,6 +84,15 @@ public final class Texts {
         LOG.error("Unexpected error", error);
         String type = error.getClass().getSimpleName();
         return get("error.unexpected", error.getMessage() == null ? type : type + ": " + error.getMessage());
+    }
+
+    /**
+     * Like {@link #describe(Throwable)}, and names the server in the log.
+     */
+    public String describe(ServerProfile profile, Throwable error) {
+        try (var _ = LogScope.of(profile)) {
+            return describe(error);
+        }
     }
 
     private static String closest(String requested) {

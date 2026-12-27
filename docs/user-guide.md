@@ -789,7 +789,8 @@ Some values that rarely need a change are not in the window. To change them:
 | `logging.total-size-mb` | 20 | Size that all archives can have together, from 10 to 10000. The oldest ones are deleted first |
 | `logging.level` | `INFO` | The lowest level that is written to the log file: `ERROR`, `WARN`, `INFO`, or `DEBUG`. `DEBUG` writes the most |
 
-If a name is wrong or a value cannot be used, Spawnkeeper uses the default and writes a warning to its log file. The
+If a name is wrong or a value cannot be used, Spawnkeeper uses the default and writes a warning to its log file. For
+wrong names, the warning only shows how many there are, because log files are often shared. The
 [default file](../src/main/resources/spawnkeeper.properties) shows which values are allowed. The names `log.level`
 and `log.file-size-kb` from version 1.1.0 and earlier still work.
 
@@ -865,7 +866,8 @@ Each line shows the time, the level, the process ID, the thread, the part of Spa
 A server appears as `Server` with 8 characters, for example `Server 3f2a9c1e`. To find out which one it is, search for
 these characters in [`servers.json`](#where-your-data-is). The `id` of the server begins with them.
 
-If you start Spawnkeeper from a terminal, it shows the same lines there. On Linux, the level and the part of Spawnkeeper
+If you start Spawnkeeper from a terminal, it shows the same lines there. It can also show other messages, which may
+contain private data such as folder names, so use the log file for reports. On Linux, the level and the part of Spawnkeeper
 have colors. To turn them off, set the environment variable `NO_COLOR` to `1`. The log files never contain colors.
 
 **"This server needs a newer version of Java."** Install the version the server needs, then choose its `java` program
