@@ -111,7 +111,7 @@ public final class WorldBackup {
         }
         process.send("save-off");
         try {
-            if (!process.save(server.configuration().saveTimeout())) {
+            if (!process.save(server.settings().saveTimeout())) {
                 throw new UserException("error.backup.save");
             }
             Path backup = copy.create(server.profile().directoryPath());

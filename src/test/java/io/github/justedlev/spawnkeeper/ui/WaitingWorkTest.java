@@ -63,7 +63,7 @@ class WaitingWorkTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        manager = new ServerManager(AppStorage.inHome(directory.resolve("home")), Configuration.defaults());
+        manager = new ServerManager(AppStorage.inHome(directory.resolve("home")), Configuration.defaults().servers());
         server = add("First");
     }
 
@@ -92,7 +92,9 @@ class WaitingWorkTest {
             );
             UiContext context = new UiContext(
                     Configuration.defaults(), manager, directory, null,
-                    new ServerMods(new ModCatalog(Configuration.defaults())), background, texts,
+                    new ServerMods(new ModCatalog(
+                            Configuration.defaults().services().modrinth(), Configuration.defaults().stallTimeout()
+                    )), background, texts,
                     new Dialogs(new Stage(), texts, themes), address -> {
             }, code -> {
             }, Map.of(), shortcuts -> {

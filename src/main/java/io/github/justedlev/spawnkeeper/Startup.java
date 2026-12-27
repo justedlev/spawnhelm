@@ -87,7 +87,7 @@ final class Startup implements AutoCloseable {
     private void startLog() {
         logging = true;
         try {
-            LogSystem.start(storage.logDirectory(), configuration());
+            LogSystem.start(storage.logDirectory(), configuration().logging());
         } catch (IOException e) {
             LogSystem.startConsole();
             // The application works without the file, and the messages still go to the standard error stream.

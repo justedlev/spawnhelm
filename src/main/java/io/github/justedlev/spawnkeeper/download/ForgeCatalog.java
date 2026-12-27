@@ -1,7 +1,6 @@
 package io.github.justedlev.spawnkeeper.download;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import io.github.justedlev.spawnkeeper.Configuration;
 import io.github.justedlev.spawnkeeper.UserException;
 
 import java.io.IOException;
@@ -40,11 +39,7 @@ public final class ForgeCatalog implements ServerSource {
     /**
      * @param minecraft tells which Java version the Minecraft server needs, because Forge does not
      */
-    public ForgeCatalog(Configuration configuration, VersionCatalog minecraft) {
-        this(configuration.forge(), configuration.forgePromotions(), minecraft, configuration.stallTimeout());
-    }
-
-    ForgeCatalog(URI repository, URI promotions, VersionCatalog minecraft, Duration stallTimeout) {
+    public ForgeCatalog(URI repository, URI promotions, VersionCatalog minecraft, Duration stallTimeout) {
         this.downloader = new Downloader(stallTimeout);
         this.installers = new MavenInstallers(downloader, repository, "net/minecraftforge", "forge");
         this.promotions = promotions;

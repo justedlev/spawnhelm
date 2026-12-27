@@ -5,7 +5,6 @@ import io.github.justedlev.spawnkeeper.download.FakeInstaller;
 import io.github.justedlev.spawnkeeper.download.FakeInstaller.Behavior;
 import io.github.justedlev.spawnkeeper.download.FakeService;
 import io.github.justedlev.spawnkeeper.download.ServerSource.Version;
-import io.github.justedlev.spawnkeeper.download.VersionCatalog;
 import io.github.justedlev.spawnkeeper.files.AppStorage;
 import io.github.justedlev.spawnkeeper.files.PropertiesFile;
 import io.github.justedlev.spawnkeeper.model.Theme;
@@ -35,7 +34,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
-import java.time.Duration;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -69,7 +67,7 @@ class ClientImportDialogTest {
     @BeforeEach
     void setUp() throws Exception {
         client = Files.createDirectory(temporary.resolve("My client"));
-        manager = new ServerManager(AppStorage.inHome(temporary.resolve("home")), Configuration.defaults());
+        manager = new ServerManager(AppStorage.inHome(temporary.resolve("home")), Configuration.defaults().servers());
         service = new FakeService();
         service.serve(
                 "/manifest", "{'versions':[{'id':'1.21.4','type':'release','url':'B/minecraft'},"
@@ -122,23 +120,14 @@ class ClientImportDialogTest {
     }
 
     private void open(Texts texts) throws Exception {
-        Configuration defaults = Configuration.defaults();
-        Configuration configuration = new Configuration(
-                service.uri().resolve("manifest"), service.uri(),
-                service.uri(), service.uri(), service.uri(), service.uri(), service.uri().resolve("promotions"),
-                service.uri(), service.uri(), service.uri(), Duration.ofSeconds(30), defaults.releaseCheckTimeout(),
-                defaults.saveTimeout(), defaults.backupRetryDelay(), defaults.automaticRestarts(),
-                defaults.stableUptime(), defaults.consoleLines(), defaults.usageInterval(), defaults.folderTimeout(),
-                defaults.logFileName(), defaults.logFileSize(), defaults.logHistory(), defaults.logTotalSize(),
-                defaults.logLevel()
-        );
+        Configuration configuration = service.configuration();
         TestWindow.onInterface(() -> {
             Themes themes = new Themes(
                     Theme.DARK, new SimpleObjectProperty<>(ColorScheme.DARK), theme -> {
             }
             );
             dialog = new ClientImportDialog(new UiContext(
-                    configuration, manager, temporary.resolve("servers"), new VersionCatalog(configuration), null,
+                    configuration, manager, temporary.resolve("servers"), service.catalog(), null,
                     new Background(workers), texts, new Dialogs(null, texts, themes), address -> {
             }, language -> {
             }, Map.of(), shortcuts -> {

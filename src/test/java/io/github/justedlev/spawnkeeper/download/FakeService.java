@@ -1,6 +1,7 @@
 package io.github.justedlev.spawnkeeper.download;
 
 import com.sun.net.httpserver.HttpServer;
+import io.github.justedlev.spawnkeeper.Configuration;
 
 import java.io.IOException;
 import java.net.InetAddress;
@@ -47,6 +48,28 @@ public final class FakeService implements AutoCloseable {
                 + http.getAddress().getPort() + "/");
     }
 
+    /**
+     * The default settings, but with the addresses of this server.
+     */
+    public Configuration configuration() {
+        Configuration defaults = Configuration.defaults();
+        ServiceAddresses services = new ServiceAddresses(
+                uri().resolve("manifest"), uri(), uri(), uri(), uri(), uri(), uri().resolve("promotions"), uri(),
+                uri(), uri()
+        );
+        return new Configuration(
+                services, defaults.stallTimeout(), defaults.releaseCheckTimeout(), defaults.servers(),
+                defaults.backupRetryDelay(), defaults.usageInterval(), defaults.folderTimeout(), defaults.logging()
+        );
+    }
+
+    /**
+     * The versions of Minecraft that this server lists.
+     */
+    public VersionCatalog catalog() {
+        return new VersionCatalog(configuration().services().mojang(), configuration().stallTimeout());
+    }
+
     public void serve(String path, byte[] answer) {
         answers.put(path, answer);
     }
@@ -65,7 +88,7 @@ public final class FakeService implements AutoCloseable {
         return received.get(path);
     }
 
-    Set<String> requests() {
+    public Set<String> requests() {
         return received.keySet();
     }
 

@@ -53,7 +53,7 @@ class ServerProcessTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        server = new Server(profile(false), Configuration.defaults());
+        server = new Server(profile(false), Configuration.defaults().servers());
         Eula.setAccepted(directory, true);
     }
 
@@ -157,7 +157,7 @@ class ServerProcessTest {
                 new ServerProfile(
                         created.id(), created.name(), created.directory(), created.jarName(),
                         512, 512, "", "", "", false, false, false
-                ), Configuration.defaults()
+                ), Configuration.defaults().servers()
         );
         server.start();
         awaitState(ServerState.RUNNING);
@@ -210,29 +210,29 @@ class ServerProcessTest {
 
     @Test
     void limitsAutomaticRestarts() throws Exception {
-        server = new Server(profile(true), Configuration.defaults());
+        server = new Server(profile(true), Configuration.defaults().servers());
         server.start();
-        for (int launch = 1; launch <= Configuration.defaults().automaticRestarts() + 1; launch++) {
+        for (int launch = 1; launch <= Configuration.defaults().servers().automaticRestarts() + 1; launch++) {
             int expected = launch;
             await(() -> launches() == expected && server.process().state() == ServerState.RUNNING);
             server.process().send("crash");
         }
         awaitState(ServerState.CRASHED);
-        assertEquals(Configuration.defaults().automaticRestarts() + 1, launches());
+        assertEquals(Configuration.defaults().servers().automaticRestarts() + 1, launches());
         assertEquals(launches(), server.process().crashes());
-        assertEquals(Configuration.defaults().automaticRestarts(), server.process().automaticRestarts());
+        assertEquals(Configuration.defaults().servers().automaticRestarts(), server.process().automaticRestarts());
 
         // A start by the user allows new restarts, but does not forget the earlier ones.
         server.start();
         awaitState(ServerState.RUNNING);
         assertEquals(launches() - 1, server.process().crashes());
-        assertEquals(Configuration.defaults().automaticRestarts(), server.process().automaticRestarts());
+        assertEquals(Configuration.defaults().servers().automaticRestarts(), server.process().automaticRestarts());
     }
 
     @Test
     void usesConfiguredLimits() throws Exception {
         Files.writeString(Files.createDirectory(directory.resolve("world")).resolve("level.dat"), "world");
-        server = new Server(profile(true), configuration("backup.save-timeout-seconds=1\nserver.automatic-restarts=0"));
+        server = new Server(profile(true), settings("backup.save-timeout-seconds=1\nserver.automatic-restarts=0"));
         server.start();
         awaitState(ServerState.RUNNING);
         server.process().send("ignore saves");
@@ -245,11 +245,11 @@ class ServerProcessTest {
         assertEquals(1, launches());
     }
 
-    private Configuration configuration(String content) throws Exception {
+    private ServerSettings settings(String content) throws Exception {
         Configuration.Loaded loaded = Configuration.load(
                 Files.writeString(directory.resolve("spawnkeeper.properties"), content));
         assertEquals(List.of(), loaded.problems());
-        return loaded.configuration();
+        return loaded.configuration().servers();
     }
 
     @Test
@@ -356,7 +356,7 @@ class ServerProcessTest {
 
     @Test
     void automaticRestartWaitsForReservedWorld() throws Exception {
-        server = new Server(profile(true), Configuration.defaults());
+        server = new Server(profile(true), Configuration.defaults().servers());
         server.start();
         awaitState(ServerState.RUNNING);
         server.process().reserve(false);
@@ -383,7 +383,7 @@ class ServerProcessTest {
 
     @Test
     void refusesNewWorkUntilAllowedAgain() throws Exception {
-        server = new Server(profile(true), Configuration.defaults());
+        server = new Server(profile(true), Configuration.defaults().servers());
         server.start();
         awaitState(ServerState.RUNNING);
         server.process().refuseWork(true);

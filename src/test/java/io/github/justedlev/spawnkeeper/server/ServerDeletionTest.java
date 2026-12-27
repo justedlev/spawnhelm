@@ -51,7 +51,7 @@ class ServerDeletionTest {
         temporary = temporary.toRealPath();
         home = Files.createDirectory(temporary.resolve("home"));
         storage = AppStorage.inHome(home);
-        manager = new ServerManager(storage, Configuration.defaults());
+        manager = new ServerManager(storage, Configuration.defaults().servers());
     }
 
     @Test
@@ -253,7 +253,7 @@ class ServerDeletionTest {
         // The list can only contain both if an older version has saved it.
         storage.saveServers(List.of(
                 server.profile(), ServerProfile.create("Alias", temporary.resolve("alias/a/server.jar"))));
-        manager = new ServerManager(storage, Configuration.defaults());
+        manager = new ServerManager(storage, Configuration.defaults().servers());
         for (Server shared : manager.servers()) {
             assertRefused("error.delete.shared", shared);
         }
@@ -264,7 +264,7 @@ class ServerDeletionTest {
     void refusesBroadFolders(String name) throws Exception {
         // Older versions also allowed the folder of the data.
         storage.saveServers(List.of(ServerProfile.create("A", createFiles(name).resolve("server.jar"))));
-        manager = new ServerManager(storage, Configuration.defaults());
+        manager = new ServerManager(storage, Configuration.defaults().servers());
         assertRefused("error.delete.folder", manager.servers().getFirst());
         assertTrue(Files.exists(temporary.resolve(name).resolve("world/level.dat")));
     }
@@ -272,7 +272,7 @@ class ServerDeletionTest {
     @Test
     void refusesFoldersOfPortableVersion() throws Exception {
         AppStorage portable = AppStorage.portable(home);
-        manager = new ServerManager(portable, Configuration.defaults());
+        manager = new ServerManager(portable, Configuration.defaults().servers());
         assertRefused("error.delete.folder", add(createFiles("home")));
         assertRefused("error.delete.folder", add(createFiles("home/servers")));
         assertTrue(portable.protectedFolders().contains(Path.of(System.getProperty("user.home"))));

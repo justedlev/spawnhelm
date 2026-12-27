@@ -1,6 +1,9 @@
 package io.github.justedlev.spawnkeeper;
 
+import io.github.justedlev.spawnkeeper.download.ServiceAddresses;
 import io.github.justedlev.spawnkeeper.files.LogFileName;
+import io.github.justedlev.spawnkeeper.files.LogSettings;
+import io.github.justedlev.spawnkeeper.server.ServerSettings;
 import lombok.RequiredArgsConstructor;
 
 import java.io.IOException;
@@ -29,48 +32,27 @@ import java.util.function.Function;
  *
  * <p>Rules that protect data or check downloads do not belong here.
  *
- * @param stableUptime after this time without a crash, the automatic restarts are counted from the beginning
- * @param logFileName  the current log file, see {@link LogFileName}
- * @param logFileSize  in bytes, before the current log file is compressed into an archive
- * @param logHistory   how many days the archives are kept
- * @param logTotalSize how many bytes all archives can have together
- * @param logLevel     the lowest level that is written to the log file
+ * <p>Services get only the group or the single values that they use, not this record. Do not log it, because an address
+ * can contain a password.
+ *
+ * @param stallTimeout        how long a download may receive no data
+ * @param releaseCheckTimeout how long the search for a new version of Spawnkeeper may take
+ * @param backupRetryDelay    the time between a failed automatic backup and the next attempt
+ * @param usageInterval       the time between two measurements of the resource usage
+ * @param folderTimeout       how long to wait on Linux for the program that opens a folder
  */
 public record Configuration(
-        URI mojang,
-        URI paper,
-        URI purpur,
-        URI fabric,
-        URI quilt,
-        URI forge,
-        URI forgePromotions,
-        URI neoForge,
-        URI modrinth,
-        URI releases,
+        ServiceAddresses services,
         Duration stallTimeout,
         Duration releaseCheckTimeout,
-        Duration saveTimeout,
+        ServerSettings servers,
         Duration backupRetryDelay,
-        int automaticRestarts,
-        Duration stableUptime,
-        int consoleLines,
         Duration usageInterval,
         Duration folderTimeout,
-        String logFileName,
-        int logFileSize,
-        int logHistory,
-        long logTotalSize,
-        LogLevel logLevel
+        LogSettings logging
 ) {
 
     public static final String FILE = "spawnkeeper.properties";
-
-    /**
-     * The levels of the log file. Logback has levels with the same names.
-     */
-    public enum LogLevel {
-        ERROR, WARN, INFO, DEBUG
-    }
 
     /**
      * @param problems why some values of the user are not used, for the log
@@ -153,9 +135,12 @@ public record Configuration(
             return defaults;
         }
 
+        /**
+         * Reads the values in the order of the default file, because their mistakes are reported in this order.
+         */
         private Configuration configuration() {
             reportUnknown();
-            return new Configuration(
+            ServiceAddresses services = new ServiceAddresses(
                     address("service.mojang.url"),
                     folder("service.paper.url"),
                     folder("service.purpur.url"),
@@ -165,16 +150,21 @@ public record Configuration(
                     address("service.forge-promotions.url"),
                     folder("service.neoforge.url"),
                     folder("service.modrinth.url"),
-                    address("service.releases.url"),
-                    Duration.ofSeconds(number("download.stall-timeout-seconds", 1, 3600)),
-                    Duration.ofSeconds(number("release-check.timeout-seconds", 1, 3600)),
-                    Duration.ofSeconds(number("backup.save-timeout-seconds", 1, 3600)),
-                    Duration.ofMinutes(number("backup.retry-delay-minutes", 1, 1440)),
+                    address("service.releases.url")
+            );
+            Duration stallTimeout = Duration.ofSeconds(number("download.stall-timeout-seconds", 1, 3600));
+            Duration releaseCheckTimeout = Duration.ofSeconds(number("release-check.timeout-seconds", 1, 3600));
+            Duration saveTimeout = Duration.ofSeconds(number("backup.save-timeout-seconds", 1, 3600));
+            Duration backupRetryDelay = Duration.ofMinutes(number("backup.retry-delay-minutes", 1, 1440));
+            ServerSettings servers = new ServerSettings(
+                    saveTimeout,
                     number("server.automatic-restarts", 0, 100),
                     Duration.ofMinutes(number("server.stable-uptime-minutes", 1, 1440)),
-                    number("console.lines", 100, 100_000),
-                    Duration.ofMillis(number("usage.interval-millis", 250, 60_000)),
-                    Duration.ofSeconds(number("folder.open-timeout-seconds", 1, 60)),
+                    number("console.lines", 100, 100_000)
+            );
+            Duration usageInterval = Duration.ofMillis(number("usage.interval-millis", 250, 60_000));
+            Duration folderTimeout = Duration.ofSeconds(number("folder.open-timeout-seconds", 1, 60));
+            LogSettings logging = new LogSettings(
                     value(
                             "logging.file-name",
                             "a plain file name for Windows and Linux that Spawnkeeper does not use for another file",
@@ -185,8 +175,12 @@ public record Configuration(
                     number("logging.total-size-mb", 10, 10_000) * 1024L * 1024,
                     value(
                             "logging.level", "ERROR, WARN, INFO, or DEBUG",
-                            text -> Optional.of(LogLevel.valueOf(text.toUpperCase(Locale.ROOT)))
+                            text -> Optional.of(LogSettings.Level.valueOf(text.toUpperCase(Locale.ROOT)))
                     )
+            );
+            return new Configuration(
+                    services, stallTimeout, releaseCheckTimeout, servers, backupRetryDelay, usageInterval,
+                    folderTimeout, logging
             );
         }
 

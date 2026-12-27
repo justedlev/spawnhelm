@@ -2,7 +2,6 @@ package io.github.justedlev.spawnkeeper.mods.catalog;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.justedlev.spawnkeeper.Configuration;
 import io.github.justedlev.spawnkeeper.UserException;
 import io.github.justedlev.spawnkeeper.download.Downloader;
 import io.github.justedlev.spawnkeeper.files.Checksums;
@@ -19,6 +18,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -63,8 +63,8 @@ public final class ModCatalog {
     private final URI files;
     private final Downloader downloader;
 
-    public ModCatalog(Configuration configuration) {
-        this(configuration.modrinth(), FILES, new Downloader(USER_AGENT, configuration.stallTimeout()));
+    public ModCatalog(URI api, Duration stallTimeout) {
+        this(api, FILES, new Downloader(USER_AGENT, stallTimeout));
     }
 
     /**

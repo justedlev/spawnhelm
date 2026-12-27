@@ -1,6 +1,5 @@
 package io.github.justedlev.spawnkeeper.server;
 
-import io.github.justedlev.spawnkeeper.Configuration;
 import io.github.justedlev.spawnkeeper.UserException;
 import io.github.justedlev.spawnkeeper.files.Eula;
 import io.github.justedlev.spawnkeeper.model.ServerProfile;
@@ -50,7 +49,7 @@ public final class ServerProcess {
     private record Launch(ServerProfile profile, ServerState before, boolean automatic) {
     }
 
-    private final Configuration configuration;
+    private final ServerSettings settings;
     private final ConsoleLog log;
     private final TreeSet<String> players = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
     private volatile Launcher launcher = ProcessBuilder::start;
@@ -88,9 +87,9 @@ public final class ServerProcess {
     private int crashes;
     private int automaticRestarts;
 
-    ServerProcess(Configuration configuration) {
-        this.configuration = configuration;
-        log = new ConsoleLog(configuration.consoleLines());
+    ServerProcess(ServerSettings settings) {
+        this.settings = settings;
+        log = new ConsoleLog(settings.consoleLines());
     }
 
     void setLauncher(Launcher launcher) {
@@ -532,7 +531,7 @@ public final class ServerProcess {
         synchronized (this) {
             boolean crashed = state != ServerState.STOPPING && code != 0;
             crashes += crashed ? 1 : 0;
-            boolean stable = uptime().compareTo(configuration.stableUptime()) > 0;
+            boolean stable = uptime().compareTo(settings.stableUptime()) > 0;
             state = crashed ? ServerState.CRASHED : ServerState.STOPPED;
             input.end();
             players.clear();
@@ -546,9 +545,9 @@ public final class ServerProcess {
 
             if (crashed && profile.autoRestart() && !unsupportedJava && !refusing) {
                 restartsInRow = stable ? 1 : restartsInRow + 1;
-                restartRequested = restartsInRow <= configuration.automaticRestarts();
+                restartRequested = restartsInRow <= settings.automaticRestarts();
                 if (restartRequested) {
-                    LOG.info("automatic restart {} of {}", restartsInRow, configuration.automaticRestarts());
+                    LOG.info("automatic restart {} of {}", restartsInRow, settings.automaticRestarts());
                 } else {
                     LOG.info("no automatic restart, too many crashes in a row");
                 }

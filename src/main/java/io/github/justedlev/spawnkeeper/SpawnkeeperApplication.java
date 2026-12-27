@@ -106,7 +106,8 @@ public class SpawnkeeperApplication extends Application {
             Configuration configuration, Background background, boolean enabled, Consumer<Boolean> save
     ) {
         return new ReleaseNotice(
-                new ReleaseCheck(configuration), AppUpdater.create(configuration).orElse(null),
+                new ReleaseCheck(configuration.services().releases(), configuration.releaseCheckTimeout()),
+                AppUpdater.create(configuration.stallTimeout()).orElse(null),
                 ReleaseNotice.currentVersion(), background, enabled, save
         );
     }
@@ -119,7 +120,7 @@ public class SpawnkeeperApplication extends Application {
                 .map(server -> server.profile().javaPath())
                 .filter(path -> !path.isEmpty())
                 .toList();
-        AppUpdater.create(runtime.configuration()).ifPresent(updater -> background.run(
+        AppUpdater.create(runtime.configuration().stallTimeout()).ifPresent(updater -> background.run(
                 () -> {
                     updater.cleanUp(javaPrograms);
                     return null;

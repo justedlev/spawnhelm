@@ -6,7 +6,6 @@ import ch.qos.logback.core.joran.spi.JoranException;
 import ch.qos.logback.core.spi.ScanException;
 import ch.qos.logback.core.util.OptionHelper;
 import ch.qos.logback.core.util.StatusPrinter2;
-import io.github.justedlev.spawnkeeper.Configuration;
 import io.vavr.control.Try;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -44,11 +43,11 @@ public final class LogSystem {
      * Starts to write to files in the given directory and to log uncaught exceptions. The directory must be reserved
      * with {@link AppStorage#lock}, because two processes would damage each other's files.
      */
-    public static void start(Path directory, Configuration configuration) {
-        start(directory, configuration, configuration.logFileSize());
+    public static void start(Path directory, LogSettings settings) {
+        start(directory, settings, settings.fileSize());
     }
 
-    static void start(Path directory, Configuration configuration, int maxFileSize) {
+    static void start(Path directory, LogSettings settings, int maxFileSize) {
         logUncaughtExceptions();
         // Logback would replace a variable in the path.
         set("dollar", "$");
@@ -58,15 +57,15 @@ public final class LogSystem {
             LOG.warn("The log file cannot be written, because the path of its folder contains a single brace");
             return;
         }
-        set("level", configuration.logLevel());
+        set("level", settings.level());
         set("directory", path);
-        set("file-name", configuration.logFileName());
+        set("file-name", settings.fileName());
         set("file-size", maxFileSize);
         // A percent sign has a special meaning in the names of the archives, and Logback cannot escape it in a path.
         // This is a date that consists only of the sign.
         set("archive-directory", path.replace("%", "%d{\"'%'\", aux}"));
-        set("history-days", configuration.logHistory());
-        set("total-size", configuration.logTotalSize());
+        set("history-days", settings.history());
+        set("total-size", settings.totalSize());
         IOException problem = null;
         try {
             Files.createDirectories(directory);
