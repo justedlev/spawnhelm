@@ -53,7 +53,8 @@ final class ApplicationRuntime implements AutoCloseable {
     private final Limits limits;
     private final Consumer<Thread> hooks;
     /**
-     * Runs slow work of the window. Its threads never keep the process running.
+     * Runs slow work of the window. Its threads never keep the process running. It has no limit of its own, because
+     * {@code Background} limits heavy work, and the rest must never wait.
      */
     @Getter
     private final ExecutorService workers = Executors.newCachedThreadPool(task -> {

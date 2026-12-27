@@ -80,6 +80,10 @@ public class MainController {
     private Map<MenuItem, Predicate<Server>> rules;
     private ServerContextMenu contextMenu;
     private boolean serversShown;
+    /**
+     * Whether another window has replaced this one.
+     */
+    private boolean disposed;
 
     @FXML
     private VBox sidebar;
@@ -205,7 +209,9 @@ public class MainController {
     public MainController(UiContext context) {
         this.context = context;
         this.texts = context.texts();
-        this.exit = new ExitSteps(context.manager(), context.dialogs(), texts, Platform::exit);
+        this.exit = new ExitSteps(
+                context.manager(), context.background(), context.dialogs(), texts, Platform::exit
+        );
     }
 
     @FXML
@@ -236,7 +242,8 @@ public class MainController {
                 stopItem, MainController::canStop,
                 restartItem, MainController::canStop,
                 killItem, server -> server.process().state() == ServerState.STOPPING,
-                backupItem, server -> !server.isBusy(),
+                backupItem, server -> !server.isBusy()
+                        && context.background().waiting(Background.Load.FILES, server).isEmpty(),
                 addModsItem, MainController::isIdle,
                 exportItem, MainController::isIdle,
                 removeItem, MainController::isIdle,
@@ -355,10 +362,17 @@ public class MainController {
     }
 
     /**
-     * Stops updating this window. Called before it is replaced by one in another language.
+     * Stops updating this window. Called before it is replaced by one in another language. What the user has begun goes
+     * on, but its result does not change this window anymore.
      */
     public void dispose() {
+        disposed = true;
         refresh.stop();
+        overviewController.refresh(null, false);
+        consoleController.dispose();
+        settingsController.dispose();
+        backupsController.dispose();
+        modsController.dispose();
     }
 
     @FXML
@@ -425,7 +439,7 @@ public class MainController {
         context.background().run(
                 () -> ServerArchive.read(file), archive -> {
                     // Asked first, because the imported server is shown afterwards.
-                    if (unsavedChanges.canLeave()) {
+                    if (!disposed && unsavedChanges.canLeave()) {
                         new ImportDialog(context, archive).showAndWait().ifPresent(this::reloadServers);
                     }
                 }, context.dialogs()::error
@@ -467,8 +481,10 @@ public class MainController {
                 Eula.setAccepted(directory, true);
             }
             server.start();
-            openTab(consoleTab);
-            refresh();
+            if (!disposed) {
+                openTab(consoleTab);
+                refresh();
+            }
         } catch (UserException | IOException e) {
             context.dialogs().error(server.profile(), e);
         }
@@ -700,6 +716,7 @@ public class MainController {
                         Optional.of("update.confirm.servers").filter(key -> active),
                         Optional.of("update.confirm.busy")
                                 .filter(key -> !active && context.manager().hasUnfinishedWork()),
+                        Optional.of("exit.work-waiting").filter(key -> context.background().hasWaiting()),
                         Optional.of("update.confirm.password").filter(key -> needsPassword)
                 )
                 .flatMap(Optional::stream)
@@ -847,16 +864,19 @@ public class MainController {
     }
 
     private void showAdded(Server server, boolean created) {
-        // The list may have been loaded again meanwhile.
-        if (!serverList.getItems().contains(server)) {
-            serverList.getItems().add(server);
-        }
         try {
             if (created) {
                 ServerPorts.assignFree(server, context.manager().servers());
             }
         } catch (IOException e) {
             context.dialogs().error(server.profile(), e);
+        }
+        if (disposed) {
+            return;
+        }
+        // The list may have been loaded again meanwhile.
+        if (!serverList.getItems().contains(server)) {
+            serverList.getItems().add(server);
         }
         // Asks first if the user has begun to edit another server meanwhile.
         leaveFor(server);
@@ -995,10 +1015,14 @@ public class MainController {
     }
 
     /**
-     * A deletion ends in the background, possibly after this window has replaced the one where it began.
+     * Servers are added and deleted in the background, possibly after this window has replaced the one where that
+     * began.
      */
-    private void dropDeletedServers() {
+    private void updateServers() {
         List<Server> servers = context.manager().servers();
+        servers.stream()
+                .filter(server -> !serverList.getItems().contains(server))
+                .forEach(serverList.getItems()::add);
         if (servers.containsAll(serverList.getItems())) {
             return;
         }
@@ -1034,7 +1058,7 @@ public class MainController {
         if (exit.isAccepted() && exit.proceed()) {
             return;
         }
-        dropDeletedServers();
+        updateServers();
         List<ServerState> states = serverList.getItems().stream().map(item -> item.process().state()).toList();
         if (!states.equals(shownStates)) {
             shownStates = states;

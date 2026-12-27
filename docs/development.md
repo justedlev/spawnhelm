@@ -182,7 +182,8 @@ ever forces a server, because that can lose changes of the world.
 
 **Shutdown.** `ApplicationRuntime.stop` runs at every end, in this order:
 
-1. Refuse new work in the background, new work with servers, and automatic backups. This cannot be canceled.
+1. Refuse new work in the background, new work with servers, and automatic backups. This cannot be canceled. Work that
+   waits for its turn in `Background` does not begin anymore.
 2. Ask the servers to stop that are not being backed up. Wait up to 5 minutes for backups, restores, and other work that
    has reserved a server, and ask each server to stop after its backup.
 3. Ask the remaining servers to stop, which discards their unfinished backups. Wait up to 1 minute for all servers.
@@ -264,8 +265,50 @@ open at a time.
 Ticks per second (TPS) and the time per tick (MSPT) are missing on purpose. Only commands such as `tps` or `tick query`
 tell them, and servers write each answer to the console and to `logs/latest.log`. Asking regularly would fill both.
 
-**Slow work.** Downloads and backups run through `Background`, which returns results on the JavaFX thread. Its threads
-belong to `ApplicationRuntime`. After they were shut down, new work is ignored and reports nothing.
+**Slow work.** Everything slow runs through `Background`, which returns results on the JavaFX thread. Its threads belong
+to `ApplicationRuntime`. Choose the `Load` of new work:
+
+| Load | At once | Used for |
+|---|---|---|
+| `LIGHT` | No limit | Reading for the window, requests to services, deletions, and the check for automatic backups |
+| `FILES` | 2 | Creating and restoring backups, exporting, importing, and copying mods from a client |
+| `DOWNLOADS` | 2 | New servers with their installers, servers from a client, mods from the catalog, and updates |
+
+- **Limits.** Two let a small server pass a large one, and more would only make one disk or connection slower. They are
+  constants, because users have no reason to change them. The limits are separate, so a slow connection does not delay a
+  backup. Light work never waits. Views cancel an older reading before they begin the next one.
+- **Not limited.** `BackupScheduler` makes one automatic backup at a time, so at most one is added to the limits. It must
+  not wait, because it is called every 10 seconds. Deletions move little data, and one that the user has confirmed must
+  not happen much later.
+- **Waiting.** Work above a limit waits in `Background` without a thread and begins in its order. It must not look like
+  it is running, so show `work.waiting` while `Task.isWaiting` is true, and let the user cancel it. The tabs of a server
+  find its waiting work with `Background.waiting`, also after another server or language was chosen. A restore that has
+  waited is refused if its server was started meanwhile, because the user agreed to replace an older world.
+- **No deadlocks.** Work must never wait for other work in `Background`. Begin the next step in the action for the result.
+- **Exit.** Work with `FILES` that can run without an open dialog must reserve its server. Then something is reserved
+  whenever such work waits, and `ExitSteps` asks before the window closes. If the user agrees, waiting work is canceled.
+  After `ApplicationRuntime.stop` has begun, waiting work does not begin either, and has not reserved anything.
+
+What follows on the JavaFX thread:
+
+| The work | What runs |
+|---|---|
+| Succeeds | The action for the result |
+| Fails, also with an `Error` | The action for the error |
+| Is canceled before it begins | `Task.onCanceled`, and the work never begins |
+| Is canceled while it runs | `Task.onCanceled` once it has ended, also if it has succeeded meanwhile |
+| Is refused or still waits after the shutdown has begun | Nothing, and the task counts as canceled |
+
+- **Interruption.** `Task.cancel` interrupts the thread of the work, which should undo its changes and end. It can throw
+  any exception, because canceled work reports none. It does not have to restore the interrupt status: `FutureTask` and
+  the thread pool make sure that an interruption never reaches the next work. Use `Task.cancelWaiting` for work that must
+  not be interrupted, such as a backup or a restore.
+- **Closed views.** A dialog cancels its reading when it closes. `MainController.dispose` does the same when the language
+  changes. What the user has begun goes on, and an error still opens a dialog, but nothing changes the old window.
+- **Platform threads.** Virtual threads would not help here. There are only a few tasks at once, so their threads cost
+  little. Compressing and hashing would occupy the few carrier threads, which virtual threads never give up during
+  calculations, so on a computer with two cores, two backups could stop all reading for the window. Virtual threads also
+  need a limit anyway, and have no name for the log by default.
 
 **Server sources.** Each service that provides servers has its own class, which implements `ServerSource`:
 

@@ -1,5 +1,6 @@
 package io.github.justedlev.spawnkeeper.ui;
 
+import io.github.justedlev.spawnkeeper.UserException;
 import io.github.justedlev.spawnkeeper.files.Backups;
 import io.github.justedlev.spawnkeeper.files.Backups.Backup;
 import io.github.justedlev.spawnkeeper.files.Backups.Kind;
@@ -31,6 +32,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.DayOfWeek;
+import java.time.Instant;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
@@ -39,6 +41,8 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.function.Consumer;
@@ -67,7 +71,15 @@ public class BackupsController {
     private final Clock clock = Clock.systemDefaultZone();
     private final Map<DayOfWeek, CheckBox> dayBoxes = new EnumMap<>(DayOfWeek.class);
     private Server server;
-    private int refreshes;
+    /**
+     * Read the shown server, and are canceled by the next ones. Null before the first ones.
+     */
+    private Background.Task checking;
+    private Background.Task listing;
+    /**
+     * What is being done or was done for the shown server. Empty if there is nothing to tell.
+     */
+    private String message = "";
     private boolean loading;
     private AutomaticBackups.Result shownResult;
     /**
@@ -81,6 +93,8 @@ public class BackupsController {
     private MFXButton restoreButton;
     @FXML
     private MFXButton deleteButton;
+    @FXML
+    private MFXButton cancelButton;
     @FXML
     private Label status;
     @FXML
@@ -120,6 +134,7 @@ public class BackupsController {
                         backup.kind() == Kind.REPLACED_WORLD ? "fas-folder" : "fas-box-archive", 14));
             }
         });
+        cancelButton.managedProperty().bind(cancelButton.visibleProperty());
         // The buttons must never act on a selection that has just changed or disappeared.
         backups.getSelectionModel().selectedItemProperty().addListener(selection -> refreshState());
         mode.setConverter(new DisplayConverter<>(value -> texts.get("backups.auto.mode." + value)));
@@ -213,7 +228,7 @@ public class BackupsController {
     void show(Server newServer) {
         server = newServer;
         automaticPossible = true;
-        status.setText("");
+        message = "";
         showSchedule();
         showResult(server.automaticBackups().result());
         // Measuring can take a while, and the backups of another server must not stay in the list meanwhile.
@@ -226,17 +241,14 @@ public class BackupsController {
         if (server == null) {
             return;
         }
-        // An older refresh can finish later, and would bring back what has been deleted since.
-        int current = ++refreshes;
+        stopReading();
         Server target = server;
-        context.background().run(
+        checking = context.background().run(
                 target::allowsBackupWhileRunning, possible -> {
-                    if (current == refreshes) {
-                        automaticPossible = possible;
-                        showMode();
-                        showResult(server.automaticBackups().result());
-                        refreshState();
-                    }
+                    automaticPossible = possible;
+                    showMode();
+                    showResult(server.automaticBackups().result());
+                    refreshState();
                 }, error -> {
                     try (var _ = LogScope.of(target.profile())) {
                         LOG.error("The backups were not read", error);
@@ -244,18 +256,28 @@ public class BackupsController {
                 }
         );
         Path directory = server.profile().directoryPath();
-        context.background().run(
-                () -> Backups.list(directory), found -> {
-                    if (current == refreshes) {
-                        showBackups(found, "backups.none");
-                    }
-                }, error -> {
-                    if (current == refreshes) {
-                        showBackups(List.of(), "backups.none");
-                        status.setText(texts.describe(target.profile(), error));
-                    }
+        listing = context.background().run(
+                () -> Backups.list(directory), found -> showBackups(found, "backups.none"), error -> {
+                    showBackups(List.of(), "backups.none");
+                    message = texts.describe(target.profile(), error);
+                    refreshState();
                 }
         );
+    }
+
+    /**
+     * An older reading could end later, and would bring back what has been deleted since.
+     */
+    private void stopReading() {
+        Stream.of(checking, listing).filter(Objects::nonNull).forEach(Background.Task::cancel);
+    }
+
+    /**
+     * Ignores this view from now on. Work with backups goes on, and its errors are still shown.
+     */
+    void dispose() {
+        stopReading();
+        server = null;
     }
 
     private void showBackups(List<Backup> found, String placeholder) {
@@ -321,6 +343,9 @@ public class BackupsController {
     }
 
     void refreshState() {
+        if (server == null) {
+            return;
+        }
         AutomaticBackups automatic = server.automaticBackups();
         AutomaticBackups.Result result = automatic.result();
         if (result != shownResult) {
@@ -328,7 +353,11 @@ public class BackupsController {
             refresh();
         }
         next.setText(describeNext(automatic));
-        boolean working = server.isBusy();
+        // Possibly from before another server was selected or the language was changed.
+        boolean waiting = waiting().isPresent();
+        cancelButton.setVisible(waiting);
+        status.setText(waiting ? texts.get("work.waiting") : message);
+        boolean working = waiting || server.isBusy();
         createButton.setDisable(working);
         Backup selected = backups.getSelectionModel().getSelectedItem();
         restoreButton.setDisable(working || server.process().state().isActive()
@@ -336,11 +365,24 @@ public class BackupsController {
         deleteButton.setDisable(working || selected == null);
     }
 
+    private Optional<Background.Task> waiting() {
+        return context.background().waiting(Background.Load.FILES, server);
+    }
+
+    /**
+     * Only possible before the work has begun, because an interruption could damage a world.
+     */
+    @FXML
+    void cancel() {
+        waiting().ifPresent(Background.Task::cancelWaiting);
+        refreshState();
+    }
+
     @FXML
     void create() {
         Server target = server;
         run(
-                target, "backups.running", () -> WorldBackup.create(target),
+                target, Background.Load.FILES, "backups.running", () -> WorldBackup.create(target),
                 file -> texts.get("backups.done", file.getFileName())
         );
     }
@@ -368,12 +410,29 @@ public class BackupsController {
             confirmOverwriting(target, backup);
         } else {
             run(
-                    target, "backups.restoring", () -> {
-                        WorldBackup.restore(target, backup.file());
-                        return null;
-                    }, result -> texts.get("backups.restored")
+                    target, Background.Load.FILES, "backups.restoring", unchanged(
+                            target, () -> {
+                                WorldBackup.restore(target, backup.file());
+                                return null;
+                            }
+                    ), result -> texts.get("backups.restored")
             );
         }
+    }
+
+    /**
+     * Refuses work that waited while the server was started or got another folder, because the user has agreed to
+     * replace an older world. A server that is still running refuses it by itself.
+     */
+    private static <T> Callable<T> unchanged(Server target, Callable<T> work) {
+        Optional<Instant> start = target.process().lastStart();
+        Path directory = target.profile().directoryPath();
+        return () -> {
+            if (!target.process().lastStart().equals(start) || !target.profile().directoryPath().equals(directory)) {
+                throw new UserException("error.backup.changed");
+            }
+            return work.call();
+        };
     }
 
     private RadioButton choice(String id, String key, ToggleGroup group) {
@@ -387,15 +446,24 @@ public class BackupsController {
     private void confirmOverwriting(Server target, Backup backup) {
         context.background().run(
                 () -> Backups.currentWorld(target.profile().directoryPath()), world -> {
+                    if (server == null) {
+                        // The window has another language now.
+                        return;
+                    }
                     if (context.dialogs().confirmIrreversible(
                             texts.get("backups.overwrite.confirm", world, backup.file().getFileName()),
                             texts.get("backups.overwrite")
                     )) {
                         run(
                                 target,
+                                Background.Load.FILES,
                                 "backups.restoring",
-                                () -> WorldBackup.restoreAndDeleteCurrent(target, backup.file()),
-                                left -> texts.get(left.isEmpty() ? "backups.overwritten" : "backups.overwritten.partly"),
+                                unchanged(
+                                        target, () -> WorldBackup.restoreAndDeleteCurrent(target, backup.file())
+                                ),
+                                left -> texts.get(
+                                        left.isEmpty() ? "backups.overwritten" : "backups.overwritten.partly"
+                                ),
                                 left -> {
                                     if (!left.isEmpty()) {
                                         context.dialogs().info(
@@ -420,7 +488,7 @@ public class BackupsController {
                 texts.get("backups.delete")
         )) {
             run(
-                    target, "backups.deleting", () -> {
+                    target, Background.Load.LIGHT, "backups.deleting", () -> {
                         WorldBackup.delete(target, backup.file());
                         return null;
                     }, result -> texts.get("backups.deleted", name)
@@ -428,9 +496,11 @@ public class BackupsController {
         }
     }
 
-    private <T> void run(Server target, String progressKey, Callable<T> work, Function<T, String> message) {
+    private <T> void run(
+            Server target, Background.Load load, String progressKey, Callable<T> work, Function<T, String> done
+    ) {
         run(
-                target, progressKey, work, message, result -> {
+                target, load, progressKey, work, done, result -> {
                 }
         );
     }
@@ -439,27 +509,29 @@ public class BackupsController {
      * @param next what to do after the message is shown and the list is updated, such as opening a dialog
      */
     private <T> void run(
-            Server target, String progressKey, Callable<T> work, Function<T, String> message,
+            Server target, Background.Load load, String progressKey, Callable<T> work, Function<T, String> done,
             Consumer<T> next
     ) {
-        status.setText(texts.get(progressKey));
-        refreshState();
+        if (server == target) {
+            message = texts.get(progressKey);
+        }
         context.background().run(
-                work,
+                load, target, work,
                 result -> {
-                    finish(target, message.apply(result));
+                    finish(target, done.apply(result));
                     next.accept(result);
                 },
                 error -> {
                     finish(target, "");
                     context.dialogs().error(target.profile(), error);
                 }
-        );
+        ).onCanceled(() -> finish(target, ""));
+        refreshState();
     }
 
-    private void finish(Server target, String message) {
+    private void finish(Server target, String result) {
         if (server == target) {
-            status.setText(message);
+            message = result;
             refresh();
             refreshState();
         }

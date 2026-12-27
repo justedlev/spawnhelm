@@ -105,9 +105,9 @@ final class ClientImportDialog extends TransferDialog<ClientImportDialog.Importe
      */
     private Thread interruptible;
     /**
-     * Compared by identity, so that the result of an older request is ignored.
+     * Reads the client or loads the versions, and is canceled by the next one. Null before the first one.
      */
-    private Object request;
+    private Background.Task reading;
     private ClientContent content;
     private Offer offer;
     private boolean filling;
@@ -150,7 +150,7 @@ final class ClientImportDialog extends TransferDialog<ClientImportDialog.Importe
         type.valueProperty().addListener((property, old, chosen) -> load());
         version.valueProperty().addListener((property, old, chosen) -> describePlan());
         copyMods.selectedProperty().addListener((property, old, selected) -> describePlan());
-        setOnHidden(event -> request = null);
+        setOnHidden(event -> stopReading());
         setPossible(false);
         showStatus(texts.get("client.choose"));
         showContent();
@@ -273,32 +273,32 @@ final class ClientImportDialog extends TransferDialog<ClientImportDialog.Importe
         content = null;
         offer = null;
         showContent();
-        Object current = begin(texts.get("client.reading"));
-        context.background().run(
+        prepareReading(texts.get("client.reading"));
+        reading = context.background().run(
                 () -> ClientContent.of(client), result -> {
-                    if (request == current) {
-                        content = result;
-                        showContent();
-                        chooseWorld();
-                    }
-                }, error -> fail(current, error)
+                    content = result;
+                    showContent();
+                    chooseWorld();
+                }, this::fail
         );
     }
 
-    private Object begin(String message) {
-        request = new Object();
+    private void prepareReading(String message) {
+        stopReading();
         setPossible(false);
         showStatus(message);
-        return request;
     }
 
-    private void fail(Object current, Throwable error) {
-        if (request == current) {
-            request = null;
-            showStatus(texts.describe(error));
-            // The button repeats the step that failed. Another folder has to be chosen if the client was not read.
-            setPossible(content != null);
+    private void stopReading() {
+        if (reading != null) {
+            reading.cancel();
         }
+    }
+
+    private void fail(Throwable error) {
+        showStatus(texts.describe(error));
+        // The button repeats the step that failed. Another folder has to be chosen if the client was not read.
+        setPossible(content != null);
     }
 
     private void showContent() {
@@ -396,8 +396,8 @@ final class ClientImportDialog extends TransferDialog<ClientImportDialog.Importe
         }
         ClientContent client = content;
         ServerType chosen = type.getValue();
-        Object current = begin(texts.get("create.loading"));
-        context.background().run(
+        prepareReading(texts.get("create.loading"));
+        reading = context.background().run(
                 () -> {
                     List<Version> versions = chosen.source(context).versions();
                     List<Version> published = chosen == ServerType.VANILLA ? versions : context.catalog().versions();
@@ -405,12 +405,10 @@ final class ClientImportDialog extends TransferDialog<ClientImportDialog.Importe
                             ? null : ClientScan.of(client.folder(), new GameSetup(loader(chosen), ""));
                     return new Offer(versions, published, mods);
                 }, result -> {
-                    if (request == current) {
-                        offer = result;
-                        showStatus("");
-                        showOffer();
-                    }
-                }, error -> fail(current, error)
+                    offer = result;
+                    showStatus("");
+                    showOffer();
+                }, this::fail
         );
     }
 
@@ -603,7 +601,7 @@ final class ClientImportDialog extends TransferDialog<ClientImportDialog.Importe
         );
         Path undecided = Optional.of(content.folder()).filter(path -> isUndecided()).orElse(null);
         run(
-                texts.get("client.checking"), progress -> {
+                Background.Load.DOWNLOADS, texts.get("client.checking"), progress -> {
                     try {
                         ClientImport.Result result =
                                 work.create(context.manager(), serverName, directory, new Steps(progress));

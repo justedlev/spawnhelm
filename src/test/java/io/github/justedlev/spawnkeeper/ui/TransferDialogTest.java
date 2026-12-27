@@ -58,9 +58,11 @@ class TransferDialogTest {
     private ServerManager manager;
     private Server server;
     private TransferDialog<?> dialog;
+    private Background background;
 
     @BeforeEach
     void setUp() throws Exception {
+        background = new Background(workers);
         manager = new ServerManager(AppStorage.inHome(temporary.resolve("home")), Configuration.defaults());
         Path folder = Files.createDirectory(temporary.resolve("First"));
         server = manager.add(ServerProfile.create("First", FakeServer.createJar(folder)));
@@ -84,7 +86,7 @@ class TransferDialogTest {
         );
         return new UiContext(
                 Configuration.defaults(), manager, temporary.resolve("servers"), null, null,
-                new Background(workers), texts, new Dialogs(null, texts, themes), address -> {
+                background, texts, new Dialogs(null, texts, themes), address -> {
         }, language -> {
         }, Map.of(), shortcuts -> {
         }, true, wrap -> {
@@ -243,6 +245,60 @@ class TransferDialogTest {
     }
 
     /**
+     * Work that has not begun must not look like it is running, and closes with the dialog.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "ru"})
+    void showsThatWorkIsWaiting(String language) throws Exception {
+        Texts texts = new Texts(language);
+        CountDownLatch finish = new CountDownLatch(1);
+        CountDownLatch end = new CountDownLatch(1);
+        TestWindow.onInterface(() -> {
+            for (int i = 0; i < 2; i++) {
+                background.run(
+                        Background.Load.FILES, null, () -> {
+                            finish.await();
+                            return null;
+                        }, result -> {
+                        }, error -> {
+                        }
+                );
+            }
+            return null;
+        });
+        ControlledDialog canceled = show(() -> new ControlledDialog(
+                context(texts), progress -> {
+            throw new AssertionError("The work has begun");
+        }
+        ));
+        press(ButtonBar.ButtonData.OK_DONE);
+        assertEquals(texts.get("work.waiting"), TestWindow.onInterface(this::status));
+        assertFalse(TestWindow.onInterface(this::isProgressVisible));
+        press(ButtonBar.ButtonData.CANCEL_CLOSE);
+        assertFalse(TestWindow.onInterface(canceled::isShowing));
+        assertNull(canceled.getResult());
+        assertFalse(background.hasWaiting());
+
+        ControlledDialog waiting = show(() -> new ControlledDialog(
+                context(texts), progress -> {
+            end.await();
+            return "done";
+        }
+        ));
+        press(ButtonBar.ButtonData.OK_DONE);
+        assertEquals(texts.get("work.waiting"), TestWindow.onInterface(this::status));
+        finish.countDown();
+        TestWindow.awaitTrue("The work did not begin", () -> isProgressVisible() && status().equals("Working"));
+        end.countDown();
+        TestWindow.awaitTrue("The dialog is still open", () -> !waiting.isShowing());
+        assertEquals("done", waiting.getResult());
+    }
+
+    private boolean isProgressVisible() {
+        return dialog.getDialogPane().lookup("#transferProgress").isVisible();
+    }
+
+    /**
      * A server that is already in the list must also appear in the window.
      */
     @Test
@@ -272,7 +328,7 @@ class TransferDialogTest {
 
         @Override
         void begin() {
-            run("Working", work);
+            run(Background.Load.FILES, "Working", work);
         }
     }
 }

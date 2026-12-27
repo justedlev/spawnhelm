@@ -263,6 +263,13 @@ public class SettingsController {
     }
 
     /**
+     * Ignores this view from now on. A deletion goes on, and its error is still shown.
+     */
+    void dispose() {
+        server = null;
+    }
+
+    /**
      * Deletes the server with its files. {@link MainController} notices when it has left the list.
      */
     void delete() {
@@ -273,7 +280,10 @@ public class SettingsController {
         Server target = server;
         context.background().run(
                 () -> context.manager().inspectFiles(target), contents -> {
-                    if (context.dialogs().confirmIrreversible(describe(target, contents), texts.get("delete.action"))) {
+                    // Without a server, the window has another language now.
+                    if (server != null && context.dialogs().confirmIrreversible(
+                            describe(target, contents), texts.get("delete.action")
+                    )) {
                         delete(target, contents);
                     } else {
                         deleting = false;

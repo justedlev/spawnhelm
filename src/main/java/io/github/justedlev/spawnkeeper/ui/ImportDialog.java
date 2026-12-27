@@ -142,7 +142,7 @@ final class ImportDialog extends TransferDialog<Server> {
             return;
         }
         run(
-                texts.get("import-file.running"), progress -> ServerTransfer.importFrom(
+                Background.Load.FILES, texts.get("import-file.running"), progress -> ServerTransfer.importFrom(
                         archive, context.manager(), serverName, directory, ramLimitMb, progress)
         );
     }

@@ -25,10 +25,14 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -44,6 +48,8 @@ class ExitStepsTest {
 
     private final Texts texts = new Texts("en");
     private final AtomicInteger ends = new AtomicInteger();
+    private final ExecutorService workers = Executors.newCachedThreadPool();
+    private final Background background = new Background(workers);
     private Server server;
     private ExitSteps exit;
 
@@ -58,7 +64,7 @@ class ExitStepsTest {
         server = manager.add(ServerProfile.create("First", jar));
         exit = TestWindow.onInterface(() ->
                 new ExitSteps(
-                        manager, new Dialogs(
+                        manager, background, new Dialogs(
                         new Stage(), texts,
                         new Themes(
                                 Theme.DARK, new SimpleObjectProperty<>(ColorScheme.DARK), theme -> {
@@ -71,8 +77,43 @@ class ExitStepsTest {
 
     @AfterEach
     void stopServer() throws Exception {
+        workers.shutdownNow();
         server.process().kill();
         awaitState(ServerState.STOPPED);
+    }
+
+    /**
+     * It would otherwise fail when its turn comes, and its error would keep the window open.
+     */
+    @Test
+    void exitDropsWaitingWork() throws Exception {
+        startServer();
+        CountDownLatch finish = new CountDownLatch(1);
+        AtomicInteger begun = new AtomicInteger();
+        AtomicInteger canceled = new AtomicInteger();
+        List<Background.Task> waiting = TestWindow.onInterface(() -> Stream.generate(() -> {
+            Background.Task task = background.run(
+                    Background.Load.FILES, null, () -> {
+                        begun.incrementAndGet();
+                        finish.await();
+                        return null;
+                    }, result -> {
+                    }, error -> {
+                    }
+            );
+            task.onCanceled(canceled::incrementAndGet);
+            return task;
+        }).limit(3).filter(Background.Task::isWaiting).toList());
+        assertEquals(1, waiting.size());
+
+        assertFalse(requestAndAnswer("action.cancel"));
+        assertTrue(waiting.getFirst().isWaiting());
+        assertTrue(requestAndAnswer("exit.stop"));
+        assertTrue(waiting.getFirst().isCanceled());
+        assertFalse(background.hasWaiting());
+        finish.countDown();
+        TestWindow.awaitTrue("The view was not told", () -> canceled.get() == 1);
+        assertEquals(2, begun.get());
     }
 
     @Test

@@ -34,8 +34,6 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
-import java.util.concurrent.Future;
-import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
@@ -49,10 +47,16 @@ public class ModsController {
      */
     private Overview overview;
     private boolean loaded;
-    private Future<?> work;
+    /**
+     * The work that the progress belongs to, or null.
+     */
+    private Background.Task work;
+    /**
+     * What the work does. Empty if there is none.
+     */
+    private String message = "";
     private boolean idle = true;
     private boolean changing;
-    private Runnable onCancel;
     private File lastClientFolder;
 
     @FXML
@@ -102,7 +106,7 @@ public class ModsController {
             // An installation goes on when another server is selected.
             finish();
         } else {
-            cancel();
+            cancelWork();
         }
         server = newServer;
         overview = null;
@@ -136,13 +140,19 @@ public class ModsController {
     }
 
     void refreshState() {
+        if (server == null) {
+            return;
+        }
         boolean active = server.process().state().isActive();
-        boolean blocked = !idle || overview == null || active || server.isBusy();
+        // Possibly from before another server was selected or the language was changed.
+        boolean waiting = waiting().isPresent();
+        boolean working = !idle || waiting;
+        boolean blocked = working || overview == null || active || server.isBusy();
         // Without the catalog, an installed mod could be added a second time.
         addButton.setDisable(blocked || overview.problem() != null);
         updateButton.setDisable(blocked || overview.updates().isEmpty());
-        reloadButton.setDisable(!idle);
-        syncButton.setDisable(!idle || overview == null || overview.problem() != null || overview.mods().isEmpty());
+        reloadButton.setDisable(working);
+        syncButton.setDisable(working || overview == null || overview.problem() != null || overview.mods().isEmpty());
         // The buttons in the rows cannot be seen in this state, so they do not have to be updated one by one.
         boolean wasDisabled = modList.getProperties().containsKey("blocked");
         if (blocked != wasDisabled) {
@@ -153,9 +163,30 @@ public class ModsController {
             }
             modList.refresh();
         }
-        if (idle && overview != null) {
-            status.setText(active ? texts.get("catalog.stop-first") : "");
+        progressRow.setVisible(working);
+        progress.setVisible(!waiting);
+        if (waiting) {
+            status.setText(texts.get("work.waiting"));
+        } else if (!idle) {
+            status.setText(message);
+        } else {
+            status.setText(active && overview != null ? texts.get("catalog.stop-first") : "");
         }
+    }
+
+    private Optional<Background.Task> waiting() {
+        return context.background().waiting(Background.Load.DOWNLOADS, server);
+    }
+
+    /**
+     * Stops reading, and ignores this view from now on. Mods that are being changed go on, and errors are still shown.
+     */
+    void dispose() {
+        if (!changing) {
+            cancelWork();
+        }
+        finish();
+        server = null;
     }
 
     @FXML
@@ -207,7 +238,13 @@ public class ModsController {
                             texts.get("catalog.confirm.title"), new InstallPlanPane(texts, plan),
                             texts.get("catalog.confirm.action"), new SimpleBooleanProperty(false)
                     )) {
-                        change("catalog.installing", () -> context.mods().apply(target, plan, this::showProgress));
+                        change(
+                                "catalog.installing", Background.Load.DOWNLOADS, () -> {
+                                    context.mods().apply(target, plan, this::showProgress);
+                                    return null;
+                                }, result -> {
+                                }
+                        );
                     }
                 }, error -> context.dialogs().error(server.profile(), error)
         );
@@ -268,7 +305,8 @@ public class ModsController {
                     )) {
                         List<ClientSync.Item> chosen = pane.chosen();
                         change(
-                                "catalog.sync.running", () -> service.apply(target, plan, chosen, this::showProgress),
+                                "catalog.sync.running", Background.Load.DOWNLOADS,
+                                () -> service.apply(target, plan, chosen, this::showProgress),
                                 kept -> context.dialogs().info(
                                         kept.map(moved -> texts.get("catalog.sync.done.replaced", chosen.size(), moved))
                                                 .orElseGet(() -> texts.get("catalog.sync.done", chosen.size())))
@@ -288,92 +326,73 @@ public class ModsController {
                 dependents.stream().map(InstalledMod::title).distinct().collect(Collectors.joining(", "))
         );
         if (context.dialogs().confirm(message, texts.get("catalog.remove"))) {
-            change("catalog.removing", () -> context.mods().remove(target, mod));
+            change(
+                    "catalog.removing", Background.Load.LIGHT, () -> {
+                        context.mods().remove(target, mod);
+                        return null;
+                    }, result -> {
+                    }
+            );
         }
     }
 
-    private interface Change {
-        void run() throws Exception;
-    }
-
     /**
-     * Changes the mods and shows the result, also after an error, because the folder may have changed.
+     * Changes the mods and shows the result, also after an error or a cancellation, because the folder may have
+     * changed.
      */
-    private void change(String messageKey, Change change) {
-        change(
-                messageKey, () -> {
-                    change.run();
-                    return null;
-                }, result -> {
-                }
-        );
-    }
-
-    private <T> void change(String messageKey, Callable<T> change, Consumer<T> onSuccess) {
+    private <T> void change(String messageKey, Background.Load load, Callable<T> change, Consumer<T> onSuccess) {
         Server target = server;
-        boolean[] cancelled = new boolean[1];
-        onCancel = () -> cancelled[0] = true;
-        start(
-                messageKey, change, (result, current) -> {
-                    changed(target, current);
+        Background.Task[] started = new Background.Task[1];
+        started[0] = context.background().run(
+                load, target, change, result -> {
+                    changed(target, started[0]);
                     onSuccess.accept(result);
-                }, (error, current) -> {
-                    changed(target, current);
-                    if (!cancelled[0]) {
-                        context.dialogs().error(target.profile(), error);
-                    }
+                }, error -> {
+                    changed(target, started[0]);
+                    context.dialogs().error(target.profile(), error);
                 }
         );
+        started[0].onCanceled(() -> changed(target, started[0]));
+        start(messageKey, started[0]);
         changing = true;
     }
 
-    private void changed(Server target, boolean current) {
-        // After a cancellation, or if another server was shown meanwhile, the task is not the current one.
-        if (current || server == target && idle && loaded) {
-            reload();
-        }
-    }
-
-    /**
-     * Runs a task that only reads. Its result is ignored after a cancellation.
-     */
-    private <T> void run(String messageKey, Callable<T> task, Consumer<T> onSuccess, Consumer<Throwable> onError) {
-        start(
-                messageKey, task, (result, current) -> {
-                    if (current) {
-                        onSuccess.accept(result);
-                    }
-                }, (error, current) -> {
-                    if (current) {
-                        onError.accept(error);
-                    }
-                }
-        );
-    }
-
-    private <T> void start(
-            String messageKey, Callable<T> task, BiConsumer<T, Boolean> onSuccess,
-            BiConsumer<Throwable, Boolean> onError
-    ) {
-        idle = false;
-        status.setText(texts.get(messageKey));
-        progress.setProgress(MFXProgressBar.INDETERMINATE_PROGRESS);
-        progressRow.setVisible(true);
-        Future<?>[] started = new Future<?>[1];
-        started[0] = context.background().run(
-                task, result -> end(started[0], result, onSuccess),
-                error -> end(started[0], error, onError)
-        );
-        work = started[0];
-        refreshState();
-    }
-
-    private <T> void end(Future<?> ended, T result, BiConsumer<T, Boolean> handler) {
+    private void changed(Server target, Background.Task ended) {
         boolean current = work == ended;
         if (current) {
             finish();
         }
-        handler.accept(result, current);
+        // After a cancellation, or if another server was shown meanwhile, the task is not the current one.
+        if (current || server == target && idle && loaded) {
+            reload();
+        }
+        refreshState();
+    }
+
+    /**
+     * Runs a task that only reads. Nothing follows after a cancellation.
+     */
+    private <T> void run(String messageKey, Callable<T> task, Consumer<T> onSuccess, Consumer<Throwable> onError) {
+        start(
+                messageKey, context.background().run(
+                        task, result -> {
+                            finish();
+                            onSuccess.accept(result);
+                            refreshState();
+                        }, error -> {
+                            finish();
+                            onError.accept(error);
+                            refreshState();
+                        }
+                )
+        );
+    }
+
+    private void start(String messageKey, Background.Task started) {
+        idle = false;
+        work = started;
+        message = texts.get(messageKey);
+        progress.setProgress(MFXProgressBar.INDETERMINATE_PROGRESS);
         refreshState();
     }
 
@@ -381,18 +400,21 @@ public class ModsController {
         work = null;
         idle = true;
         changing = false;
-        onCancel = null;
+        message = "";
         status.setText("");
         progressRow.setVisible(false);
     }
 
     @FXML
     void cancel() {
+        // Work that has been waiting since another server was shown is not the current one.
+        waiting().filter(task -> task != work).ifPresentOrElse(Background.Task::cancel, this::cancelWork);
+        refreshState();
+    }
+
+    private void cancelWork() {
         if (work != null) {
-            work.cancel(true);
-            if (onCancel != null) {
-                onCancel.run();
-            }
+            work.cancel();
             finish();
             loaded = overview != null;
             if (!loaded) {

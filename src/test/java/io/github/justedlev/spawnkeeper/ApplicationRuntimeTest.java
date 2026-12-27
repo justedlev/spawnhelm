@@ -9,6 +9,7 @@ import io.github.justedlev.spawnkeeper.server.FakeServer;
 import io.github.justedlev.spawnkeeper.server.Server;
 import io.github.justedlev.spawnkeeper.server.ServerState;
 import io.github.justedlev.spawnkeeper.server.WorldBackup;
+import io.github.justedlev.spawnkeeper.ui.Background;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -25,11 +26,14 @@ import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -161,6 +165,61 @@ class ApplicationRuntimeTest {
         assertEquals(1, log(server).stream().filter("> stop"::equals).count());
         assertTrue(log(server).contains("[Spawnkeeper] Exit code: 0"));
         assertFalse(isReserved());
+    }
+
+    @Test
+    void waitingWorkIsDroppedAtEnd() throws Exception {
+        start(LONG, LONG);
+        List<Server> servers = List.of(add("first"), add("second"), add("third"));
+        List<String> reports = new CopyOnWriteArrayList<>();
+        CountDownLatch begun = new CountDownLatch(2);
+        // Runs what the interface would do on the same thread.
+        Background background = new Background(runtime.workers(), Runnable::run);
+        for (Server server : servers) {
+            background.run(
+                    Background.Load.FILES, server, () -> server.whileStopped(() -> {
+                        begun.countDown();
+                        finish.await();
+                        return server.profile().name();
+                    }), reports::add, error -> reports.add(error.toString())
+            );
+        }
+        begun.await();
+        assertFalse(servers.getLast().isBusy());
+        var closed = CompletableFuture.runAsync(runtime::close);
+        await(() -> runtime.workers().isShutdown());
+        assertFalse(closed.isDone());
+        finish.countDown();
+        closed.get();
+        assertEquals(List.of("first", "second"), reports.stream().sorted().toList());
+        assertFalse(servers.getLast().isBusy());
+        assertTrue(runtime.workers().isTerminated());
+        assertFalse(isReserved());
+    }
+
+    @Test
+    void normalEndLeavesNoThreads() throws Exception {
+        // Threads of earlier tests can still be ending.
+        Set<Thread> earlier = monitorThreads().collect(Collectors.toSet());
+        start(LONG, LONG);
+        List<Thread> started = monitorThreads().filter(thread -> !earlier.contains(thread)).toList();
+        assertEquals(1, started.size());
+        Background background = new Background(runtime.workers(), Runnable::run);
+        CountDownLatch begun = new CountDownLatch(1);
+        // Stands in for a download, which does not end by itself.
+        background.run(
+                Background.Load.DOWNLOADS, null, () -> {
+                    begun.countDown();
+                    finish.await();
+                    return null;
+                }, result -> {
+                }, error -> {
+                }
+        );
+        begun.await();
+        runtime.close();
+        assertTrue(runtime.workers().isTerminated());
+        started.getFirst().join();
     }
 
     /**
@@ -297,9 +356,12 @@ class ApplicationRuntimeTest {
     }
 
     private static long monitors() {
+        return monitorThreads().count();
+    }
+
+    private static Stream<Thread> monitorThreads() {
         return Thread.getAllStackTraces().keySet().stream()
-                .filter(thread -> thread.getName().equals("resource-usage"))
-                .count();
+                .filter(thread -> thread.getName().equals("resource-usage"));
     }
 
     private void create(Duration work, Duration servers) {

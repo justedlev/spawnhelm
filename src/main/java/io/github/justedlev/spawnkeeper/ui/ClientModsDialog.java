@@ -34,7 +34,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.Future;
 import java.util.stream.Collectors;
 
 /**
@@ -62,7 +61,8 @@ final class ClientModsDialog extends Dialog<Void> {
     private final Map<CheckBoxTreeItem<String>, ModFile> items = new LinkedHashMap<>();
     private ClientScan scan;
     private CopyPlan plan;
-    private Future<?> scanning;
+    private Background.Task scanning;
+    private Background.Task copying;
 
     ClientModsDialog(UiContext context, Server server) {
         this(context, server, null);
@@ -98,7 +98,11 @@ final class ClientModsDialog extends Dialog<Void> {
         );
         setOnHidden(event -> {
             if (scanning != null) {
-                scanning.cancel(true);
+                scanning.cancel();
+            }
+            // A copy that has begun is not canceled: it ends by itself, and its result is still shown.
+            if (copying != null) {
+                copying.cancelWaiting();
             }
         });
         setBusy(false);
@@ -316,9 +320,11 @@ final class ClientModsDialog extends Dialog<Void> {
         List<ModFile> files = plan.files();
         setBusy(true);
         status.setText(texts.get("mods.copying"));
-        // Not cancelled when the dialog is closed: the copy ends by itself, and its result is still shown.
-        context.background().run(
-                () -> ModCopy.copy(server, files), result -> {
+        copying = context.background().run(
+                Background.Load.FILES, null, () -> {
+                    Platform.runLater(this::showCopying);
+                    return ModCopy.copy(server, files);
+                }, result -> {
                     close();
                     String message = texts.get("mods.copied", result.copied().size());
                     String text = result.skipped().isEmpty() ? message : message + "\n\n"
@@ -334,6 +340,17 @@ final class ClientModsDialog extends Dialog<Void> {
                     context.dialogs().error(server.profile(), error);
                 }
         );
+        if (copying.isWaiting()) {
+            progress.setVisible(false);
+            status.setText(texts.get("work.waiting"));
+        }
+    }
+
+    private void showCopying() {
+        if (!progress.isVisible()) {
+            progress.setVisible(true);
+            status.setText(texts.get("mods.copying"));
+        }
     }
 
     private void setBusy(boolean busy) {
