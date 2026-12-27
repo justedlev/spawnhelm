@@ -4,6 +4,7 @@ import io.github.justedlev.spawnkeeper.files.AppStorage;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.net.URI;
@@ -42,7 +43,7 @@ class ConfigurationTest {
                         URI.create("https://api.github.com/repos/justedlev/spawnkeeper/releases?per_page=20"),
                         Duration.ofSeconds(30), Duration.ofSeconds(15), Duration.ofSeconds(60), Duration.ofHours(1),
                         3, Duration.ofMinutes(10), 5000, Duration.ofSeconds(1), Duration.ofSeconds(10),
-                        "latest.log", 1024 * 1024, 10, Configuration.LogLevel.INFO
+                        "latest.log", 1024 * 1024, 30, 20L * 1024 * 1024, Configuration.LogLevel.INFO
                 ), Configuration.defaults()
         );
     }
@@ -82,13 +83,13 @@ class ConfigurationTest {
                     "service.paper.url=https://a b/secret", "service.paper.url="}
     )
     void reportsWrongValuesAndUsesDefaults(String line) {
-        Configuration.Loaded loaded = Configuration.parse(line + "\nlog.files=5\n");
+        Configuration.Loaded loaded = Configuration.parse(line + "\nlog.file-size-kb=64\n");
         assertEquals(1, loaded.problems().size());
         String problem = loaded.problems().get(0);
         assertTrue(problem.contains(line.substring(0, line.indexOf('='))), problem);
         // The log can become public.
         assertFalse(problem.contains("secret"), problem);
-        assertEquals(5, loaded.configuration().logFiles());
+        assertEquals(64 * 1024, loaded.configuration().logFileSize());
         assertEquals(Configuration.defaults().consoleLines(), loaded.configuration().consoleLines());
         assertEquals(Configuration.defaults().automaticRestarts(), loaded.configuration().automaticRestarts());
         assertEquals(Configuration.defaults().paper(), loaded.configuration().paper());
@@ -115,7 +116,7 @@ class ConfigurationTest {
 
     @ParameterizedTest
     @ValueSource(
-            strings = {"spawnkeeper.log", " my log.txt ", "log", ".hidden", "100% [a+b] (c)$&{d}.log", "log.1.txt",
+            strings = {"spawnkeeper.log", " my log.txt ", "log", ".hidden", "100% [a+b] (c)$&d.log", "log.1.txt",
                     "servers.json.log", "console.log", "com10.log", "null.log", "2026-01-15",
                     "latest.log.1", "spawnkeeper-2026.log", "my-spawnkeeper-2026-01-15-1.log"}
     )
@@ -137,7 +138,7 @@ class ConfigurationTest {
                     "spawnkeeper.lock", "spawnkeeper.properties", "spawnkeeper.0.log", "Spawnkeeper.1.LOG",
                     "spawnkeeper-2026-01-15-1.log.gz", "Spawnkeeper-2026-01-15-12.LOG",
                     "spawnkeeper-2026-01-15-1.log.gz.tmp", "spawnkeeper-2026-01-15-1.log.txt",
-                    "${hostName}.log", "secret\\u0000.log", "secret\\n.log", "secret\\u007F.log",
+                    "${hostName}.log", "{secret}.log", "secret{.log", "secret}.log", "secret\\u0000.log", "secret\\n.log", "secret\\u007F.log",
                     "secret.log\\u2003"}
     )
     void usesDefaultForWrongNameOfLogFile(String value) {
@@ -162,23 +163,37 @@ class ConfigurationTest {
         assertEquals("latest.log", loaded.configuration().logFileName());
     }
 
-    @Test
-    void limitsNumberOfArchives() {
-        assertEquals(1, Configuration.parse("logging.files=1").configuration().logFiles());
-        assertEquals(100, Configuration.parse("logging.files=100").configuration().logFiles());
-        for (String wrong : List.of("0", "101")) {
-            Configuration.Loaded loaded = Configuration.parse("logging.files=" + wrong);
-            assertEquals(1, loaded.problems().size());
-            assertEquals(10, loaded.configuration().logFiles());
+    @ParameterizedTest
+    @CsvSource({"history-days, 1, 365", "total-size-mb, 10, 10000"})
+    void limitsArchives(String name, int lowest, int highest) {
+        for (int allowed : List.of(lowest, highest)) {
+            assertEquals(List.of(), Configuration.parse("logging." + name + "=" + allowed).problems());
         }
+        for (int wrong : List.of(lowest - 1, highest + 1)) {
+            Configuration.Loaded loaded = Configuration.parse("logging." + name + "=" + wrong);
+            assertEquals(1, loaded.problems().size());
+            assertEquals(Configuration.defaults(), loaded.configuration());
+        }
+        // More bytes than an int can count.
+        assertEquals(10_000L * 1024 * 1024, Configuration.parse("logging.total-size-mb=10000").configuration()
+                .logTotalSize());
+    }
+
+    /**
+     * Version 1.2.0 and earlier had a number of files.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"log.files", "logging.files"})
+    void reportsRemovedSetting(String name) {
+        Configuration.Loaded loaded = Configuration.parse(name + "=5");
+        assertEquals(List.of("spawnkeeper.properties: unknown setting " + name), loaded.problems());
     }
 
     @Test
     void readsOldNamesOfLogSettings() {
-        Configuration.Loaded old = Configuration.parse("log.level=DEBUG\nlog.files=5\nlog.file-size-kb=64\n");
+        Configuration.Loaded old = Configuration.parse("log.level=DEBUG\nlog.file-size-kb=64\n");
         assertEquals(List.of(), old.problems());
         assertEquals(Configuration.LogLevel.DEBUG, old.configuration().logLevel());
-        assertEquals(5, old.configuration().logFiles());
         assertEquals(64 * 1024, old.configuration().logFileSize());
         Configuration.Loaded both = Configuration.parse("log.level=DEBUG\nlogging.level=WARN\n");
         assertEquals(Configuration.LogLevel.WARN, both.configuration().logLevel());
@@ -196,11 +211,11 @@ class ConfigurationTest {
         assertEquals(Configuration.defaults(), Configuration.load(directory).configuration());
         assertEquals(1, Configuration.load(directory).problems().size());
         Path file = directory.resolve("spawnkeeper.properties");
-        byte[] content = "logging.files=5\n# caf\u00e9".getBytes(StandardCharsets.ISO_8859_1);
+        byte[] content = "console.lines=200\n# caf\u00e9".getBytes(StandardCharsets.ISO_8859_1);
         Files.write(file, content);
         assertEquals(1, Configuration.load(file).problems().size());
         assertArrayEquals(content, Files.readAllBytes(file));
-        Configuration.Loaded damaged = Configuration.parse("logging.files=5\nconsole.lines=\\uZZZZ\n");
+        Configuration.Loaded damaged = Configuration.parse("logging.level=DEBUG\nconsole.lines=\\uZZZZ\n");
         assertEquals(Configuration.defaults(), damaged.configuration());
         assertEquals(1, damaged.problems().size());
     }

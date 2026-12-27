@@ -18,6 +18,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -58,13 +59,14 @@ class SpawnkeeperApplicationTest {
         // Another process than the copy, so this is the first one.
         storage.lock();
         try {
-            Path data = prepare(storage, language, "logging.file-size-kb=64\nlogging.files=1\nunknown=1\n");
+            Path data = prepare(storage, language, "logging.file-size-kb=64\nlogging.history-days=1\nunknown=1\n");
             Files.writeString(data.resolve("servers.json"), "[]");
             Files.writeString(data.resolve("backups.json"), "{}");
-            // Full, so the next line would start a new file, delete one of the archives, and compress the other.
-            Files.writeString(storage.logDirectory().resolve(LOG), "x".repeat(70_000));
-            Files.writeString(storage.logDirectory().resolve("spawnkeeper-2026-01-15-2.log.gz"), "older");
-            Files.writeString(storage.logDirectory().resolve("spawnkeeper-2026-01-15-1.log.gz"), "oldest");
+            Path logs = storage.logDirectory();
+            // Full, so the next line would start a new file, and the archives are old enough to be deleted.
+            Files.writeString(logs.resolve(LOG), "x".repeat(70_000));
+            Files.writeString(logs.resolve("spawnkeeper-" + LocalDate.now().minusDays(5) + "-0.log.gz"), "older");
+            Files.writeString(logs.resolve("spawnkeeper-" + LocalDate.now().minusDays(9) + "-0.log.gz"), "oldest");
             Map<String, String> before = files(directory);
 
             start(portable);

@@ -1,8 +1,8 @@
 package io.github.justedlev.spawnkeeper.files;
 
+import ch.qos.logback.classic.LoggerContext;
 import io.github.justedlev.spawnkeeper.Configuration;
-import org.apache.logging.log4j.core.config.Configurator;
-import org.apache.logging.log4j.core.config.DefaultConfiguration;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -54,11 +54,11 @@ public final class LogFile implements AutoCloseable {
     }
 
     /**
-     * Windows cannot delete the temporary directory while the file is open.
+     * Also waits for the compression. Windows cannot delete the temporary directory while a file is open.
      */
     @Override
     public void close() {
-        Configurator.reconfigure(new DefaultConfiguration());
+        ((LoggerContext) LoggerFactory.getILoggerFactory()).reset();
         Thread.setDefaultUncaughtExceptionHandler(previous);
     }
 }
