@@ -52,6 +52,56 @@ All packages are inside `io.github.justedlev.spawnkeeper`:
 Only `ui` and `SpawnkeeperApplication` use JavaFX. The layouts and styles are in `src/main/resources/gui`,
 and the texts are in `src/main/resources/i18n`.
 
+### Dependencies between packages
+
+`ArchitectureTest` checks the compiled classes with [ArchUnit](https://www.archunit.org) in every `./mvnw verify`. To run
+only these checks, use `./mvnw test "-Dtest=Architecture*Test"`. The rules are in `ArchitectureRules`:
+
+1. Only `ui` and `SpawnkeeperApplication` use JavaFX and MaterialFX.
+2. Only `ui` and the start of the application use `ui`, and only these two and `Configuration` use `Configuration` or
+   the start.
+3. Packages have no cycles, except for the known dependencies in `ArchitectureTest.ALLOWED`.
+
+The root package counts as three parts, because its classes have opposite roles: every package uses `UserException`,
+`Configuration` combines the settings of the packages, and all other classes are the start of the application. A new
+class in the root package belongs to the start.
+
+In a cycle, the order of the parts decides which dependency is wrong. A part should only use those before it:
+
+`UserException`, `model`, `files`, `download`, `mods.local`, `worlds`, `server`, `mods.catalog`, `update`,
+`Configuration`, `ui`, start
+
+So saved settings know nothing about files, and `server` combines files, downloads, mods, and worlds. The order has the
+smallest possible number of wrong dependencies between classes, which is eight. It is not a rule of its own: a
+dependency against it is only an error if it closes a cycle. A new package needs a place in `ArchitectureRules.ORDER`.
+
+**A failure** names the class that depends on another one. For a cycle it looks like this:
+
+```text
+These dependencies close a cycle between packages:
+  files.StartScript -> server.LaunchCommand
+```
+
+Here `StartScript` must not use `LaunchCommand`, because `server` already uses `files`. Move the needed code to the lower
+package, or pass the value in from a higher one. Do not add the dependency to `ALLOWED`. Change the order only if the
+responsibilities of the packages really changed.
+
+**The allowed dependencies** are single pairs of classes, so another class cannot join them. The test also fails if one
+of them is gone or no longer part of a cycle. To remove one, change the code, run the test, and delete the lines that it
+reports. `LaunchCommand` is the target of five of the eight, and four of these only ask for the operating system or the
+Java of this application.
+
+**ArchUnit cannot see everything**, because it reads compiled classes:
+
+- The compiler copies the value of a constant, so the use of a `static final` text or number leaves no trace that
+  ArchUnit reads. `AppStorage` uses `Configuration.FILE` this way: a hidden dependency in the wrong direction that is
+  not in the list.
+- A class that is only the type of a local variable, without a call to it, is not found.
+- Names in texts and resources are not checked, such as the controllers in the FXML files and the class in
+  `logback-spawnkeeper-base.xml`.
+
+`jdeps -v target/classes` from the JDK also shows the first two kinds.
+
 ### Services for the interface
 
 Controllers should show values, ask questions, and choose texts. What a user can do with a server belongs in a service
