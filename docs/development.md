@@ -165,9 +165,10 @@ uses the last value of a repeated option. The script itself never runs: **Force 
 ## Start and end of the application
 
 `ApplicationRuntime` owns everything of one run that does not need a window: `Startup` with the lock of the data and the
-log files, the list of servers, the automatic backups, `UsageMonitor`, and the threads of `Background`. It does not use
-JavaFX, so tests create and close it without a window. `SpawnkeeperApplication` owns the window, and replaces its
-content when the language changes. The runtime stays the same, so servers keep running and `UsageHistory` is kept.
+log files, the list of servers, the automatic backups with their timer, `UsageMonitor`, and the threads of `Background`.
+It does not use JavaFX, so tests create and close it without a window. `SpawnkeeperApplication` owns the window, and
+replaces its content when the language changes. The runtime stays the same, so servers keep running and `UsageHistory` is
+kept.
 
 **Start.** `main` lets `Startup` take the lock and start the log before JavaFX, and `ApplicationRuntime.start` creates
 the rest. If any step fails, it logs the reason, ends the threads, closes the log files, and releases the lock.
@@ -175,7 +176,8 @@ the rest. If any step fails, it logs the reason, ends the threads, closes the lo
 **Exit from the window.** `ExitSteps` asks the user, and then calls `ServerManager.beginClosing`. From then on, no
 server starts, also not after a crash, and no backup or other work with the files of a server begins. Work that has
 already begun ends first, and then its server stops. When everything has ended, JavaFX ends, or the installation of a
-confirmed update begins. If it cannot begin, `cancelClosing` allows new work again.
+confirmed update begins. If it cannot begin, `cancelClosing` allows new work again, and the next check for automatic
+backups works as before.
 
 This has no time limit: the window stays open, and closing it again offers to force the servers to stop. Nothing else
 ever forces a server, because that can lose changes of the world.
@@ -183,11 +185,13 @@ ever forces a server, because that can lose changes of the world.
 **Shutdown.** `ApplicationRuntime.stop` runs at every end, in this order:
 
 1. Refuse new work in the background, new work with servers, and automatic backups. This cannot be canceled. Work that
-   waits for its turn in `Background` does not begin anymore.
+   waits for its turn in `Background` does not begin anymore, and neither does the next check for automatic backups. A
+   check that has begun can finish the backup of one server, but not begin another one.
 2. Ask the servers to stop that are not being backed up. Wait up to 5 minutes for backups, restores, and other work that
    has reserved a server, and ask each server to stop after its backup.
 3. Ask the remaining servers to stop, which discards their unfinished backups. Wait up to 1 minute for all servers.
-4. End the measurements, interrupt the other work in the background, such as downloads, and wait up to 10 seconds.
+4. End the measurements, interrupt the other work in the background, such as downloads, and the timer of the automatic
+   backups, and wait up to 10 seconds.
 5. Only in `ApplicationRuntime.close`: close the log files, and release the lock last. `main` calls it after JavaFX has
    ended, because the window saves settings and servers.
 
@@ -270,16 +274,16 @@ to `ApplicationRuntime`. Choose the `Load` of new work:
 
 | Load | At once | Used for |
 |---|---|---|
-| `LIGHT` | No limit | Reading for the window, requests to services, deletions, and the check for automatic backups |
+| `LIGHT` | No limit | Reading for the window, requests to services, and deletions |
 | `FILES` | 2 | Creating and restoring backups, exporting, importing, and copying mods from a client |
 | `DOWNLOADS` | 2 | New servers with their installers, servers from a client, mods from the catalog, and updates |
 
 - **Limits.** Two let a small server pass a large one, and more would only make one disk or connection slower. They are
   constants, because users have no reason to change them. The limits are separate, so a slow connection does not delay a
   backup. Light work never waits. Views cancel an older reading before they begin the next one.
-- **Not limited.** `BackupScheduler` makes one automatic backup at a time, so at most one is added to the limits. It must
-  not wait, because it is called every 10 seconds. Deletions move little data, and one that the user has confirmed must
-  not happen much later.
+- **Not limited.** Automatic backups do not run through `Background`, so they never wait for work that the user has
+  begun. `BackupScheduler` makes one at a time on its own thread, so at most one is added to the limits. Deletions move
+  little data, and one that the user has confirmed must not happen much later.
 - **Waiting.** Work above a limit waits in `Background` without a thread and begins in its order. It must not look like
   it is running, so show `work.waiting` while `Task.isWaiting` is true, and let the user cancel it. The tabs of a server
   find its waiting work with `Background.waiting`, also after another server or language was chosen. A restore that has
@@ -385,12 +389,13 @@ folders directly in the server's `backups` folder. It never follows links, inclu
 reports as directories. It refuses a folder that contains the current world. `WorldBackup.delete` reserves the server
 meanwhile. Listing measures whole folders, so it also runs through `Background`.
 
-**Automatic backups.** Every 10 seconds, `SpawnkeeperApplication` lets `BackupScheduler` check in the background which
-running servers are due, except while the application is closing. The time of the last backup comes from the file names,
-so it survives a restart of the application. The name is also the mark: only names that match `auto-<date>_<time>.zip`
-exactly may be deleted automatically, so never give such a name to anything else. `AutomaticBackups` holds the settings
-and the last result of a server, which the window polls instead of opening dialogs. The settings are in `backups.json`,
-not in `servers.json`, because an older version would remove them there.
+**Automatic backups.** `BackupScheduler` checks every 10 seconds which running servers are due, except while the
+application is closing. It needs no window: its timer has one thread, which also makes the backups, and belongs to
+`ApplicationRuntime`. The time of the last backup comes from the file names, so it survives a restart of the
+application. The name is also the mark: only names that match `auto-<date>_<time>.zip` exactly may be deleted
+automatically, so never give such a name to anything else. `AutomaticBackups` holds the settings and the last result of
+a server, which the window polls instead of opening dialogs. The settings are in `backups.json`, not in `servers.json`,
+because an older version would remove them there.
 
 `AutomaticBackups.next` returns when the next backup is planned, and is quick enough for the interface thread. A time
 that has passed means that the backup is made as soon as the server runs. `BackupSchedule.nextAfter` calculates the set
@@ -398,6 +403,14 @@ times: the first one after the last backup, so several missed ones lead to a sin
 user chose the set time, is saved too. Without it, choosing a time that has already passed today would count as a missed
 backup. `BackupSchedule` replaces damaged values when it is read, because one bad value must not keep the application
 from starting. A replacement never keeps fewer backups than the default, and never turns some days into every day.
+
+- **Delay, not rate.** The 10 seconds begin at the end of a check. With a fixed rate, the checks that were missed during
+  a long backup would all follow at once. The same could happen after the computer was asleep, depending on whether the
+  clock of the timer stands still meanwhile. With a fixed delay, only one check follows, at most 10 seconds later. What
+  is due depends only on the date and time, so a longer pause between two checks never loses a backup.
+- **Errors.** A failed backup is shown in the window and tried again after `backup.retry-delay-minutes`. Any other error
+  is logged with its server, and the check goes on with the next server. The same error of a server is logged again only
+  after a check without it. `checkRegularly` must never throw anything, because the timer would then silently stop.
 
 **Reserved worlds.** During a backup or restore, `ServerProcess` is reserved. The server cannot be started or removed
 from the list, and restarts wait until the work ends. Closing the window also waits, because an interrupted restore could

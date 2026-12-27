@@ -32,6 +32,7 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -359,6 +360,89 @@ class BackupSchedulerTest {
                 Thread.sleep(20);
             }
         }
+    }
+
+    /**
+     * The timer is so quick that many checks are missed during the backup.
+     */
+    @Test
+    void longBackupQueuesNoChecks() throws Exception {
+        start();
+        AtomicInteger checks = new AtomicInteger();
+        List<Integer> during = new ArrayList<>();
+        try (TestTimer timer = new TestTimer(Duration.ofMillis(1))) {
+            clock.duringBackup = () -> assertDoesNotThrow(() -> {
+                during.add(checks.get());
+                Thread.sleep(100);
+                // Another caller does not check at the same time either.
+                scheduler.check(manager.servers());
+                during.add(checks.get());
+                during.add(timer.getQueue().size());
+            });
+            scheduler.start(timer, () -> {
+                checks.incrementAndGet();
+                return manager.servers();
+            });
+            assertEquals(Duration.ofSeconds(10), timer.requested());
+            while (checks.get() < 5) {
+                Thread.sleep(20);
+            }
+            timer.shutdown();
+        }
+        assertEquals(List.of(1, 1, 0), during);
+        assertEquals(1, backups().size());
+        assertNull(failure());
+    }
+
+    @Test
+    void unexpectedErrorDoesNotStopLaterChecks() throws Exception {
+        start();
+        AtomicInteger checks = new AtomicInteger();
+        try (TestTimer timer = new TestTimer(Duration.ofMillis(1))) {
+            scheduler.start(timer, () -> switch (checks.incrementAndGet()) {
+                case 1 -> throw new IllegalStateException();
+                case 2 -> throw new OutOfMemoryError();
+                default -> manager.servers();
+            });
+            while (checks.get() < 5) {
+                Thread.sleep(20);
+            }
+            timer.shutdown();
+        }
+        assertEquals(1, backups().size());
+    }
+
+    @Test
+    void unexpectedErrorOfOneServerDoesNotStopTheOthers() throws Exception {
+        // No system accepts this folder, and nothing expects the exception.
+        Server broken = new Server(
+                server.profile().withPaths("\0", ""), Configuration.defaults()
+        );
+        broken.automaticBackups().setSchedule(SCHEDULE);
+        start();
+        for (int i = 0; i < 2; i++) {
+            scheduler.check(List.of(broken, server));
+            assertEquals(1, backups().size());
+            assertTrue(broken.automaticBackups().next(clock).isEmpty());
+        }
+        broken.setProfile(server.profile());
+        scheduler.check(List.of(broken, server));
+        assertTrue(broken.automaticBackups().next(clock).isPresent());
+    }
+
+    @Test
+    void catchesUpOnceAfterTheComputerWasAsleep() throws Exception {
+        start();
+        try (TestTimer timer = new TestTimer()) {
+            scheduler.start(timer, manager::servers);
+            timer.check().get();
+            clock.now = clock.now.plus(Duration.ofDays(3));
+            timer.check().get();
+            timer.check().get();
+            timer.shutdown();
+        }
+        assertEquals(List.of("auto-2026-01-02_00-00-00.zip", "auto-2026-01-05_00-00-00.zip"), backups());
+        assertEquals(clock.now.plus(Duration.ofHours(6)), next());
     }
 
     @Test

@@ -8,6 +8,7 @@ import io.github.justedlev.spawnkeeper.model.ServerProfile;
 import io.github.justedlev.spawnkeeper.server.FakeServer;
 import io.github.justedlev.spawnkeeper.server.Server;
 import io.github.justedlev.spawnkeeper.server.ServerState;
+import io.github.justedlev.spawnkeeper.server.TestTimer;
 import io.github.justedlev.spawnkeeper.server.WorldBackup;
 import io.github.justedlev.spawnkeeper.ui.Background;
 import org.junit.jupiter.api.AfterEach;
@@ -30,7 +31,9 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
@@ -58,6 +61,10 @@ class ApplicationRuntimeTest {
     private final CountDownLatch finish = new CountDownLatch(1);
     private Startup startup;
     private ApplicationRuntime runtime;
+    /**
+     * Belongs to the last runtime that {@link #create(Duration, Duration)} has created, which shuts it down.
+     */
+    private TestTimer timer;
 
     @AfterEach
     void tearDown() throws Exception {
@@ -200,10 +207,13 @@ class ApplicationRuntimeTest {
     @Test
     void normalEndLeavesNoThreads() throws Exception {
         // Threads of earlier tests can still be ending.
-        Set<Thread> earlier = monitorThreads().collect(Collectors.toSet());
-        start(LONG, LONG);
-        List<Thread> started = monitorThreads().filter(thread -> !earlier.contains(thread)).toList();
-        assertEquals(1, started.size());
+        Set<Thread> earlier = regularThreads().collect(Collectors.toSet());
+        create(LONG, LONG, ApplicationRuntime.createTimer());
+        runtime.start();
+        List<Thread> started = regularThreads().filter(thread -> !earlier.contains(thread)).toList();
+        assertEquals(
+                List.of("backup-schedule", "resource-usage"), started.stream().map(Thread::getName).sorted().toList()
+        );
         Background background = new Background(runtime.workers(), Runnable::run);
         CountDownLatch begun = new CountDownLatch(1);
         // Stands in for a download, which does not end by itself.
@@ -219,7 +229,9 @@ class ApplicationRuntimeTest {
         begun.await();
         runtime.close();
         assertTrue(runtime.workers().isTerminated());
-        started.getFirst().join();
+        for (Thread thread : started) {
+            thread.join();
+        }
     }
 
     /**
@@ -277,17 +289,105 @@ class ApplicationRuntimeTest {
         runtime.manager().updateBackups(server, new BackupSchedule(1, 3));
         startServer(server);
         runtime.manager().beginClosing();
-        runtime.checkBackups();
+        timer.check().get();
         assertEquals(List.of(), Backups.list(server.profile().directoryPath()));
 
         runtime.manager().cancelClosing();
-        runtime.checkBackups();
+        timer.check().get();
         assertEquals(1, Backups.list(server.profile().directoryPath()).size());
 
         // After the shutdown has begun, a failed update cannot allow new work again.
         runtime.stop();
         runtime.manager().cancelClosing();
         assertEquals("error.closing", assertThrows(UserException.class, server::start).key());
+        assertTrue(timer.isTerminated());
+        assertTrue(timer.getQueue().isEmpty());
+    }
+
+    @Test
+    void finishesAutomaticBackupButBeginsNoOther() throws Exception {
+        start(LONG, LONG);
+        Server first = addDue("first");
+        Server second = addDue("second");
+        Future<?> check = beginBackup(first);
+        var closed = CompletableFuture.runAsync(runtime::close);
+        await(() -> timer.isShutdown() && runtime.manager().isClosing());
+        assertThrows(RejectedExecutionException.class, timer::check);
+        // The other server stops meanwhile, and this one only after its backup.
+        awaitState(second, ServerState.STOPPED);
+        assertEquals(ServerState.RUNNING, first.process().state());
+        assertFalse(closed.isDone());
+        assertTrue(isReserved());
+
+        first.process().send("Saved the game");
+        closed.get();
+        check.get();
+        assertTrue(timer.isTerminated());
+        assertEquals(1, backups(first));
+        assertFalse(first.automaticBackups().hasProblem());
+        List<String> log = log(first);
+        assertTrue(log.contains("> save-on") && log.indexOf("> save-on") < log.indexOf("> stop"), log::toString);
+        assertEquals(0, backups(second));
+        assertFalse(log(second).contains("> save-off"));
+        assertFalse(isReserved());
+    }
+
+    @Test
+    void discardsAutomaticBackupThatDoesNotEnd() throws Exception {
+        start(SHORT, LONG);
+        Server server = addDue("server");
+        Future<?> check = beginBackup(server);
+        runtime.close();
+        check.get();
+        assertEquals(ServerState.STOPPED, server.process().state());
+        assertEquals(0, backups(server));
+        assertFalse(server.automaticBackups().hasProblem());
+        assertTrue(timer.isTerminated());
+        assertFalse(isReserved());
+    }
+
+    /**
+     * For example, if an update was accepted, but cannot begin.
+     */
+    @Test
+    void automaticBackupsContinueAfterCanceledExit() throws Exception {
+        start(LONG, LONG);
+        Server first = addDue("first");
+        Server second = addDue("second");
+        Future<?> check = beginBackup(first);
+        runtime.manager().beginClosing();
+        first.process().send("Saved the game");
+        check.get();
+        assertEquals(1, backups(first));
+        assertTrue(log(first).contains("> save-on"));
+        assertEquals(0, backups(second));
+
+        runtime.manager().cancelClosing();
+        timer.check().get();
+        assertEquals(1, backups(first));
+        assertEquals(1, backups(second));
+        assertTrue(log(second).contains("> save-on"));
+    }
+
+    private Server addDue(String name) throws Exception {
+        Server server = add(name);
+        runtime.manager().updateBackups(server, new BackupSchedule(1, 3));
+        startServer(server);
+        return server;
+    }
+
+    /**
+     * The backup goes on when the server has confirmed that its world is saved.
+     */
+    private Future<?> beginBackup(Server server) throws InterruptedException {
+        server.process().send("ignore saves");
+        Future<?> check = timer.check();
+        await(() -> log(server).contains("> save-all flush"));
+        return check;
+    }
+
+    private static int backups(Server server) throws IOException {
+        return Backups.list(server.profile().directoryPath()).size();
     }
 
     @ParameterizedTest
@@ -314,12 +414,12 @@ class ApplicationRuntimeTest {
         runtime = new ApplicationRuntime(
                 startup, new ApplicationRuntime.Limits(LONG, LONG, LONG), hook -> {
             throw failure;
-        }
+        }, ApplicationRuntime.createTimer()
         );
-        long monitors = monitors();
+        long threads = regularThreads().count();
         assertSame(failure, assertThrows(IllegalStateException.class, runtime::start));
         assertReleased();
-        await(() -> monitors() <= monitors);
+        await(() -> regularThreads().count() <= threads);
     }
 
     @Test
@@ -355,18 +455,21 @@ class ApplicationRuntimeTest {
         runtime.close();
     }
 
-    private static long monitors() {
-        return monitorThreads().count();
-    }
-
-    private static Stream<Thread> monitorThreads() {
+    private static Stream<Thread> regularThreads() {
         return Thread.getAllStackTraces().keySet().stream()
-                .filter(thread -> thread.getName().equals("resource-usage"));
+                .filter(thread -> Set.of("resource-usage", "backup-schedule").contains(thread.getName()));
     }
 
     private void create(Duration work, Duration servers) {
+        timer = new TestTimer();
+        create(work, servers, timer);
+    }
+
+    private void create(Duration work, Duration servers, ScheduledExecutorService backups) {
         startup = new Startup(storage());
-        runtime = new ApplicationRuntime(startup, new ApplicationRuntime.Limits(work, servers, LONG), hooks::add);
+        runtime = new ApplicationRuntime(
+                startup, new ApplicationRuntime.Limits(work, servers, LONG), hooks::add, backups
+        );
     }
 
     private void start(Duration work, Duration servers) throws Exception {
