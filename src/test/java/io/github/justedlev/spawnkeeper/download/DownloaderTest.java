@@ -15,6 +15,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetAddress;
 import java.net.ServerSocket;
+import java.net.Socket;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -24,6 +25,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
@@ -280,6 +282,29 @@ class DownloaderTest {
         URI uri = service.uri("/file");
         var error = assertThrows(Downloader.StatusException.class, () -> new Downloader(LONG).content(uri));
         assertEquals(302, error.status());
+    }
+
+    /**
+     * For example, by a firewall. Java reports it like a rejected certificate.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void reportsConnectionClosedInTlsHandshake(boolean reset) throws Exception {
+        try (ServerSocket server = new ServerSocket(0, 50, InetAddress.getLoopbackAddress())) {
+            Thread.ofVirtual().start(new FutureTask<>(() -> {
+                // Java can try a second time. Closing the server ends this.
+                while (true) {
+                    try (Socket socket = server.accept()) {
+                        socket.getInputStream().read(new byte[16 * 1024]);
+                        // Without waiting, closing resets the connection.
+                        socket.setSoLinger(reset, 0);
+                    }
+                }
+            }));
+            URI uri = URI.create("https://" + server.getInetAddress().getHostAddress() + ":" + server.getLocalPort());
+            assertFails("error.download.connection", () -> download(LONG, uri));
+        }
+        assertFiles();
     }
 
     /**
