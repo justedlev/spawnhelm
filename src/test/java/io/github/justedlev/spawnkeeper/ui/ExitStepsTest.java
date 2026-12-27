@@ -107,6 +107,7 @@ class ExitStepsTest {
             return task;
         }).limit(3).filter(Background.Task::isWaiting).toList());
         assertEquals(1, waiting.size());
+        TestWindow.awaitTrue("The other work did not begin", () -> begun.get() == 2);
 
         assertFalse(requestAndAnswer("action.cancel"));
         assertTrue(waiting.getFirst().isWaiting());
