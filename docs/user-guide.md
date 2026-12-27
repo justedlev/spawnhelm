@@ -795,9 +795,9 @@ the same server from both at once.
 text editor. [Where your data is](#where-your-data-is) shows the folder. When the file reaches about 1 MB, or a new day
 begins, Spawnkeeper compresses it into an archive, such as `spawnkeeper-2026-01-15-0.log.gz`, and starts a new one. The
 name shows the day of the messages, and a number that starts at 0 each day. Archives are deleted after 30 days, or
-earlier if all of them together are larger than 20 MB. If you do not use Spawnkeeper for more than a month, some old
-archives can stay, and you can delete them. In version 1.2.0 and earlier, the files were called `spawnkeeper.0.log` and
-`spawnkeeper.1.log`.
+earlier if all of them together are larger than 20 MB. This happens each time a new archive is created. If you do not
+use Spawnkeeper for more than a month, some old archives can stay, and you can delete them. In version 1.2.0 and
+earlier, the files were called `spawnkeeper.0.log` and `spawnkeeper.1.log`.
 
 To read an archive:
 

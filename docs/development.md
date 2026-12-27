@@ -358,10 +358,13 @@ When a file is full, or with the first message of a new day, it becomes an archi
 `spawnkeeper-2026-01-15-0.log.gz`. The number starts at 0 each day. Logback renames the file and compresses it in the
 background.
 
-- **Limits.** Logback deletes archives that are too old or too large together, also when the application starts.
-  `LogRollingPolicy` waits for this each time, because Logback can delete the wrong archives if two deletions overlap.
-  It looks only for exact names, so copies made by the user stay. It checks about one month before the oldest allowed
-  day, so archives stay if Spawnkeeper was not used for longer than that.
+- **Limits.** After each new archive, Logback deletes those that are too old or too large together. It looks only for
+  exact names, so copies made by the user stay. It checks about one month before the oldest allowed day, so archives
+  stay if Spawnkeeper was not used for longer than that.
+- **Overlapping deletions.** Logback 1.6.10 deletes in the background, with a calendar that is not thread-safe. If two
+  deletions run at the same time, it can delete the wrong archives. Normally, a deletion takes a few milliseconds, and
+  the next one starts only when another file is full. Do not turn on `cleanHistoryOnStart`, which would start a second
+  one on each new day. Tests that fill several files give Logback only one thread.
 - **Interrupted compression.** Nothing waits for the compression when the process ends. The full file, which ends with
   `.log`, then stays next to a damaged archive until both are too old. If the process is killed after the renaming but
   before the archive exists, the next archive of the same day can replace the full file on Linux.

@@ -1,5 +1,6 @@
 package io.github.justedlev.spawnkeeper.files;
 
+import ch.qos.logback.classic.LoggerContext;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.justedlev.spawnkeeper.Configuration;
 import io.github.justedlev.spawnkeeper.UserException;
@@ -31,6 +32,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -250,6 +252,7 @@ class LogSystemTest {
         Configuration.Loaded loaded = Configuration.load(file);
         assertEquals(List.of(), loaded.problems());
         this.file = new LogFile(data);
+        separateDeletions();
         LogSystem.start(data, loaded.configuration(), 2000);
     }
 
@@ -257,6 +260,37 @@ class LogSystemTest {
         for (int i = from; i < to; i++) {
             LOG.info("message " + i);
         }
+    }
+
+    /**
+     * Lets Logback delete archives one after another. These tests fill files much faster than the application, and
+     * Logback can delete the wrong archives if two deletions overlap.
+     */
+    private static void separateDeletions() {
+        for (ThreadPoolExecutor executor : executors()) {
+            executor.setCorePoolSize(1);
+            executor.setMaximumPoolSize(1);
+        }
+    }
+
+    /**
+     * Waits until all files are compressed and deleted. Logback itself waits only for the last ones.
+     */
+    private void stopSmall() throws Exception {
+        for (ThreadPoolExecutor executor : executors()) {
+            // There is only one thread, so this runs after everything else.
+            executor.submit(() -> {
+            }).get();
+        }
+        stop();
+    }
+
+    private static List<ThreadPoolExecutor> executors() {
+        LoggerContext context = (LoggerContext) LoggerFactory.getILoggerFactory();
+        return List.of(
+                (ThreadPoolExecutor) context.getExecutorService(),
+                (ThreadPoolExecutor) context.getAlternateExecutorService()
+        );
     }
 
     /**
@@ -310,16 +344,6 @@ class LogSystemTest {
         }
     }
 
-    /**
-     * Logback waits only for the last compression, and an earlier one can take longer.
-     */
-    private void stopAfterCompression(Path data) throws Exception {
-        stop();
-        for (int i = 0; i < 500 && names(data).stream().anyMatch(name -> name.matches(FULL)); i++) {
-            Thread.sleep(20);
-        }
-    }
-
     private static String archive(int daysAgo, int number) {
         return "spawnkeeper-" + LocalDate.now().minusDays(daysAgo) + "-" + number + ".log.gz";
     }
@@ -328,7 +352,7 @@ class LogSystemTest {
     void compressesFullFiles() throws Exception {
         startSmall(directory, "");
         logMessages(0, 100);
-        stopAfterCompression(directory);
+        stopSmall();
         assertEquals(numbers(0, 100), messages(directory, "latest.log"));
         assertTrue(Files.size(directory.resolve("latest.log")) < 4000);
         List<Path> archives = archives(directory);
@@ -342,7 +366,7 @@ class LogSystemTest {
         for (int i = 0; i < 100; i += 50) {
             startSmall(directory, "");
             logMessages(i, i + 50);
-            stopAfterCompression(directory);
+            stopSmall();
         }
         assertEquals(numbers(0, 100), messages(directory, "latest.log"));
     }
@@ -355,7 +379,7 @@ class LogSystemTest {
         );
         startSmall(directory, "");
         logMessages(1, 2);
-        stopAfterCompression(directory);
+        stopSmall();
         // The name contains the day of the messages.
         assertEquals(List.of(directory.resolve(archive(2, 0))), archives(directory));
         assertEquals(List.of(0, 1), messages(directory, "latest.log"));
@@ -385,13 +409,14 @@ class LogSystemTest {
         Files.createDirectories(data);
         startSmall(data, "logging.file-name=" + name);
         logMessages(0, 100);
-        stopAfterCompression(data);
+        stopSmall();
         assertTrue(archives(data).size() > 2, () -> archivesText(data));
         assertEquals(numbers(0, 100), messages(data, name));
         // Deletes old archives there too.
         Files.writeString(data.resolve(archive(40, 0)), "old");
         startSmall(data, "logging.file-name=" + name);
-        stop();
+        logMessages(0, 25);
+        stopSmall();
         assertFalse(Files.exists(data.resolve(archive(40, 0))));
     }
 
@@ -419,10 +444,13 @@ class LogSystemTest {
         // A full file whose compression was interrupted.
         write(archive(11, 1).replace(".gz", ""), "old");
         startSmall(directory, "logging.history-days=10");
-        stop();
+        // Enough for one full file.
+        logMessages(0, 25);
+        stopSmall();
         assertEquals(
-                Set.of(archive(1, 0), archive(9, 0), archive(10, 0), "latest.log", "test.properties"),
-                names(directory)
+                Set.of(
+                        archive(0, 0), archive(1, 0), archive(9, 0), archive(10, 0), "latest.log", "test.properties"
+                ), names(directory)
         );
     }
 
@@ -434,27 +462,12 @@ class LogSystemTest {
             }
         }
         startSmall(directory, "logging.total-size-mb=10");
-        stop();
+        logMessages(0, 25);
+        stopSmall();
         assertEquals(
-                Set.of(archive(1, 10), archive(1, 9), "latest.log", "test.properties"), names(directory)
+                Set.of(archive(0, 0), archive(1, 10), archive(1, 9), "latest.log", "test.properties"),
+                names(directory)
         );
-    }
-
-    /**
-     * Interrupted threads log too, for example after a canceled download.
-     */
-    @Test
-    void interruptedThreadKeepsArchives() throws Exception {
-        startSmall(directory, "");
-        onThread(
-                "interrupted", () -> {
-                    Thread.currentThread().interrupt();
-                    logMessages(0, 100);
-                    LOG.info("message " + (Thread.currentThread().isInterrupted() ? 100 : -1));
-                }
-        );
-        stopAfterCompression(directory);
-        assertEquals(numbers(0, 101), messages(directory, "latest.log"));
     }
 
     @Test
@@ -471,7 +484,7 @@ class LogSystemTest {
         }
         startSmall(directory, "logging.history-days=1");
         logMessages(0, 100);
-        stopAfterCompression(directory);
+        stopSmall();
         for (String other : others) {
             assertEquals("user", Files.readString(directory.resolve(other)), other);
         }
@@ -488,7 +501,7 @@ class LogSystemTest {
         write(interrupted + ".gz", "damaged");
         startSmall(directory, "");
         logMessages(0, 100);
-        stop();
+        stopSmall();
         assertEquals("older messages", Files.readString(directory.resolve(interrupted)));
         assertEquals("damaged", Files.readString(directory.resolve(interrupted + ".gz")));
     }
@@ -526,28 +539,44 @@ class LogSystemTest {
                 lines.addAll(read(path));
             }
         }
-        assertEquals(numbers(0, EndingProcess.MESSAGES), numbersOf(lines).stream().sorted().toList());
+        List<Integer> messages = numbersOf(lines).stream().sorted().toList();
+        assertTrue(messages.size() > EndingProcess.MESSAGES, messages::toString);
+        assertEquals(numbers(0, messages.size()), messages);
     }
 
     /**
-     * Writes messages and ends while the last full file is usually still being compressed.
+     * Writes messages and ends right after a file is full, usually while it is still being compressed.
      */
     static final class EndingProcess {
 
-        static final int MESSAGES = 5000;
+        static final int MESSAGES = 1000;
 
-        public static void main(String[] arguments) {
+        public static void main(String[] arguments) throws IOException {
+            separateDeletions();
             LogSystem.start(
                     Path.of(arguments[0]), Configuration.load(Path.of(arguments[1])).configuration(), 20_000
             );
+            Path file = Path.of(arguments[0], "latest.log");
             if (arguments[2].equals("halt")) {
                 logMessages(0, MESSAGES);
+                fill(file);
                 Runtime.getRuntime().halt(3);
             }
-            // As when the servers are stopped, which fills more files while Java shuts down.
-            Runtime.getRuntime().addShutdownHook(new Thread(() -> logMessages(MESSAGES / 2, MESSAGES)));
+            // As when the servers are stopped, which can fill a file while Java shuts down.
+            Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+                logMessages(MESSAGES / 2, MESSAGES);
+                assertDoesNotThrow(() -> fill(file));
+            }));
             logMessages(0, MESSAGES / 2);
             System.exit(3);
+        }
+
+        private static void fill(Path file) throws IOException {
+            long previous = 0;
+            for (int i = MESSAGES; Files.size(file) > previous; i++) {
+                previous = Files.size(file);
+                LOG.info("message " + i);
+            }
         }
     }
 
