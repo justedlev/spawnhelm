@@ -58,13 +58,13 @@ class SpawnkeeperApplicationTest {
         // Another process than the copy, so this is the first one.
         storage.lock();
         try {
-            Path data = prepare(storage, language, "logging.file-size-kb=64\nlogging.files=2\nunknown=1\n");
+            Path data = prepare(storage, language, "logging.file-size-kb=64\nlogging.files=1\nunknown=1\n");
             Files.writeString(data.resolve("servers.json"), "[]");
             Files.writeString(data.resolve("backups.json"), "{}");
-            // Full, so the next line would start a new file and delete the older ones.
+            // Full, so the next line would start a new file, delete one of the archives, and compress the other.
             Files.writeString(storage.logDirectory().resolve(LOG), "x".repeat(70_000));
-            Files.writeString(storage.logDirectory().resolve(LOG + ".1"), "older");
-            Files.writeString(storage.logDirectory().resolve(LOG + ".2"), "oldest");
+            Files.writeString(storage.logDirectory().resolve("spawnkeeper-2026-01-15-2.log.gz"), "older");
+            Files.writeString(storage.logDirectory().resolve("spawnkeeper-2026-01-15-1.log.gz"), "oldest");
             Map<String, String> before = files(directory);
 
             start(portable);
