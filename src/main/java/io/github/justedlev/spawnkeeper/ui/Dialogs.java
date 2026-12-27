@@ -59,6 +59,13 @@ public final class Dialogs {
         error(texts.describe(profile, error));
     }
 
+    /**
+     * Shows a problem with a server that the window does not show anymore, so the message names it.
+     */
+    void errorOfOther(ServerProfile profile, Throwable error) {
+        error(texts.get("error.other-server", profile.name(), texts.describe(profile, error)));
+    }
+
     public void info(String message) {
         alert(Alert.AlertType.INFORMATION, "Spawnkeeper", message, close()).showAndWait();
     }

@@ -17,7 +17,12 @@ import java.util.jar.Manifest;
  */
 public class FakeServer {
 
-    public static void main(String[] args) throws IOException {
+    /**
+     * Larger than the buffers between two processes on every system, so writing it blocks until the server reads it.
+     */
+    public static final String LARGE_COMMAND = "x".repeat(4 << 20);
+
+    public static void main(String[] args) throws Exception {
         System.out.println("[12:00:00] [main/INFO]: Starting минкрафт");
         System.out.println("[12:00:01] [Server thread/INFO]: Done (1.234s)! For help, type \"help\"");
         BufferedReader input = new BufferedReader(new InputStreamReader(System.in));
@@ -35,6 +40,22 @@ public class FakeServer {
                 saves = false;
             } else if (line.equals("ignore stop")) {
                 stops = false;
+            } else if (line.equals("ignore input")) {
+                System.out.println("Ignoring input");
+                Thread.sleep(Long.MAX_VALUE);
+            } else if (line.equals("only write")) {
+                while (true) {
+                    System.out.println("[12:00:02] [Server thread/INFO]: Saved the game");
+                    Thread.sleep(1);
+                }
+            } else if (line.startsWith("pause ")) {
+                Path end = Path.of(line.substring("pause ".length()));
+                System.out.println("Paused");
+                while (!Files.exists(end)) {
+                    Thread.sleep(10);
+                }
+            } else if (line.startsWith("xx")) {
+                System.out.println("Large command: " + line.length());
             } else if (line.equals("save-all flush") && !saves) {
                 continue;
             } else if (line.equals("save-all flush")) {

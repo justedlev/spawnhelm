@@ -75,6 +75,9 @@ public final class Server {
         process.reserve(onlyStopped);
     }
 
+    /**
+     * See {@link ServerProcess#start}.
+     */
     public void start() throws UserException, IOException {
         checkFolder();
         process.start(profile);
@@ -92,7 +95,8 @@ public final class Server {
      * not belong on the interface thread.
      */
     public boolean allowsBackupWhileRunning() {
-        return process.state().isActive()
+        // While the process is being created, only the file tells it.
+        return process.handle().isPresent()
                 ? process.savesOnRequest() : ServerSoftware.detect(profile).savesOnRequest();
     }
 

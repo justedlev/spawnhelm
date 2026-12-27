@@ -5,6 +5,7 @@ import io.github.justedlev.spawnkeeper.files.Backups;
 import io.github.justedlev.spawnkeeper.files.Eula;
 import io.github.justedlev.spawnkeeper.model.BackupSchedule;
 import io.github.justedlev.spawnkeeper.model.ServerProfile;
+import io.github.justedlev.spawnkeeper.server.BlockedLaunch;
 import io.github.justedlev.spawnkeeper.server.FakeServer;
 import io.github.justedlev.spawnkeeper.server.Server;
 import io.github.justedlev.spawnkeeper.server.ServerState;
@@ -210,9 +211,11 @@ class ApplicationRuntimeTest {
         Set<Thread> earlier = regularThreads().collect(Collectors.toSet());
         create(LONG, LONG, ApplicationRuntime.createTimer());
         runtime.start();
+        startServer(add("server"));
         List<Thread> started = regularThreads().filter(thread -> !earlier.contains(thread)).toList();
         assertEquals(
-                List.of("backup-schedule", "resource-usage"), started.stream().map(Thread::getName).sorted().toList()
+                List.of("backup-schedule", "resource-usage", "server-input", "server-output"),
+                started.stream().map(Thread::getName).sorted().toList()
         );
         Background background = new Background(runtime.workers(), Runnable::run);
         CountDownLatch begun = new CountDownLatch(1);
@@ -259,6 +262,72 @@ class ApplicationRuntimeTest {
         runtime.close();
         assertEquals(ServerState.STOPPING, server.process().state());
         assertEquals(1, log(server).stream().filter("> stop"::equals).count());
+        assertTrue(isReserved());
+    }
+
+    /**
+     * The process does not exist yet, but it must not be left running without its owner.
+     */
+    @Test
+    void stopsServerWhoseLaunchIsInProgress() throws Exception {
+        start(LONG, LONG);
+        Server server = add("server");
+        try (BlockedLaunch launch = new BlockedLaunch(server)) {
+            var started = runtime.workers().submit(() -> {
+                server.start();
+                return null;
+            });
+            launch.awaitReached();
+            assertTrue(runtime.manager().hasUnfinishedWork());
+            var closed = CompletableFuture.runAsync(runtime::close);
+            awaitState(server, ServerState.STOPPING);
+            assertFalse(closed.isDone());
+            assertTrue(isReserved());
+            launch.close();
+            closed.get();
+            started.get();
+        }
+        assertEquals(ServerState.STOPPED, server.process().state());
+        assertTrue(log(server).contains("[Spawnkeeper] Exit code: 0"));
+        assertTrue(runtime.workers().isTerminated());
+        assertFalse(isReserved());
+    }
+
+    @Test
+    void launchThatDoesNotEndKeepsDataReserved() throws Exception {
+        start(LONG, SHORT);
+        Server server = add("server");
+        try (BlockedLaunch launch = new BlockedLaunch(server)) {
+            var started = runtime.workers().submit(() -> {
+                server.start();
+                return null;
+            });
+            launch.awaitReached();
+            runtime.close();
+            assertEquals(ServerState.STOPPING, server.process().state());
+            assertTrue(isReserved());
+            launch.close();
+            started.get();
+        }
+        awaitState(server, ServerState.STOPPED);
+    }
+
+    /**
+     * The limits would not hold if asking a server to stop waited until it reads its input.
+     */
+    @Test
+    void limitsHoldWhileServerIgnoresInput() throws Exception {
+        start(LONG, SHORT);
+        Server blocked = add("blocked");
+        Server other = add("other");
+        startServer(blocked);
+        startServer(other);
+        blocked.process().send("ignore input");
+        blocked.process().send(FakeServer.LARGE_COMMAND);
+        await(() -> log(blocked).contains("Ignoring input"));
+        runtime.close();
+        assertEquals(ServerState.STOPPING, blocked.process().state());
+        awaitState(other, ServerState.STOPPED);
         assertTrue(isReserved());
     }
 
@@ -457,7 +526,8 @@ class ApplicationRuntimeTest {
 
     private static Stream<Thread> regularThreads() {
         return Thread.getAllStackTraces().keySet().stream()
-                .filter(thread -> Set.of("resource-usage", "backup-schedule").contains(thread.getName()));
+                .filter(thread -> Set.of("resource-usage", "backup-schedule", "server-input", "server-output")
+                        .contains(thread.getName()));
     }
 
     private void create(Duration work, Duration servers) {

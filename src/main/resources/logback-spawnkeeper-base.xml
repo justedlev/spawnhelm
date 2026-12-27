@@ -14,7 +14,7 @@
          Add the name of a new thread of Spawnkeeper here. It must be constant. Do not write a colon before a hyphen in
          this pattern, because Logback would read it as the start of a default value. -->
     <property name="threads"
-              value="(?s)^(?!(?:main|background|server-output|resource-usage|backup-schedule|shutdown|JavaFX Application Thread|JavaFX-Launcher|QuantumRenderer-[0-9]+|Thread-[0-9]+|HttpClient-[0-9]+-(?:SelectorManager|Worker-[0-9]+))$).*"/>
+              value="(?s)^(?!(?:main|background|server-input|server-output|resource-usage|backup-schedule|shutdown|JavaFX Application Thread|JavaFX-Launcher|QuantumRenderer-[0-9]+|Thread-[0-9]+|HttpClient-[0-9]+-(?:SelectorManager|Worker-[0-9]+))$).*"/>
 
     <!-- They differ only in the colors, which must never reach a file. -->
     <property name="plain"

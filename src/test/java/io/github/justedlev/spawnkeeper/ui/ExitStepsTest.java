@@ -6,6 +6,7 @@ import io.github.justedlev.spawnkeeper.files.AppStorage;
 import io.github.justedlev.spawnkeeper.files.Eula;
 import io.github.justedlev.spawnkeeper.model.ServerProfile;
 import io.github.justedlev.spawnkeeper.model.Theme;
+import io.github.justedlev.spawnkeeper.server.BlockedLaunch;
 import io.github.justedlev.spawnkeeper.server.FakeServer;
 import io.github.justedlev.spawnkeeper.server.Server;
 import io.github.justedlev.spawnkeeper.server.ServerManager;
@@ -30,6 +31,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
@@ -159,6 +161,68 @@ class ExitStepsTest {
         assertFalse(requestAndAnswer("exit.force"));
         awaitState(ServerState.STOPPED);
         assertEquals(0, ends.get());
+    }
+
+    @Test
+    void asksAndWaitsDuringLaunch() throws Exception {
+        try (BlockedLaunch launch = new BlockedLaunch(server)) {
+            var started = launchInBackground(launch);
+            assertFalse(requestAndAnswer("action.cancel"));
+            assertTrue(requestAndAnswer("exit.stop"));
+            assertFalse(TestWindow.onInterface(exit::proceed));
+            assertEquals(ServerState.STOPPING, server.process().state());
+            assertFalse(TestWindow.onInterface(exit::proceed));
+            launch.close();
+            started.get();
+        }
+        TestWindow.awaitTrue("The application did not end", exit::proceed);
+        assertFalse(server.process().state().isActive());
+        assertEquals(1, ends.get());
+    }
+
+    @Test
+    void updateWaitsForLaunch() throws Exception {
+        AtomicInteger updates = new AtomicInteger();
+        try (BlockedLaunch launch = new BlockedLaunch(server)) {
+            var started = launchInBackground(launch);
+            TestWindow.onInterface(() -> {
+                exit.acceptUpdate(updates::incrementAndGet);
+                return null;
+            });
+            assertFalse(TestWindow.onInterface(exit::proceed));
+            assertEquals(0, updates.get());
+            launch.close();
+            started.get();
+        }
+        TestWindow.awaitTrue("The update did not begin", exit::proceed);
+        assertFalse(server.process().state().isActive());
+        assertEquals(1, updates.get());
+    }
+
+    /**
+     * These steps run on the interface thread, which must not wait for the server.
+     */
+    @Test
+    void stopsAndForcesServerThatIgnoresInput() throws Exception {
+        startServer();
+        server.process().send("ignore input");
+        server.process().send(FakeServer.LARGE_COMMAND);
+        assertTrue(requestAndAnswer("exit.stop"));
+        assertFalse(TestWindow.onInterface(exit::proceed));
+        assertFalse(TestWindow.onInterface(exit::proceed));
+        assertEquals(ServerState.STOPPING, server.process().state());
+        assertFalse(requestAndAnswer("exit.force"));
+        TestWindow.awaitTrue("The application did not end", exit::proceed);
+        assertEquals(1, ends.get());
+    }
+
+    private Future<?> launchInBackground(BlockedLaunch launch) throws InterruptedException {
+        Future<?> started = workers.submit(() -> {
+            server.start();
+            return null;
+        });
+        launch.awaitReached();
+        return started;
     }
 
     @Test

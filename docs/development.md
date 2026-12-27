@@ -179,6 +179,8 @@ already begun ends first, and then its server stops. When everything has ended, 
 confirmed update begins. If it cannot begin, `cancelClosing` allows new work again, and the next check for automatic
 backups works as before.
 
+A launch in progress counts as a running server. Asking it to stop cancels it, or stops the new process.
+
 This has no time limit: the window stays open, and closing it again offers to force the servers to stop. Nothing else
 ever forces a server, because that can lose changes of the world.
 
@@ -197,6 +199,8 @@ ever forces a server, because that can lose changes of the world.
 
 After an exit from the window, steps 2 and 3 have nothing left to do. That leaves enough time for an update, whose
 script waits one minute for the end of the process.
+
+Asking a server to stop never waits for it, so the limits also hold if a server does not read its input.
 
 If a limit passes, the process ends anyway. Servers are not forced: they were asked to stop, and continue by themselves.
 If a server or its files are still in use after step 3, step 4 is left out, so that nothing interrupts a restore. If
@@ -225,6 +229,24 @@ combines the list with the `ServerAddress` and writes the text that players ente
 lines appear in the log, such as `Done (4.1s)! For help`. `LogEvents` contains these patterns. They must not match chat
 messages, or players could fake them.
 
+- **Lock.** The lock of `ServerProcess` protects its state, and is held only for short steps in memory and messages to
+  the log. Never read files of a server, create a process, or write to one inside it: the window reads the state five
+  times a second, and the thread that reads the output and `kill` need the lock too.
+- **Launch.** `begin` makes the server `STARTING` while it has no process yet. From then on, another start and the
+  reservation of a stopped server are refused, and an exit, a deletion, and an update see an active server. The same
+  thread then reads the files and creates the process without the lock. It is the one that called `start` or `release`,
+  or the one that saw the old process end. `attach` takes over the process, `failLaunch` returns to the previous state,
+  or to `CRASHED` after a failed restart, and `cancelLaunch` ends a launch that was asked to stop before its process
+  existed. A process that is created after `kill` ends at once. While a launch hangs, the server stays active, because
+  its process could still appear.
+- **Commands.** `send`, `stop`, and `save` add a command to `ServerInput` and its echo to the console in the same step,
+  so both have the same order. The thread `server-input` of each process writes them one after another. It ends with its
+  process, and what is not written by then is dropped, so a command never reaches a later process. If a write fails, the
+  console shows the reason. `save` ignores confirmations that arrive before its own command is written.
+- **Threads.** `start` and `release` can take long, so call them in the background. `stop`, `restart`, `kill`, and
+  `send` only change the state or add a command. The window calls them directly, which also keeps the order of the
+  clicks.
+
 Minecraft 1.6 and earlier use a different format, `2013-10-01 12:00:00 [INFO] `, and partly different messages. They do
 not log players who are kicked or banned before 1.6, so these stay in the list until they join and leave again.
 
@@ -234,6 +256,12 @@ a running server fails instead of being incomplete.
 
 **Window updates.** Server threads never touch the interface. `MainController` reads the state of the servers five
 times a second, so a server that logs a lot cannot slow the window down.
+
+**Starting from the window.** `MainController` checks the folder, the port, and the EULA in the background, asks its
+questions on the JavaFX thread, and then launches the server in the background. Until this has ended, the server is in
+`preparing`, and another click does nothing. **Stop** and **Force stop** remove it, so an earlier **Restart** whose
+check ends later does not start the server again. `isShown` tells whether a result still belongs in this window. If the
+user has chosen another server or language, the launch goes on, but no tab opens, and an error names its server.
 
 **Dashboard and tabs.** The dashboard, `overview.fxml`, and the tabs are in the same place, and only one of them is
 visible. A tab stays selected while the dashboard hides it, so `MainController` opens tabs with `openTab` and checks them

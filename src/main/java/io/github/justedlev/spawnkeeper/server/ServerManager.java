@@ -316,10 +316,11 @@ public final class ServerManager {
     }
 
     /**
-     * Whether any server is running, or its files are being backed up, restored, or deleted.
+     * Whether any server is running or being launched, or its files are being backed up, restored, or deleted.
      */
     public boolean hasUnfinishedWork() {
-        return hasActiveServers() || hasBusyServers();
+        // In this order, because the end of a backup can begin a restart that was waiting for it.
+        return hasBusyServers() || hasActiveServers();
     }
 
     /**

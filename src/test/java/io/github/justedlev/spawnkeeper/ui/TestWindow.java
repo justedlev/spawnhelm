@@ -430,6 +430,19 @@ final class TestWindow implements AutoCloseable {
         });
     }
 
+    /**
+     * Like {@link #answer}, and returns the text of the dialog.
+     */
+    static String readAndAnswer(String title, String button) throws Exception {
+        awaitDialog(title, button);
+        String text = onInterface(() -> dialogButton(title, button)
+                .map(found -> ((DialogPane) found.getScene().getRoot()).getContentText())
+                .findFirst()
+                .orElseThrow());
+        answer(title, button);
+        return text;
+    }
+
     static void awaitNoDialog(String title) throws Exception {
         awaitTrue(
                 "The dialog \"" + title + "\" is still open", () -> List.copyOf(Window.getWindows()).stream()
