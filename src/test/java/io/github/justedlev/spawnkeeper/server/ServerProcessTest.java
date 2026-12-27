@@ -368,6 +368,45 @@ class ServerProcessTest {
     }
 
     @Test
+    void refusesNewWorkUntilAllowedAgain() throws Exception {
+        server = new Server(profile(true), Configuration.defaults());
+        server.start();
+        awaitState(ServerState.RUNNING);
+        server.process().refuseWork(true);
+        assertFalse(server.process().reserveRunning());
+        assertEquals(
+                "error.closing", assertThrows(UserException.class, () -> server.process().reserve(false)).key()
+        );
+        server.restart();
+        assertEquals(ServerState.RUNNING, server.process().state());
+        server.process().send("crash");
+        awaitState(ServerState.CRASHED);
+        assertEquals("error.closing", assertThrows(UserException.class, server::start).key());
+
+        server.process().refuseWork(false);
+        // The restart was given up and not only delayed.
+        assertEquals(1, launches());
+        server.start();
+        awaitState(ServerState.RUNNING);
+    }
+
+    @Test
+    void refusingWorkGivesUpWaitingRestart() throws Exception {
+        server.start();
+        awaitState(ServerState.RUNNING);
+        server.process().reserve(false);
+        server.restart();
+        awaitState(ServerState.STOPPED);
+        server.process().refuseWork(true);
+        // The work that has already begun can still end.
+        assertTrue(server.isBusy());
+        server.process().release();
+        assertFalse(server.isBusy());
+        assertEquals(ServerState.STOPPED, server.process().state());
+        assertEquals(1, launches());
+    }
+
+    @Test
     void discardsBackupWhenServerStopsMeanwhile() throws Exception {
         byte[] content = new byte[48 * 1024 * 1024];
         new Random(1).nextBytes(content);

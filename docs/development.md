@@ -38,7 +38,7 @@ All packages are inside `io.github.justedlev.spawnkeeper`:
 
 | Package | Responsibility |
 |---|---|
-| The package itself | The start of the application with `Startup`, `Configuration`, and `UserException` |
+| The package itself | The start and end of the application with `ApplicationRuntime` and `Startup`, `Configuration`, and `UserException` |
 | `model` | `ServerProfile`: the saved settings of a server and their validation. `Arguments` splits custom arguments, and `NeoForgeVersion` derives the Minecraft version of NeoForge |
 | `server` | Server processes, log parsing, the list of servers, backups of running servers, exporting and importing servers, and creating them from a client |
 | `files` | Reading and writing files: application data, `server.properties`, `eula.txt`, scripts, backups, exported servers, and deleting a server |
@@ -162,6 +162,48 @@ start, because an update replaces the script but keeps the files of the old vers
 directly with `user_jvm_args.txt`, the settings of the application, and the argument file, in this order, because Java
 uses the last value of a repeated option. The script itself never runs: **Force stop** would end only the script.
 
+## Start and end of the application
+
+`ApplicationRuntime` owns everything of one run that does not need a window: `Startup` with the lock of the data and the
+log files, the list of servers, the automatic backups, `UsageMonitor`, and the threads of `Background`. It does not use
+JavaFX, so tests create and close it without a window. `SpawnkeeperApplication` owns the window, and replaces its
+content when the language changes. The runtime stays the same, so servers keep running and `UsageHistory` is kept.
+
+**Start.** `main` lets `Startup` take the lock and start the log before JavaFX, and `ApplicationRuntime.start` creates
+the rest. If any step fails, it logs the reason, ends the threads, closes the log files, and releases the lock.
+
+**Exit from the window.** `ExitSteps` asks the user, and then calls `ServerManager.beginClosing`. From then on, no
+server starts, also not after a crash, and no backup or other work with the files of a server begins. Work that has
+already begun ends first, and then its server stops. When everything has ended, JavaFX ends, or the installation of a
+confirmed update begins. If it cannot begin, `cancelClosing` allows new work again.
+
+This has no time limit: the window stays open, and closing it again offers to force the servers to stop. Nothing else
+ever forces a server, because that can lose changes of the world.
+
+**Shutdown.** `ApplicationRuntime.stop` runs at every end, in this order:
+
+1. Refuse new work in the background, new work with servers, and automatic backups. This cannot be canceled.
+2. Ask the servers to stop that are not being backed up. Wait up to 5 minutes for backups, restores, and other work that
+   has reserved a server, and ask each server to stop after its backup.
+3. Ask the remaining servers to stop, which discards their unfinished backups. Wait up to 1 minute for all servers.
+4. End the measurements, interrupt the other work in the background, such as downloads, and wait up to 10 seconds.
+5. Only in `ApplicationRuntime.close`: close the log files, and release the lock last. `main` calls it after JavaFX has
+   ended, because the window saves settings and servers.
+
+After an exit from the window, steps 2 and 3 have nothing left to do. That leaves enough time for an update, whose
+script waits one minute for the end of the process.
+
+If a limit passes, the process ends anyway. Servers are not forced: they were asked to stop, and continue by themselves.
+If a server or its files are still in use after step 3, step 4 is left out, so that nothing interrupts a restore. If
+anything is left after step 3 or 4, `close` keeps the log and the lock, and only the end of the process releases them.
+The limits are constants, because a short one could damage a world.
+
+**Shutdown hook.** Java runs it for a signal, such as Ctrl+C in a terminal or `SIGTERM`. It calls the same `stop`. Only
+the first call does the work, and every other one waits until it has ended, so the window and the hook cannot stop
+something twice or wait for each other. The hook does not call `close`, because the window may still be open. It is only
+best effort: the operating system can end the process before the limits pass, and after a crash, `SIGKILL`, or
+**End task** on Windows it does not run at all. The servers can then continue without Spawnkeeper.
+
 ## How it works
 
 **Ports.** `ServerProcess` remembers the `ServerAddress` it was started with, because `server.properties` may change
@@ -194,7 +236,7 @@ with `isOpen` instead of using the selection of the `TabPane` directly.
 
 **Resource usage.** `UsageMonitor` measures all running servers regularly, by default once a second, on its own thread,
 so the charts have no gaps after switching to another server. The results are in the `UsageHistory` of each server, which
-keeps one hour in memory, and the window only reads them. The monitor belongs to `SpawnkeeperApplication`, not to the
+keeps one hour in memory, and the window only reads them. The monitor belongs to `ApplicationRuntime`, not to the
 window, so the history survives a change of the language. `UsageReader` gets the counters from
 [OSHI](https://github.com/oshi/oshi), and
 `UsageSample` calculates usage from two samples. Java can read the processor time of another process but not its memory,
@@ -222,7 +264,8 @@ open at a time.
 Ticks per second (TPS) and the time per tick (MSPT) are missing on purpose. Only commands such as `tps` or `tick query`
 tell them, and servers write each answer to the console and to `logs/latest.log`. Asking regularly would fill both.
 
-**Slow work.** Downloads and backups run through `Background`, which returns results on the JavaFX thread.
+**Slow work.** Downloads and backups run through `Background`, which returns results on the JavaFX thread. Its threads
+belong to `ApplicationRuntime`. After they were shut down, new work is ignored and reports nothing.
 
 **Server sources.** Each service that provides servers has its own class, which implements `ServerSource`:
 
@@ -300,11 +343,11 @@ reports as directories. It refuses a folder that contains the current world. `Wo
 meanwhile. Listing measures whole folders, so it also runs through `Background`.
 
 **Automatic backups.** Every 10 seconds, `SpawnkeeperApplication` lets `BackupScheduler` check in the background which
-running servers are due. The time of the last backup comes from the file names, so it survives a restart of the
-application. The name is also the mark: only names that match `auto-<date>_<time>.zip` exactly may be deleted
-automatically, so never give such a name to anything else. `AutomaticBackups` holds the settings and the last result of
-a server, which the window polls instead of opening dialogs. The settings are in `backups.json`, not in `servers.json`,
-because an older version would remove them there.
+running servers are due, except while the application is closing. The time of the last backup comes from the file names,
+so it survives a restart of the application. The name is also the mark: only names that match `auto-<date>_<time>.zip`
+exactly may be deleted automatically, so never give such a name to anything else. `AutomaticBackups` holds the settings
+and the last result of a server, which the window polls instead of opening dialogs. The settings are in `backups.json`,
+not in `servers.json`, because an older version would remove them there.
 
 `AutomaticBackups.next` returns when the next backup is planned, and is quick enough for the interface thread. A time
 that has passed means that the backup is made as soon as the server runs. `BackupSchedule.nextAfter` calculates the set
@@ -483,8 +526,8 @@ files of the first one. The operating system releases the lock after a crash, so
   `SpawnkeeperApplication` shows the reason as soon as JavaFX runs. Tests create the application without `main`. It then
   takes the lock itself and starts no log.
 - **Release.** If the start fails, `Startup.close` closes the log files and then releases the lock, so the user can try
-  again while the message is still open. After a successful start, only the end of the process releases it. Do not
-  release it earlier: servers are stopped while Java shuts down, and an update waits for the end of the process anyway.
+  again while the message is still open. After a successful start, this is the
+  [last step of the shutdown](#start-and-end-of-the-application). Do not release the lock earlier.
 - **File systems without locks.** If the attempt to lock fails with an `IOException`, as on some network drives, the
   application starts without this protection. Refusing would lock users out of their servers. This is the only
   exception: if another copy holds the lock, or the lock file cannot be opened, the application does not start.
@@ -550,7 +593,8 @@ files that are still being uploaded or have no SHA-256 checksum, so the button a
 ready.
 
 **When.** `ExitSteps` runs the update in place of the end of the application: after all servers have stopped, no other
-work is running, and no dialog is open. If the installation cannot begin, `ExitSteps.cancel` returns to normal.
+work is running, and no dialog is open. Meanwhile, no new work can begin. If the installation cannot begin,
+`ExitSteps.cancel` returns to normal. If the operating system ends the application before, nothing is installed.
 
 **Portable version.** `PortableVersions` unpacks the new version into `app/<version>` (`lib/app/<version>` on Linux)
 while the old one keeps running. The switch is the replacement of `Spawnkeeper.cfg`, the file that tells the launcher

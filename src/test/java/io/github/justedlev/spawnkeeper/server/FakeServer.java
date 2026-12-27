@@ -22,14 +22,19 @@ public class FakeServer {
         System.out.println("[12:00:01] [Server thread/INFO]: Done (1.234s)! For help, type \"help\"");
         BufferedReader input = new BufferedReader(new InputStreamReader(System.in));
         boolean saves = true;
+        boolean stops = true;
         String line;
         while ((line = input.readLine()) != null) {
-            if (line.equals("stop")) {
+            if (line.equals("stop") && !stops) {
+                continue;
+            } else if (line.equals("stop")) {
                 return;
             } else if (line.equals("crash")) {
                 System.exit(3);
             } else if (line.equals("ignore saves")) {
                 saves = false;
+            } else if (line.equals("ignore stop")) {
+                stops = false;
             } else if (line.equals("save-all flush") && !saves) {
                 continue;
             } else if (line.equals("save-all flush")) {

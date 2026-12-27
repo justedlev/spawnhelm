@@ -335,7 +335,8 @@ public class MainController {
     }
 
     private void changeLanguage(String code, ToggleGroup group) {
-        if (unsavedChanges.canLeave()) {
+        // The new window would not know that the user has already agreed to exit.
+        if (!exit.isAccepted() && unsavedChanges.canLeave()) {
             context.changeLanguage().accept(code);
         } else {
             group.getToggles().stream()

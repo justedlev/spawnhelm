@@ -1,16 +1,9 @@
 package io.github.justedlev.spawnkeeper;
 
 import io.github.justedlev.spawnkeeper.download.ReleaseCheck;
-import io.github.justedlev.spawnkeeper.download.VersionCatalog;
 import io.github.justedlev.spawnkeeper.files.AppStorage;
 import io.github.justedlev.spawnkeeper.files.LogSystem;
 import io.github.justedlev.spawnkeeper.model.Theme;
-import io.github.justedlev.spawnkeeper.mods.catalog.ModCatalog;
-import io.github.justedlev.spawnkeeper.mods.catalog.ServerMods;
-import io.github.justedlev.spawnkeeper.server.BackupScheduler;
-import io.github.justedlev.spawnkeeper.server.Server;
-import io.github.justedlev.spawnkeeper.server.ServerManager;
-import io.github.justedlev.spawnkeeper.server.UsageMonitor;
 import io.github.justedlev.spawnkeeper.ui.Background;
 import io.github.justedlev.spawnkeeper.ui.Dialogs;
 import io.github.justedlev.spawnkeeper.ui.MainController;
@@ -36,10 +29,10 @@ import javafx.stage.Stage;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
-import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Consumer;
 
 @Slf4j
@@ -49,20 +42,18 @@ public class SpawnkeeperApplication extends Application {
      * What {@link #main} has prepared, because JavaFX creates the application itself. Null in tests, which create it
      * without {@code main}.
      */
-    private static Startup prepared;
+    private static ApplicationRuntime prepared;
 
-    private final Startup startup = prepared == null ? new Startup(AppStorage.create()) : prepared;
-    private final AppStorage storage = startup.storage();
-    private final Configuration configuration = startup.configuration();
-    private final VersionCatalog catalog = new VersionCatalog(configuration);
-    private final ServerMods mods = new ServerMods(new ModCatalog(configuration));
-    private final Background background = new Background();
-    private final BackupScheduler scheduler = new BackupScheduler(
-            Clock.systemDefaultZone(),
-            configuration.backupRetryDelay()
+    /**
+     * Independent of the window content, so a change of the language keeps the servers and their history.
+     */
+    private final ApplicationRuntime runtime = Optional.ofNullable(prepared)
+            .orElseGet(() -> new ApplicationRuntime(new Startup(AppStorage.create())));
+    private final Background background = new Background(runtime.workers());
+    // Runs independently of the window content, which is replaced when the language changes.
+    private final Timeline backups = new Timeline(
+            new KeyFrame(javafx.util.Duration.seconds(10), event -> checkBackups())
     );
-    private ServerManager manager;
-    private UsageMonitor usage;
     private MainController controller;
     private ReleaseNotice releaseNotice;
     private Themes themes;
@@ -73,13 +64,8 @@ public class SpawnkeeperApplication extends Application {
     public void start(Stage primaryStage) throws IOException {
         stage = primaryStage;
         try {
-            startup.reserve();
-            settings = storage.loadSettings();
-            manager = new ServerManager(storage, configuration);
+            settings = runtime.start();
         } catch (IOException e) {
-            LOG.error("The application cannot start", e);
-            // The user can repair the files and start again while the message is still open.
-            startup.close();
             // Continuing with an empty list would overwrite the saved servers.
             Texts texts = new Texts("en");
             new Dialogs(null, texts, createThemes(Theme.DARK)).error(texts.get("error.startup", e.getMessage()));
@@ -91,9 +77,6 @@ public class SpawnkeeperApplication extends Application {
             Platform.exit();
             return;
         }
-        // Independent of the window content, so the history survives a change of the language.
-        usage = new UsageMonitor(configuration.usageInterval(), manager::servers);
-        Runtime.getRuntime().addShutdownHook(new Thread(manager::stopAll));
 
         for (String style : List.of("Regular", "Bold")) {
             Font.loadFont(
@@ -102,7 +85,7 @@ public class SpawnkeeperApplication extends Application {
             );
         }
         releaseNotice = createReleaseNotice(
-                configuration, background, settings.checkReleases(),
+                runtime.configuration(), background, settings.checkReleases(),
                 enabled -> saveOrShowError(settings.withCheckReleases(enabled))
         );
         themes = createThemes(settings.theme());
@@ -119,8 +102,6 @@ public class SpawnkeeperApplication extends Application {
         });
         show(settings.language());
         stage.show();
-        // Runs independently of the window content, which is replaced when the language changes.
-        Timeline backups = new Timeline(new KeyFrame(javafx.util.Duration.seconds(10), event -> checkBackups()));
         backups.setCycleCount(Animation.INDEFINITE);
         backups.play();
         finishUpdate();
@@ -143,11 +124,11 @@ public class SpawnkeeperApplication extends Application {
      * After an update, deletes the old version, or tells that it is still there. Unfinished downloads are deleted too.
      */
     private void finishUpdate() {
-        List<String> javaPrograms = manager.servers().stream()
+        List<String> javaPrograms = runtime.manager().servers().stream()
                 .map(server -> server.profile().javaPath())
                 .filter(path -> !path.isEmpty())
                 .toList();
-        AppUpdater.create(configuration).ifPresent(updater -> background.run(
+        AppUpdater.create(runtime.configuration()).ifPresent(updater -> background.run(
                 () -> {
                     updater.cleanUp(javaPrograms);
                     return null;
@@ -163,17 +144,16 @@ public class SpawnkeeperApplication extends Application {
      */
     private void checkFolders() {
         background.run(
-                manager::findSharedFolders, shared -> controller.showSharedFolders(shared),
+                runtime.manager()::findSharedFolders, shared -> controller.showSharedFolders(shared),
                 error -> LOG.error("The folders of the servers were not compared", error)
         );
     }
 
     private void checkBackups() {
-        List<Server> servers = manager.servers();
         // Failures are kept in the servers, where the window finds them.
         background.run(
                 () -> {
-                    scheduler.check(servers);
+                    runtime.checkBackups();
                     return null;
                 }, result -> {
                 }, error -> {
@@ -185,7 +165,7 @@ public class SpawnkeeperApplication extends Application {
      * The language and the theme for errors that appear before the settings are loaded.
      */
     private AppStorage.Settings savedSettings() {
-        return Try.of(storage::loadSettings)
+        return Try.of(runtime.storage()::loadSettings)
                 .recover(
                         IOException.class,
                         e -> new AppStorage.Settings("en", Map.of(), true, Theme.DARK, true, true, true)
@@ -206,8 +186,8 @@ public class SpawnkeeperApplication extends Application {
         }
         Texts texts = new Texts(language);
         UiContext context = new UiContext(
-                configuration, manager, storage.serversDirectory(), catalog, mods,
-                background, texts, new Dialogs(stage, texts, themes),
+                runtime.configuration(), runtime.manager(), runtime.storage().serversDirectory(), runtime.catalog(),
+                runtime.mods(), background, texts, new Dialogs(stage, texts, themes),
                 uri -> getHostServices().showDocument(uri), this::changeLanguage, settings.shortcuts(),
                 shortcuts -> saveOrShowError(settings.withShortcuts(shortcuts)), settings.wrapLines(),
                 wrap -> saveOrShowError(settings.withWrapLines(wrap)), settings.showPlayers(),
@@ -245,15 +225,20 @@ public class SpawnkeeperApplication extends Application {
     }
 
     private void save(AppStorage.Settings changed) throws IOException {
-        storage.saveSettings(changed);
+        runtime.storage().saveSettings(changed);
         settings = changed;
     }
 
+    /**
+     * Normally, the servers have already stopped. If something else has ended JavaFX, they are stopped here. The log
+     * and the lock of the data are released later, in {@link #main}.
+     */
     @Override
     public void stop() {
-        LOG.info("Spawnkeeper closes");
-        if (usage != null) {
-            usage.close();
+        backups.stop();
+        if (stage != null) {
+            // The window does not react while the last work ends.
+            stage.hide();
         }
         if (themes != null) {
             themes.close();
@@ -261,6 +246,7 @@ public class SpawnkeeperApplication extends Application {
         if (controller != null) {
             controller.dispose();
         }
+        runtime.stop();
     }
 
     private static Object create(Class<?> type, UiContext context) {
@@ -273,14 +259,16 @@ public class SpawnkeeperApplication extends Application {
 
     public static void main(String[] args) {
         LogSystem.startConsole();
-        prepared = Startup.prepare(AppStorage.create());
+        prepared = new ApplicationRuntime(Startup.prepare(AppStorage.create()));
         try {
             launch(args);
         } catch (RuntimeException | Error e) {
             // Logged here, because the log file is closed when the exception leaves this method.
             LOG.error("The application failed", e);
-            prepared.close();
             throw e;
+        } finally {
+            // JavaFX has ended, so the window cannot save anything anymore.
+            prepared.close();
         }
     }
 }

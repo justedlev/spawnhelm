@@ -46,7 +46,7 @@ final class ExitSteps {
                     texts.get(active ? "exit.confirm" : "exit.backup.confirm"),
                     texts.get(active ? "exit.stop" : "exit.backup.finish")
             )) {
-                accepted = true;
+                accept();
                 return true;
             }
         } else if (!active) {
@@ -66,7 +66,12 @@ final class ExitSteps {
      */
     void acceptUpdate(Runnable update) {
         this.update = update;
+        accept();
+    }
+
+    private void accept() {
         accepted = true;
+        manager.beginClosing();
     }
 
     /**
@@ -83,6 +88,7 @@ final class ExitSteps {
         update = null;
         updating = false;
         accepted = false;
+        manager.cancelClosing();
     }
 
     /**

@@ -1,22 +1,27 @@
 package io.github.justedlev.spawnkeeper;
 
 import javafx.application.Platform;
+import javafx.scene.control.ButtonBase;
 import javafx.scene.control.DialogPane;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.util.List;
 
 /**
  * The complete application in a process of its own, started like a user does. Its windows only exist in memory.
  *
  * <p>Prints one line when it shows something: {@link #WINDOW} for the main window, or the text of an error. After it
- * receives a line, it closes that window like a user.
+ * receives a line, it closes that window like a user. If the line is {@link #START}, it starts the selected server
+ * instead.
  */
 final class ObservedCopy {
 
     static final String WINDOW = "main window";
+    static final String START = "start";
 
     public static void main(String[] args) {
         Thread observer = new Thread(ObservedCopy::observe, "observer");
@@ -30,7 +35,11 @@ final class ObservedCopy {
             while (!isStarted()) {
                 Thread.sleep(50);
             }
-            System.in.read();
+            BufferedReader input = new BufferedReader(new InputStreamReader(System.in));
+            while (START.equals(input.readLine())) {
+                Platform.runLater(() -> Window.getWindows().forEach(
+                        window -> ((ButtonBase) window.getScene().lookup("#startButton")).fire()));
+            }
         } catch (InterruptedException | IOException e) {
             throw new IllegalStateException(e);
         }

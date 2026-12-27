@@ -37,6 +37,8 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 
@@ -51,6 +53,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @ExtendWith(JavaFxExtension.class)
 @Timeout(180)
 class NewServerDialogTest {
+
+    private final ExecutorService workers = Executors.newCachedThreadPool();
 
     @TempDir
     Path servers;
@@ -85,6 +89,7 @@ class NewServerDialogTest {
             }
             return null;
         });
+        workers.shutdownNow();
         service.close();
     }
 
@@ -140,8 +145,8 @@ class NewServerDialogTest {
             );
             dialog = new NewServerDialog(new UiContext(
                     configuration, manager, servers,
-                    new VersionCatalog(configuration), null, new Background(), texts, new Dialogs(null, texts, themes),
-                    address -> {
+                    new VersionCatalog(configuration), null, new Background(workers), texts,
+                    new Dialogs(null, texts, themes), address -> {
                     }, language -> {
             }, Map.of(), shortcuts -> {
             }, true, wrap -> {
