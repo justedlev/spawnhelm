@@ -258,7 +258,7 @@ class ServerCoreTest {
 
     @Test
     void loadsServersSavedWithoutArguments(@TempDir Path directory) throws Exception {
-        Path file = Files.createDirectories(directory.resolve(".spawnkeeper")).resolve("servers.json");
+        Path file = Files.createDirectories(directory.resolve("Spawnkeeper")).resolve("servers.json");
         Files.writeString(
                 file, """
                         [ {

@@ -5,11 +5,13 @@ import io.github.justedlev.spawnkeeper.download.FakeInstaller;
 import io.github.justedlev.spawnkeeper.download.FakeInstaller.Behavior;
 import io.github.justedlev.spawnkeeper.download.FakeService;
 import io.github.justedlev.spawnkeeper.download.VersionCatalog;
+import io.github.justedlev.spawnkeeper.files.AppStorage;
 import io.github.justedlev.spawnkeeper.model.ServerProfile;
 import io.github.justedlev.spawnkeeper.model.Theme;
 import io.github.justedlev.spawnkeeper.mods.local.GameSetup;
 import io.github.justedlev.spawnkeeper.mods.local.Loader;
 import io.github.justedlev.spawnkeeper.mods.local.ServerSetup;
+import io.github.justedlev.spawnkeeper.server.ServerManager;
 import javafx.application.ColorScheme;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.scene.Node;
@@ -130,13 +132,14 @@ class NewServerDialogTest {
                 defaults.logFileName(), defaults.logFileSize(), defaults.logHistory(), defaults.logTotalSize(),
                 defaults.logLevel()
         );
+        ServerManager manager = new ServerManager(AppStorage.inHome(servers.resolve("home")), configuration);
         TestWindow.onInterface(() -> {
             Themes themes = new Themes(
                     Theme.DARK, new SimpleObjectProperty<>(ColorScheme.DARK), theme -> {
             }
             );
             dialog = new NewServerDialog(new UiContext(
-                    configuration, null, servers,
+                    configuration, manager, servers,
                     new VersionCatalog(configuration), null, new Background(), texts, new Dialogs(null, texts, themes),
                     address -> {
                     }, language -> {

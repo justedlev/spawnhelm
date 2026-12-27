@@ -193,7 +193,7 @@ final class NewServerDialog extends Dialog<ServerProfile> {
         if (selected == null) {
             throw new UserException("error.version.empty");
         }
-        return ServerFolder.choose(serverName, location.getText());
+        return ServerFolder.choose(context.manager(), serverName, location.getText());
     }
 
     private void finish(String serverName, Download download) {

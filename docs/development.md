@@ -342,7 +342,7 @@ meanwhile, as during a backup.
 their technical message.
 
 **Application log.** It is set up as in Spring Boot. Classes with `@Slf4j` get the field `LOG` from Lombok. SLF4J passes
-the messages to [Logback](https://logback.qos.ch/), which writes them to `latest.log` in the data folder and compresses
+the messages to [Logback](https://logback.qos.ch/), which writes them to `latest.log` in the log folder and compresses
 older files into archives. `logback-spawnkeeper.xml` contains the files, and `logback-spawnkeeper-base.xml` the pattern
 of the lines. `LogSystem` passes them the values of `spawnkeeper.properties` as system properties, and starts them.
 Until the data folder is locked, `logback.xml`, which Logback loads by itself, sends the messages only to the standard
@@ -410,6 +410,36 @@ survives a power failure still depends on the file system and the disk. Otherwis
 saves the servers and the backup schedules only in synchronized methods. The settings and the properties of the servers
 in the list are only changed on the JavaFX thread.
 
+**Places of the files.** `AppStorage` is the only class that knows them:
+
+| Files | Installed version | Portable version |
+|---|---|---|
+| `servers.json`, `backups.json`, `spawnkeeper.lock` | `~/Spawnkeeper` | `data` |
+| `settings.json`, `spawnkeeper.properties` | The installation folder if it is writable, otherwise `~/Spawnkeeper` | `data` |
+| Log files | `~/.spawnkeeper` | `data` |
+
+The installation folder comes from `jpackage.app-path`. A development build has none. Whether it is writable is tested
+at every start by creating a file, because `Files.isWritable` is not reliable for folders on Windows. New servers are
+created in `~/Spawnkeeper` too, so `AppStorage.isReserved` refuses the names of these files and `logs`. If you add a file
+there, add it to `AppStorage.FILES`.
+
+**Moving files.** `DataMove` brings the files from `~/.spawnkeeper`, where version 1.2.0 and earlier kept them, and moves
+the settings when the installation folder becomes writable or read-only. `Startup` runs it after taking the lock and before
+anything is loaded or logged. Losing the list of servers is the worst that can happen, so keep these rules:
+
+- **Order.** Copy with `SafeFiles`, compare the copy with the original, and only then delete the original. After an
+  interruption, there is the original or two equal files, and the next start continues.
+- **List and backup settings.** If the two places have different content, or a file cannot be read, written, or deleted,
+  the application does not start. All conflicts are found before anything is changed. A file that possibly exists counts
+  as existing: never treat a failure as "not there", or the list would be empty.
+- **Settings.** The file in `~/Spawnkeeper` counts first, because it is only there if the installation folder could not be
+  used, or if the user has put it there. Then comes the one in the installation folder, then the one in `~/.spawnkeeper`.
+  If the installation folder is read-only, its settings can be those of an administrator and count last. A replaced file
+  stays as `.old`, and unused settings of an older version stay where they are, with a note in the log.
+- **Lock of the old folder.** Older versions only know the lock there, so it is held during the move and then deleted.
+- **Links.** The old folder can be a link to the new one. The same file is never "moved", because deleting the original
+  would delete the only one.
+
 **One copy per data folder.** `AppStorage.lock` locks `spawnkeeper.lock` in the data folder before any data is read or a
 log file is opened. A second copy with the same folder shows a message and exits, without changing the data or the log
 files of the first one. The operating system releases the lock after a crash, so the file is never deleted.
@@ -426,7 +456,7 @@ files of the first one. The operating system releases the lock after a crash, so
   exception: if another copy holds the lock, or the lock file cannot be opened, the application does not start.
 
 **Portable version.** The launcher of the portable version sets `spawnkeeper.portable` to the application folder.
-`AppStorage` then saves data there instead of the home folder, and saves paths inside that folder as relative paths. The
+`AppStorage` then saves all files there instead of the home folder, and saves paths inside that folder as relative paths. The
 rest of the application only sees absolute paths. To try it from source, add
 `-Dspawnkeeper.portable=/tmp/spawnkeeper-portable` to the `java` command.
 

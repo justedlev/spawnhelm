@@ -168,7 +168,7 @@ class ServerFolderTest {
         Path folder = Files.createDirectory(temporary.resolve("a"));
         Server first = manager.add(profile("First", folder));
         ServerProfile previous = first.profile();
-        Path data = temporary.resolve("home/.spawnkeeper");
+        Path data = temporary.resolve("home/Spawnkeeper");
         Path moved = Files.move(data, temporary.resolve("moved"));
         Files.createFile(data);
         Path free = Files.createDirectory(temporary.resolve("b"));

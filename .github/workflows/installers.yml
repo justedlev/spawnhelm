@@ -58,6 +58,19 @@ jobs:
       - name: Build installer
         run: packaging/build-installer.sh ${{ matrix.type }}
 
+      # An update must keep the settings, which needs a second version
+      - name: Build a newer installer for the update test
+        if: matrix.type == 'exe'
+        env:
+          MAVEN_ARGS: -DskipTests
+        run: |
+          mv target/installer "$RUNNER_TEMP/current"
+          sed -i 's|^    <version>.*</version>|    <version>255.0.0</version>|' pom.xml
+          packaging/build-installer.sh exe
+          mv target/installer "$RUNNER_TEMP/newer"
+          mv "$RUNNER_TEMP/current" target/installer
+          git checkout pom.xml
+
       - name: Install and start the application
         if: matrix.type == 'deb'
         run: |
@@ -95,14 +108,14 @@ jobs:
       - name: Install and start the application
         if: matrix.type == 'exe'
         shell: pwsh
-        timeout-minutes: 15
+        timeout-minutes: 20
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          function Install($file) {
+          function Install($file, $options = @()) {
             $log = "$env:RUNNER_TEMP\install.log"
             # The installer passes its arguments to msiexec
-            $setup = Start-Process (Get-Item $file) '/qn', '/norestart', '/l*v', $log -PassThru
+            $setup = Start-Process (Get-Item $file) (@('/qn', '/norestart', '/l*v', $log) + $options) -PassThru
             $finished = $setup.WaitForExit(300000)
             if (-not $finished -or $setup.ExitCode -ne 0) {
               if (Test-Path $log) { Get-Content $log -Tail 200 }
@@ -118,6 +131,11 @@ jobs:
           if ($jars.Count -ne 1 -or $jars[0].Name -eq 'spawnkeeper-1.0.0.jar') { throw "Wrong files: $jars" }
           & "$env:LOCALAPPDATA\Spawnkeeper\runtime\bin\java.exe" -version
           if ($LASTEXITCODE -ne 0) { throw 'The included Java does not work' }
+          # The files of version 1.2.0 and earlier, which the first start must move
+          $old = New-Item -ItemType Directory "$HOME\.spawnkeeper"
+          $settings = '{"language":"en","checkReleases":false,"theme":"LIGHT"}'
+          Set-Content "$old\servers.json" '[]' -NoNewline
+          Set-Content "$old\settings.json" $settings -NoNewline
           $app = Start-Process "$env:LOCALAPPDATA\Spawnkeeper\Spawnkeeper.exe" -PassThru
           Start-Sleep 20
           if ($app.HasExited) { throw "The application exited with code $($app.ExitCode)" }
@@ -125,6 +143,46 @@ jobs:
           $titles = @((Get-Process Spawnkeeper).MainWindowTitle | Where-Object { $_ })
           if ($titles -cnotcontains 'Spawnkeeper') { throw "The main window is not open. Open windows: $titles" }
           taskkill /PID $app.Id /T /F
+          $servers = "$HOME\Spawnkeeper\servers.json"
+          if ((Get-Content $servers -Raw) -cne '[]') { throw 'The list of servers was not moved' }
+          foreach ($name in 'servers.json', 'settings.json') {
+            if (Test-Path "$old\$name") { throw "The old file $name is still there" }
+          }
+
+          function CheckUpdate($folder, $properties) {
+            if ((Get-Content "$folder\settings.json" -Raw) -cne $settings) { throw 'The settings have changed' }
+            if ((Get-Content "$folder\spawnkeeper.properties" -Raw) -cne $properties) {
+              throw 'The technical settings have changed'
+            }
+            $jars = @(Get-ChildItem "$folder\app\spawnkeeper-*.jar")
+            if ($jars.Count -ne 1 -or $jars[0].Name -ne 'spawnkeeper-255.0.0.jar') { throw "Wrong files: $jars" }
+          }
+          function Uninstall {
+            $setup = Start-Process (Get-Item "$env:RUNNER_TEMP\newer\*.exe") uninstall -PassThru
+            if (-not $setup.WaitForExit(300000) -or $setup.ExitCode -ne 0) { throw 'Uninstalling failed' }
+          }
+
+          # An update keeps the settings in the installation folder
+          $folder = "$env:LOCALAPPDATA\Spawnkeeper"
+          Set-Content "$folder\spawnkeeper.properties" 'console.lines=300' -NoNewline
+          Install "$env:RUNNER_TEMP\newer\*.exe"
+          CheckUpdate $folder 'console.lines=300'
+
+          # Uninstalling removes them, but never the list of servers
+          Uninstall
+          if (Test-Path $folder) { throw 'The installation folder is still there' }
+          if (-not (Test-Path $servers)) { throw 'Uninstalling deleted the list of servers' }
+
+          # An update finds another folder that the user has chosen
+          $custom = "$env:RUNNER_TEMP\custom"
+          Install target/installer/*.exe "INSTALLDIR=$custom"
+          Set-Content "$custom\settings.json" $settings -NoNewline
+          Set-Content "$custom\spawnkeeper.properties" 'console.lines=400' -NoNewline
+          Install "$env:RUNNER_TEMP\newer\*.exe"
+          CheckUpdate $custom 'console.lines=400'
+          if (Test-Path $folder) { throw 'The update used the default folder' }
+          Uninstall
+          if (Test-Path $custom) { throw 'The custom folder is still there' }
 
       - name: Start the portable application
         if: matrix.type == 'tar.gz'
@@ -140,6 +198,7 @@ jobs:
           test -d data
           test -d cache
           test ! -e ~/.spawnkeeper
+          test ! -e ~/Spawnkeeper
           test ! -e ~/.openjfx
 
       - name: Start the portable application
@@ -156,7 +215,7 @@ jobs:
           foreach ($name in 'data', 'cache') {
             if (-not (Test-Path "$folder\Spawnkeeper\$name")) { throw "The folder $name was not created" }
           }
-          foreach ($name in '.spawnkeeper', '.openjfx') {
+          foreach ($name in '.spawnkeeper', 'Spawnkeeper', '.openjfx') {
             if (Test-Path "$HOME\$name") { throw "The application created $name in the home folder" }
           }
 

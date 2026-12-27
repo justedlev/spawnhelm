@@ -411,13 +411,13 @@ class BackupSchedulerTest {
         );
 
         // Data from a version without automatic backups.
-        Files.delete(home.resolve(".spawnkeeper/backups.json"));
+        Files.delete(home.resolve("Spawnkeeper/backups.json"));
         Server loaded = new ServerManager(AppStorage.inHome(home), Configuration.defaults()).servers().get(0);
         assertEquals(server.profile(), loaded.profile());
         assertEquals(BackupSchedule.OFF, loaded.automaticBackups().schedule());
 
         Files.writeString(
-                home.resolve(".spawnkeeper/backups.json"),
+                home.resolve("Spawnkeeper/backups.json"),
                 "{\"" + server.profile().id() + "\": {\"intervalHours\": 5}, \"removed\": {\"new\": true}}"
         );
         assertEquals(
@@ -427,7 +427,7 @@ class BackupSchedulerTest {
         );
 
         // Starting with empty settings would overwrite the saved ones.
-        Files.writeString(home.resolve(".spawnkeeper/backups.json"), "{");
+        Files.writeString(home.resolve("Spawnkeeper/backups.json"), "{");
         assertThrows(IOException.class, () -> new ServerManager(AppStorage.inHome(home), Configuration.defaults()));
     }
 
@@ -683,7 +683,7 @@ class BackupSchedulerTest {
 
     private BackupSchedule load(String saved) throws IOException {
         Files.writeString(
-                home.resolve(".spawnkeeper/backups.json"),
+                home.resolve("Spawnkeeper/backups.json"),
                 "{\"" + server.profile().id() + "\": " + saved + "}"
         );
         return load().automaticBackups().schedule();

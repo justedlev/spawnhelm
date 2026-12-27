@@ -163,9 +163,20 @@ public final class ServerManager {
     }
 
     /**
+     * Fails if Spawnkeeper needs this folder for its own files. {@link #add} checks this too, but a new server should
+     * not be downloaded before.
+     */
+    public void checkNotReserved(Path folder) throws UserException {
+        if (storage.isReserved(folder)) {
+            throw new UserException("error.folder.reserved", folder);
+        }
+    }
+
+    /**
      * @param server the server that gets the folder, or null if it is new
      */
     private ServerFolder findFreeFolder(ServerProfile profile, Server server) throws UserException {
+        checkNotReserved(profile.directoryPath());
         ServerFolder folder = ServerFolder.of(profile.directoryPath());
         Optional<Server> owner = findInFolder(folder, server);
         if (owner.isPresent()) {

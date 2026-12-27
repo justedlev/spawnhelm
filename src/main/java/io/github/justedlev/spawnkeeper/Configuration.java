@@ -24,7 +24,7 @@ import java.util.function.Function;
 
 /**
  * Technical settings that have no place in the interface. The defaults are in {@code spawnkeeper.properties} in the
- * application, which also explains each value. A file with the same name in the data folder can change some of them.
+ * application, which also explains each value. A file with the same name next to the settings can change some of them.
  *
  * <p>Rules that protect data or check downloads do not belong here.
  *

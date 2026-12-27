@@ -1,6 +1,7 @@
 package io.github.justedlev.spawnkeeper.ui;
 
 import io.github.justedlev.spawnkeeper.UserException;
+import io.github.justedlev.spawnkeeper.server.ServerManager;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -19,7 +20,7 @@ final class ServerFolder {
     /**
      * Returns a folder with the name of the server, which is empty or does not exist.
      */
-    static Path choose(String serverName, String location) throws UserException, IOException {
+    static Path choose(ServerManager manager, String serverName, String location) throws UserException, IOException {
         if (serverName.isEmpty()) {
             throw new UserException("error.name.empty");
         }
@@ -37,6 +38,7 @@ final class ServerFolder {
             throw new UserException("error.location.invalid");
         }
         Path directory = parent.resolve(folder);
+        manager.checkNotReserved(directory);
         if (Files.isDirectory(directory)) {
             try (Stream<Path> files = Files.list(directory)) {
                 if (files.findAny().isPresent()) {

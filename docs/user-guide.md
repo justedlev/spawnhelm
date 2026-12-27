@@ -702,12 +702,41 @@ with the language. **Help** > **About Spawnkeeper** shows the version you have.
 
 | Data | Installed version | Portable version |
 |---|---|---|
-| List of servers, language, theme, and shortcuts | `.spawnkeeper` in your home folder | `data` in the Spawnkeeper folder |
+| List of servers | `Spawnkeeper` in your home folder | `data` in the Spawnkeeper folder |
+| Settings of automatic backups | `Spawnkeeper` in your home folder | `data` in the Spawnkeeper folder |
+| Language, theme, and shortcuts | The installation folder, or `Spawnkeeper` in your home folder | `data` in the Spawnkeeper folder |
+| Technical settings, if you create the file | The installation folder, or `Spawnkeeper` in your home folder | `data` in the Spawnkeeper folder |
 | Log files of Spawnkeeper | `.spawnkeeper` in your home folder | `data` in the Spawnkeeper folder |
 | New servers, unless you choose another place | `Spawnkeeper` in your home folder | `servers` in the Spawnkeeper folder |
 | Backups | `backups` in the folder of each server | `backups` in the folder of each server |
-| Technical settings, if you create the file | `.spawnkeeper` in your home folder | `data` in the Spawnkeeper folder |
-| Settings of automatic backups | `.spawnkeeper` in your home folder | `data` in the Spawnkeeper folder |
+
+**Settings of the installed version.** Spawnkeeper keeps `settings.json` and `spawnkeeper.properties` in its installation
+folder if it can create files there, and otherwise in `Spawnkeeper` in your home folder:
+
+- On Windows, this is usually `%LOCALAPPDATA%\Spawnkeeper`. Updates keep these files. **Uninstalling Spawnkeeper deletes
+  this folder, including the settings.** Your list of servers and your servers stay.
+- On Linux, the installation folder `/opt/spawnkeeper` belongs to the administrator, so the settings are in your home
+  folder.
+- If a file is in both places, the one in your home folder counts, and Spawnkeeper moves it to the installation folder if
+  it can. It keeps the replaced file with `.old` at the end of the name.
+- If you choose another installation folder during an update on Windows, the settings stay in the previous one. Move them
+  yourself.
+- On Windows, do not choose the `Spawnkeeper` folder in your home folder as the installation folder. Uninstalling would
+  then also delete your list of servers and the servers in it.
+
+**Names that servers cannot use.** Because new servers are created in the same folder as the list of servers, no server
+can have a folder there with the name `logs` or the name of one of these files.
+
+### Update from version 1.2.0 or earlier
+
+Until version 1.2.0, the installed version kept all of this in `.spawnkeeper` in your home folder. The first start of a
+newer version moves the files. You do not have to do anything, but close the old version first.
+
+**Do not open the old version again afterwards.** It starts with an empty list of servers, because it does not know the
+new folder. Your servers are still there, and the new version shows them. If you add servers in the old version, there
+are two lists, and the new version asks you to [choose one](#solve-problems).
+
+### Open Spawnkeeper twice
 
 Only one copy of Spawnkeeper can use the same data at a time. The installed version and portable versions in different
 folders have separate data, so they can be open together.
@@ -718,8 +747,9 @@ Some network drives do not support this check. If your data is on one, do not op
 
 Some values that rarely need a change are not in the window. To change them:
 
-1. In the folder with the list of servers, shown in [Where your data is](#where-your-data-is), create a text file with
-   the name `spawnkeeper.properties`.
+1. Create a text file with the name `spawnkeeper.properties`, or change it if it is already there. For the installed
+   version, look in the installation folder first, and create a new file in `Spawnkeeper` in your home folder. For the
+   portable version, it belongs in `data`. See [Where your data is](#where-your-data-is).
 2. Add a line for each value you want to change, for example `backup.save-timeout-seconds=300`.
 3. Restart Spawnkeeper.
 
@@ -823,7 +853,7 @@ Each line shows the time, the level, the process ID, the thread, the part of Spa
 ```
 
 A server appears as `Server` with 8 characters, for example `Server 3f2a9c1e`. To find out which one it is, search for
-these characters in `servers.json` in the same folder. The `id` of the server begins with them.
+these characters in [`servers.json`](#where-your-data-is). The `id` of the server begins with them.
 
 **"This server needs a newer version of Java."** Install the version the server needs, then choose its `java` program
 (`java.exe` on Windows) in **Launch settings**.
@@ -842,9 +872,23 @@ firewall must allow it. Spawnkeeper does not set this up. See [Play over the int
 later, stop the server and back it up then, or [allow more time](#technical-settings). Servers older than Minecraft
 1.5.2, and CraftBukkit for 1.6 and earlier, do not confirm it reliably. Always stop them before a backup.
 
-**Spawnkeeper could not read its saved data.** One of the files in the `.spawnkeeper` folder, or in `data` for the
-portable version, is damaged. Move `servers.json`, `backups.json`, and `settings.json` out of that folder, start Spawnkeeper, and add
-your servers again. Your worlds are not affected.
+**Spawnkeeper could not read its saved data.** One of the files `servers.json`, `backups.json`, and `settings.json` is
+damaged. [Where your data is](#where-your-data-is) shows their folders. Move these files to another folder, start
+Spawnkeeper, and add your servers again. Your worlds are not affected.
+
+**"Spawnkeeper could not move this file to its new folder."** After an update from version 1.2.0 or earlier, or after the
+access rights of the installation folder have changed, a file could not be read or written. Spawnkeeper does not start,
+because it would show an empty list or other settings. Nothing is lost. Check your access rights and the free disk space,
+and start it again.
+
+**"This file exists in two places."** There is a list of servers, or a list of backup settings, in both `Spawnkeeper` and
+`.spawnkeeper` in your home folder, usually because an old version was opened again. Open both files with a text editor to
+see which one has your servers. Move the other one to another folder, for example `Documents`, and start Spawnkeeper. If you
+need servers from both, add the missing ones with **Add existing**.
+
+**"This folder has a name that Spawnkeeper needs."** A folder in `Spawnkeeper` has the name of one of its files, such as
+`settings.json`. Rename the folder and start Spawnkeeper again. If it was the folder of a server, remove the entry from the
+list and add the server again.
 
 **"These servers use the same folder."** The list has two or more entries for one folder, for example from an older
 version or through a link. Spawnkeeper changes nothing by itself, but you cannot start, back up, or export these servers,
@@ -861,4 +905,4 @@ Usually, it is a server that was started with a start script. Stop it and click 
 
 **Spawnkeeper cannot save its data in this folder.** The portable version is in a protected place, such as
 `Program Files` or a read-only drive. Move its folder to a place where you can create files. For the installed version,
-check that your user account can change the `.spawnkeeper` folder and the `spawnkeeper.lock` file in it.
+check that your user account can change the folder in the message and the `spawnkeeper.lock` file in it.

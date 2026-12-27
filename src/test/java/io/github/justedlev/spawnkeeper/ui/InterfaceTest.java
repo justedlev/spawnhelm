@@ -136,7 +136,7 @@ class InterfaceTest {
             Eula.setAccepted(directory, true);
             PropertiesFile.update(directory.resolve("server.properties"), Map.of("motd", "Welcome to " + name));
         }
-        Path data = Files.createDirectory(home.resolve(".spawnkeeper"));
+        Path data = Files.createDirectory(home.resolve("Spawnkeeper"));
         // The tests must not use the internet, for example to look for new releases.
         mapper.writeValue(data.resolve("settings.json").toFile(), Map.of("language", language, "checkReleases", false));
         mapper.writeValue(data.resolve("servers.json").toFile(), profiles);
@@ -549,9 +549,9 @@ class InterfaceTest {
         assertEquals(Theme.LIGHT, AppStorage.inHome(home).loadSettings().theme());
         // The data stays locked until the process ends, so the next start needs a copy.
         Path next = home.resolve("next");
-        Files.createDirectories(next.resolve(".spawnkeeper"));
+        Files.createDirectories(next.resolve("Spawnkeeper"));
         for (String file : List.of("settings.json", "servers.json")) {
-            Files.copy(home.resolve(".spawnkeeper").resolve(file), next.resolve(".spawnkeeper").resolve(file));
+            Files.copy(home.resolve("Spawnkeeper").resolve(file), next.resolve("Spawnkeeper").resolve(file));
         }
         try (TestWindow window = TestWindow.open(next)) {
             assertTheme(window, Theme.LIGHT);
@@ -675,7 +675,7 @@ class InterfaceTest {
     void showsUnusualMemoryWithoutChangingIt() throws Exception {
         Texts texts = new Texts("en");
         prepare("en", "First", "Second");
-        Path file = home.resolve(".spawnkeeper").resolve("servers.json");
+        Path file = home.resolve("Spawnkeeper").resolve("servers.json");
         ObjectMapper mapper = new ObjectMapper();
         ArrayNode profiles = (ArrayNode) mapper.readTree(file.toFile());
         ((ObjectNode) profiles.get(0)).put("minRamMb", 3000).put("maxRamMb", 100_000_000);
@@ -1408,9 +1408,9 @@ class InterfaceTest {
      */
     private Path copyData() throws IOException {
         Path next = home.resolve("next");
-        Files.createDirectories(next.resolve(".spawnkeeper"));
+        Files.createDirectories(next.resolve("Spawnkeeper"));
         for (String file : List.of("settings.json", "servers.json")) {
-            Files.copy(home.resolve(".spawnkeeper").resolve(file), next.resolve(".spawnkeeper").resolve(file));
+            Files.copy(home.resolve("Spawnkeeper").resolve(file), next.resolve("Spawnkeeper").resolve(file));
         }
         return next;
     }
@@ -2899,7 +2899,7 @@ class InterfaceTest {
     ) throws Exception {
         prepare(language, "First");
         new ObjectMapper().writeValue(
-                home.resolve(".spawnkeeper/settings.json").toFile(),
+                home.resolve("Spawnkeeper/settings.json").toFile(),
                 Map.of("language", language, "checkReleases", true)
         );
         Path launcher = home.resolve("Program/Spawnkeeper.exe");
