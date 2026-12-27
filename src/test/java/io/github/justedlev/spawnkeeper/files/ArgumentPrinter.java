@@ -1,4 +1,4 @@
-package io.github.justedlev.spawnkeeper.server;
+package io.github.justedlev.spawnkeeper.files;
 
 import java.io.IOException;
 import java.io.OutputStream;

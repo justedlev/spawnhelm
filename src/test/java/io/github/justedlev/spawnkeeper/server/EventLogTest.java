@@ -12,7 +12,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
-import org.slf4j.MDC;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -20,14 +19,11 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.function.BooleanSupplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -51,8 +47,8 @@ class EventLogTest {
     void setUp() throws Exception {
         log = LogFile.start(home.resolve("log"), "logging.level=DEBUG");
         folder = Files.createDirectory(home.resolve("Folder of Anna"));
-        manager = new ServerManager(AppStorage.inHome(home), Configuration.defaults().servers());
-        ServerProfile created = ProfileFactory.create("Server of Anna", FakeServer.createJar(folder));
+        manager = new ServerManager(AppStorage.inHome(home), Configuration.defaults());
+        ServerProfile created = ServerProfile.create("Server of Anna", FakeServer.createJar(folder));
         server = manager.add(new ServerProfile(
                 ID + "-0000-4000-8000-000000000000", created.name(),
                 created.directory(), created.jarName(), 512, 512, "", "-Dtoken=hunter2", "", false, false, true
@@ -86,14 +82,10 @@ class EventLogTest {
     }
 
     private void assertLogged(String level, String type, String message) throws IOException {
-        assertLogged(ID, level, type, message);
-    }
-
-    private void assertLogged(String id, String level, String type, String message) throws IOException {
         String text = log.read();
         assertTrue(
                 text.lines().anyMatch(line -> line.contains(" " + level + " ") && line.contains("." + type + " ")
-                        && line.contains(" : Server " + id + ": " + message)), () -> message + "\n" + text
+                        && line.contains(" : Server " + ID + ": " + message)), () -> message + "\n" + text
         );
     }
 
@@ -125,103 +117,6 @@ class EventLogTest {
 
         manager.delete(server, manager.inspectFiles(server));
         assertLogged("INFO", "ServerManager", "deleted with its files");
-    }
-
-    @Test
-    void logsWhyServerIsNotRestarted() throws Exception {
-        server.start();
-        for (int crash = 1; crash <= 4; crash++) {
-            int restarts = crash - 1;
-            await(() -> server.process().automaticRestarts() == restarts);
-            awaitRunning();
-            server.process().send("crash");
-            int crashes = crash;
-            await(() -> server.process().crashes() == crashes);
-        }
-        assertEquals(ServerState.CRASHED, server.process().state());
-        assertLogged("INFO", "ServerProcess", "automatic restart 3 of 3");
-        assertLogged("INFO", "ServerProcess", "no automatic restart, too many crashes in a row");
-
-        server.start();
-        awaitRunning();
-        server.process().send("java.lang.UnsupportedClassVersionError");
-        server.process().send("ignore saves");
-        assertFalse(server.process().save(Duration.ofMillis(100)));
-        assertLogged("DEBUG", "ServerProcess", "did not confirm that its world is saved");
-        server.process().send("crash");
-        await(() -> server.process().state() == ServerState.CRASHED);
-        assertLogged("WARN", "ServerProcess", "crashed, exit code 3, needs a newer Java");
-        assertEquals(1, count("too many crashes in a row"));
-
-        server.start();
-        awaitRunning();
-        server.process().kill();
-        assertLogged("INFO", "ServerProcess", "forced to stop");
-    }
-
-    /**
-     * Their work runs on the same thread of a pool and, for the output, on threads of their own.
-     */
-    @Test
-    void separatesServersThatRunAtTheSameTime() throws Exception {
-        String otherId = "b7d04e52";
-        Path otherFolder = Files.createDirectory(home.resolve("Other folder of Anna"));
-        Server other = manager.add(new ServerProfile(
-                otherId + "-0000-4000-8000-000000000000", "Other server of Anna", otherFolder.toString(),
-                FakeServer.createJar(otherFolder).getFileName().toString(), 512, 512, "", "", "", false, false, false
-        ));
-        Eula.setAccepted(otherFolder, true);
-        Files.writeString(Files.createDirectory(otherFolder.resolve("world")).resolve("level.dat"), "world");
-        manager.updateBackups(server, new BackupSchedule(1, 1));
-        manager.updateBackups(other, new BackupSchedule(1, 1));
-        BackupScheduler scheduler = new BackupScheduler(Clock.systemDefaultZone(), Duration.ofNanos(1));
-        try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
-            for (Server started : List.of(server, other)) {
-                pool.submit(() -> {
-                    started.start();
-                    return null;
-                }).get();
-            }
-            awaitRunning();
-            await(() -> other.process().state() == ServerState.RUNNING);
-            // Never backed up before, so both are due.
-            for (Server due : List.of(server, other)) {
-                due.automaticBackups().setLastAttempt(null);
-                due.automaticBackups().setSchedule(new BackupSchedule(1, 1));
-            }
-            pool.submit(() -> {
-                scheduler.check(List.of(server, other));
-                return null;
-            }).get();
-            assertNull(pool.submit(() -> MDC.get("server")).get());
-            pool.submit(() -> assertThrows(IOException.class, () -> WorldBackup.restore(
-                    stopped(other), otherFolder.resolve("backups/missing.zip")
-            ))).get();
-            assertNull(pool.submit(() -> MDC.get("server")).get());
-        } finally {
-            other.process().kill();
-            await(() -> !other.process().state().isActive());
-        }
-        server.process().send("crash");
-        await(() -> server.process().automaticRestarts() == 1);
-        for (String id : List.of(ID, otherId)) {
-            assertLogged(id, "INFO", "ServerProcess", "started, process ");
-            assertLogged(id, "INFO", "ServerProcess", "ready");
-            assertLogged(id, "DEBUG", "ServerProcess", "saved its world");
-            assertLogged(id, "INFO", "WorldBackup", "created the automatic backup auto-");
-        }
-        assertLogged(otherId, "WARN", "WorldBackup", "the backup was not restored: java.nio.file.NoSuchFileException");
-        assertLogged(otherId, "INFO", "ServerProcess", "stopped, exit code 0");
-        assertLogged(ID, "WARN", "ServerProcess", "crashed, exit code 3");
-        String text = log.read();
-        assertFalse(text.contains("Server " + otherId + ": crashed"), text);
-        assertNull(MDC.get("server"));
-    }
-
-    private static Server stopped(Server running) throws InterruptedException {
-        running.process().stop();
-        await(() -> !running.process().state().isActive());
-        return running;
     }
 
     @Test
@@ -282,44 +177,6 @@ class EventLogTest {
         }
         scheduler.check(List.of(server));
         assertLogged("WARN", "BackupScheduler", "the automatic backup failed: error.backup.no-world");
-    }
-
-    @Test
-    void logsUnexpectedErrorsOfChecksOnce() throws Exception {
-        BackupScheduler scheduler = new BackupScheduler(Clock.systemDefaultZone(), Duration.ofNanos(1));
-        ServerProfile valid = server.profile();
-        manager.updateBackups(server, new BackupSchedule(1, 1));
-        String message = "the check for automatic backups failed";
-        // No system accepts this folder, and the message of the exception contains it.
-        ServerProfile broken = valid.withPaths(folder + "\0", "");
-        server.setProfile(broken);
-        for (int i = 0; i < 3; i++) {
-            scheduler.check(List.of(server));
-        }
-        assertLogged("ERROR", "BackupScheduler", message);
-        assertEquals(1, count(message));
-        // It is new again after a check without it.
-        server.setProfile(valid);
-        scheduler.check(List.of(server));
-        server.setProfile(broken);
-        scheduler.check(List.of(server));
-        assertEquals(2, count(message));
-        server.setProfile(valid);
-
-        try (TestTimer timer = new TestTimer()) {
-            scheduler.start(timer, () -> {
-                throw new IllegalStateException("Server of Anna");
-            });
-            for (int i = 0; i < 3; i++) {
-                timer.check().get();
-            }
-            timer.shutdown();
-        }
-        assertEquals(1, count("The check for automatic backups failed"));
-    }
-
-    private long count(String message) throws IOException {
-        return log.read().lines().filter(line -> line.contains(message)).count();
     }
 
     @Test

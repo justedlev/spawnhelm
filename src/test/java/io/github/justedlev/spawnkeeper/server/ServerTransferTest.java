@@ -55,11 +55,11 @@ class ServerTransferTest {
     @BeforeEach
     void setUp() throws Exception {
         storage = AppStorage.inHome(temporary.resolve("home"));
-        manager = new ServerManager(storage, Configuration.defaults().servers());
+        manager = new ServerManager(storage, Configuration.defaults());
         Path folder = Files.createDirectory(temporary.resolve("First"));
         Eula.setAccepted(folder, true);
         Files.writeString(folder.resolve("server.properties"), "motd=Hi\nserver-port=25570\n");
-        ServerProfile profile = ProfileFactory.create("First", FakeServer.createJar(folder));
+        ServerProfile profile = ServerProfile.create("First", FakeServer.createJar(folder));
         original = manager.add(new ServerProfile(
                 profile.id(), "First", profile.directory(), profile.jarName(), 1024, 2048,
                 ProcessHandle.current().info().command().orElse(""), "-Da=b", "--x", false, true, true
@@ -113,7 +113,7 @@ class ServerTransferTest {
         assertEquals("Hi", properties().get("motd"));
 
         // Everything is saved, and nothing runs or stays busy.
-        ServerManager reloaded = new ServerManager(storage, Configuration.defaults().servers());
+        ServerManager reloaded = new ServerManager(storage, Configuration.defaults());
         assertEquals(List.of(old, profile), reloaded.servers().stream().map(Server::profile).toList());
         assertEquals(schedule, reloaded.servers().getLast().automaticBackups().schedule());
         assertFalse(manager.hasUnfinishedWork());
@@ -200,7 +200,7 @@ class ServerTransferTest {
     void importThatCannotBeSavedLeavesNothing() throws Exception {
         export();
         // A folder that is not empty cannot be replaced by the list of servers.
-        Path list = temporary.resolve("home/Spawnkeeper/servers.json");
+        Path list = temporary.resolve("home/.spawnkeeper/servers.json");
         Path saved = Files.move(list, temporary.resolve("saved.json"));
         Files.createDirectories(list.resolve("blocked"));
         assertThrows(IOException.class, () -> importServer(RAM_LIMIT, IGNORED));

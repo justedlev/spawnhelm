@@ -1,5 +1,6 @@
 package io.github.justedlev.spawnkeeper.update;
 
+import io.github.justedlev.spawnkeeper.Configuration;
 import io.github.justedlev.spawnkeeper.UserException;
 import io.github.justedlev.spawnkeeper.download.Release;
 import io.github.justedlev.spawnkeeper.download.ReleaseCheck;
@@ -12,7 +13,6 @@ import lombok.extern.slf4j.Slf4j;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -74,14 +74,15 @@ public final class AppUpdater {
      * Returns nothing if this copy cannot replace itself: a development build, or a Linux package on a system that
      * cannot ask for the password of an administrator.
      */
-    public static Optional<AppUpdater> create(Duration stallTimeout) {
+    public static Optional<AppUpdater> create(Configuration configuration) {
         String launcher = System.getProperty(LAUNCHER_PROPERTY);
         return Optional.ofNullable(System.getProperty(TYPE_PROPERTY))
                 .flatMap(PackageType::of)
                 .filter(type -> launcher != null)
                 .filter(type -> !needsPassword(type) || program("pkexec").isPresent())
                 .map(type -> new AppUpdater(
-                        type, Path.of(launcher), new ReleaseDownload(stallTimeout), ProcessBuilder::start
+                        type, Path.of(launcher), new ReleaseDownload(configuration.stallTimeout()),
+                        ProcessBuilder::start
                 ));
     }
 
@@ -95,9 +96,7 @@ public final class AppUpdater {
                 .filter(ReleaseCheck::isRelease)
                 .filter(version -> !version.equals(current))
                 .map(version -> {
-                    String code = Optional.ofNullable(environment.get(UpdateHelper.CODE))
-                            .filter(text -> text.matches("-?\\d{1,10}"))
-                            .orElse("unknown");
+                    String code = environment.getOrDefault(UpdateHelper.CODE, "unknown");
                     LOG.warn("The update to {} was not installed, exit code: {}", version, code);
                     return version;
                 });

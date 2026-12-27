@@ -2,7 +2,6 @@ package io.github.justedlev.spawnkeeper.mods.local;
 
 import io.github.justedlev.spawnkeeper.UserException;
 import io.github.justedlev.spawnkeeper.model.ServerProfile;
-import io.github.justedlev.spawnkeeper.server.ProfileFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -46,7 +45,7 @@ class ClientScanTest {
         client = directory.resolve("client");
         mods = Files.createDirectories(client.resolve("mods"));
         fabricLog(client, "1.20.1");
-        profile = ProfileFactory.create("A", fabricServer(directory.resolve("server"), "1.20.1"));
+        profile = ServerProfile.create("A", fabricServer(directory.resolve("server"), "1.20.1"));
         serverMods = directory.resolve("server/mods");
     }
 
@@ -146,7 +145,7 @@ class ClientScanTest {
                                 + "Main-Class: org.quiltmc.loader.impl.launch.server.QuiltServerLauncher\r\n\r\n"
                 ))
         );
-        ServerProfile quilt = ProfileFactory.create("A", server.resolve("quilt-server-launch.jar"));
+        ServerProfile quilt = ServerProfile.create("A", server.resolve("quilt-server-launch.jar"));
         fabric(mods, "a", BOTH);
         write(
                 mods.resolve("b.jar"), jar(Map.of(
@@ -426,7 +425,7 @@ class ClientScanTest {
     }
 
     private static GameSetup detect(Path directory, String jar) {
-        return ServerSetup.detect(ProfileFactory.create("A", directory.resolve(jar)));
+        return ServerSetup.detect(ServerProfile.create("A", directory.resolve(jar)));
     }
 
     private static List<String> ids(List<ModFile> mods) {

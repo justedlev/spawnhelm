@@ -16,7 +16,6 @@
         <MFXButton fx:id="restoreButton" text="%backups.restore" onAction="#restore" minWidth="-Infinity"><graphic><MFXFontIcon description="fas-clock-rotate-left" size="14"/></graphic></MFXButton>
         <MFXButton fx:id="deleteButton" text="%backups.delete" onAction="#delete" minWidth="-Infinity" styleClass="button, mfx-button, danger"><graphic><MFXFontIcon description="fas-trash" size="14"/></graphic></MFXButton>
         <Label fx:id="status" styleClass="muted"/>
-        <MFXButton fx:id="cancelButton" text="%action.cancel" onAction="#cancel" minWidth="-Infinity" visible="false"/>
     </HBox>
     <!-- The groups continue on the next line if the window is too narrow for the language. -->
     <FlowPane hgap="16" vgap="8" minHeight="-Infinity">

@@ -4,8 +4,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.justedlev.spawnkeeper.files.AppStorage;
-import io.github.justedlev.spawnkeeper.files.Backups;
-import io.github.justedlev.spawnkeeper.files.Backups.Backup;
 import io.github.justedlev.spawnkeeper.files.Eula;
 import io.github.justedlev.spawnkeeper.files.PropertiesFile;
 import io.github.justedlev.spawnkeeper.files.ServerArchive;
@@ -13,10 +11,8 @@ import io.github.justedlev.spawnkeeper.model.BackupSchedule;
 import io.github.justedlev.spawnkeeper.model.BackupSchedule.Mode;
 import io.github.justedlev.spawnkeeper.model.ServerProfile;
 import io.github.justedlev.spawnkeeper.model.Theme;
-import io.github.justedlev.spawnkeeper.server.BlockedLaunch;
 import io.github.justedlev.spawnkeeper.server.FakeServer;
 import io.github.justedlev.spawnkeeper.server.PlayerAddress;
-import io.github.justedlev.spawnkeeper.server.ProfileFactory;
 import io.github.justedlev.spawnkeeper.server.Server;
 import io.github.justedlev.spawnkeeper.server.ServerState;
 import io.github.justedlev.spawnkeeper.update.AppUpdater;
@@ -96,14 +92,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -137,12 +131,12 @@ class InterfaceTest {
         ArrayNode profiles = mapper.createArrayNode();
         for (String name : names) {
             Path directory = Files.createDirectory(servers.resolve(name));
-            ObjectNode profile = mapper.valueToTree(ProfileFactory.create(name, FakeServer.createJar(directory)));
+            ObjectNode profile = mapper.valueToTree(ServerProfile.create(name, FakeServer.createJar(directory)));
             profiles.add(profile.put("minRamMb", 512).put("maxRamMb", 512));
             Eula.setAccepted(directory, true);
             PropertiesFile.update(directory.resolve("server.properties"), Map.of("motd", "Welcome to " + name));
         }
-        Path data = Files.createDirectory(home.resolve("Spawnkeeper"));
+        Path data = Files.createDirectory(home.resolve(".spawnkeeper"));
         // The tests must not use the internet, for example to look for new releases.
         mapper.writeValue(data.resolve("settings.json").toFile(), Map.of("language", language, "checkReleases", false));
         mapper.writeValue(data.resolve("servers.json").toFile(), profiles);
@@ -271,37 +265,6 @@ class InterfaceTest {
             assertTrue(window.isShown("overview"));
             assertFalse(window.isShown("tabs"));
             assertEquals("Survival", savedServer().name());
-        }
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
-    void serversWithSameFolderWaitForDecision(String language) throws Exception {
-        Texts texts = new Texts(language);
-        prepare(language, "First", "Other");
-        AppStorage storage = AppStorage.inHome(home);
-        List<ServerProfile> saved = new ArrayList<>(storage.loadServers());
-        saved.add(ProfileFactory.create("Copy", servers.resolve("Other/../First/my server.jar"))
-                .withPaths(servers.resolve("Other/../First").toString(), ""));
-        storage.saveServers(saved);
-
-        try (TestWindow window = TestWindow.open(home)) {
-            TestWindow.answer("Spawnkeeper", texts.get("action.close"));
-            assertEquals(saved, storage.loadServers());
-
-            window.awaitText("serverName", "First");
-            window.click("startButton");
-            TestWindow.answer(texts.get("error.title"), texts.get("action.close"));
-            window.awaitText("stateLabel", texts.get("state.STOPPED"));
-
-            window.selectServer("Copy");
-            window.awaitText("serverName", "Copy");
-            window.fireMenuItem("removeServer");
-            TestWindow.answer("Spawnkeeper", texts.get("settings.remove"));
-            window.awaitText("serverName", "First");
-            assertEquals(saved.subList(0, 2), storage.loadServers());
-            window.click("startButton");
-            window.awaitText("stateLabel", texts.get("state.RUNNING"));
         }
     }
 
@@ -510,31 +473,16 @@ class InterfaceTest {
     @Test
     void changesLanguage() throws Exception {
         try (TestWindow window = open("en", "First")) {
-            window.click("startButton");
-            window.awaitText("stateLabel", new Texts("en").get("state.RUNNING"));
-            Server server = selected(window);
-            TestWindow.awaitTrue("Nothing was measured", () -> !server.usage().points().isEmpty());
-            var measured = server.usage().points().getFirst();
+            window.awaitText("stateLabel", new Texts("en").get("state.STOPPED"));
             var russian = window.menuItem(item -> Texts.languages().get("ru").equals(item.getText()));
             TestWindow.onInterface(() -> {
                 russian.fire();
                 return null;
             });
-            window.awaitText("stateLabel", new Texts("ru").get("state.RUNNING"));
+            window.awaitText("stateLabel", new Texts("ru").get("state.STOPPED"));
             window.awaitText("serverName", "First");
             assertEquals("ru", AppStorage.inHome(home).loadSettings().language());
-            // Only the window is new.
-            assertSame(server, selected(window));
-            assertSame(measured, server.usage().points().getFirst());
-            int count = server.usage().points().size();
-            TestWindow.awaitTrue("The measurements have ended", () -> server.usage().points().size() > count);
         }
-    }
-
-    private static Server selected(TestWindow window) throws Exception {
-        return (Server) window.read(
-                "serverList", ListView.class, list -> list.getSelectionModel().getSelectedItem()
-        );
     }
 
     @ParameterizedTest
@@ -570,9 +518,9 @@ class InterfaceTest {
         assertEquals(Theme.LIGHT, AppStorage.inHome(home).loadSettings().theme());
         // The data stays locked until the process ends, so the next start needs a copy.
         Path next = home.resolve("next");
-        Files.createDirectories(next.resolve("Spawnkeeper"));
+        Files.createDirectories(next.resolve(".spawnkeeper"));
         for (String file : List.of("settings.json", "servers.json")) {
-            Files.copy(home.resolve("Spawnkeeper").resolve(file), next.resolve("Spawnkeeper").resolve(file));
+            Files.copy(home.resolve(".spawnkeeper").resolve(file), next.resolve(".spawnkeeper").resolve(file));
         }
         try (TestWindow window = TestWindow.open(next)) {
             assertTheme(window, Theme.LIGHT);
@@ -696,7 +644,7 @@ class InterfaceTest {
     void showsUnusualMemoryWithoutChangingIt() throws Exception {
         Texts texts = new Texts("en");
         prepare("en", "First", "Second");
-        Path file = home.resolve("Spawnkeeper").resolve("servers.json");
+        Path file = home.resolve(".spawnkeeper").resolve("servers.json");
         ObjectMapper mapper = new ObjectMapper();
         ArrayNode profiles = (ArrayNode) mapper.readTree(file.toFile());
         ((ObjectNode) profiles.get(0)).put("minRamMb", 3000).put("maxRamMb", 100_000_000);
@@ -913,168 +861,6 @@ class InterfaceTest {
 
             window.click("stopButton");
             assertStopped(window, texts);
-        }
-    }
-
-    /**
-     * Every call of the window waits for the interface thread, so this fails if a launch blocks it.
-     */
-    @Test
-    void windowStaysUsableDuringLaunch() throws Exception {
-        Texts texts = new Texts("en");
-        try (TestWindow window = open("en", "First", "Second")) {
-            Server first = selected(window);
-            try (BlockedLaunch launch = new BlockedLaunch(first)) {
-                window.click("dashboardButton");
-                // Both clicks before anything else can happen.
-                TestWindow.onInterface(() -> {
-                    window.main().start();
-                    window.main().start();
-                    return null;
-                });
-                launch.awaitReached();
-                window.awaitText("stateLabel", texts.get("state.STARTING"));
-                window.awaitHidden("startButton");
-                assertTrue(window.isMenuItemDisabled("start"));
-                assertTrue(window.isDisabled("restartButton"));
-                assertTrue(window.isMenuItemDisabled("restart"));
-                assertFalse(window.isDisabled("stopButton"));
-                assertTrue(window.isDisabled("deleteServerButton"));
-
-                window.selectServer("Second");
-                window.awaitText("serverName", "Second");
-                window.awaitText("stateLabel", texts.get("state.STOPPED"));
-                launch.close();
-                TestWindow.awaitTrue(
-                        "The server does not run", () -> first.process().state() == ServerState.RUNNING);
-                // Its window has seen the end of the launch when another restart is possible.
-                window.rightClickServer("First");
-                TestWindow.awaitTrue(
-                        "The start has not ended", () -> !TestWindow.isServerMenuItemDisabled("restart"));
-                hideServerMenu();
-            }
-            // The console of another server must not open.
-            assertTrue(window.isShown("overview"));
-            window.awaitText("serverName", "Second");
-            window.selectServer("First");
-            window.awaitText("stateLabel", texts.get("state.RUNNING"));
-            assertFalse(window.isDisabled("restartButton"));
-        }
-    }
-
-    @Test
-    void stopsServerDuringLaunch() throws Exception {
-        Texts texts = new Texts("en");
-        try (TestWindow window = open("en", "First")) {
-            Server server = selected(window);
-            try (BlockedLaunch launch = new BlockedLaunch(server)) {
-                window.click("startButton");
-                launch.awaitReached();
-                window.click("stopButton");
-                window.awaitText("stateLabel", texts.get("state.STOPPING"));
-                window.await("killButton", Node.class, button -> true);
-                window.fireMenuItem("kill");
-                TestWindow.answer("Spawnkeeper", texts.get("action.kill"));
-                assertEquals(ServerState.STOPPING, server.process().state());
-                launch.close();
-                assertStopped(window, texts);
-            }
-        }
-    }
-
-    @Test
-    void windowStaysUsableWhileServerIgnoresInput() throws Exception {
-        Texts texts = new Texts("en");
-        try (TestWindow window = open("en", "First", "Second")) {
-            window.click("startButton");
-            window.awaitText("stateLabel", texts.get("state.RUNNING"));
-            window.type("command", "ignore input");
-            window.click("sendButton");
-            selected(window).process().send(FakeServer.LARGE_COMMAND);
-            window.type("command", "say hello");
-            window.click("sendButton");
-            awaitLine(window, "> say hello");
-            window.selectServer("Second");
-            window.awaitText("serverName", "Second");
-            window.selectServer("First");
-            window.awaitText("stateLabel", texts.get("state.RUNNING"));
-
-            window.click("stopButton");
-            window.awaitText("stateLabel", texts.get("state.STOPPING"));
-            window.await("killButton", Node.class, button -> true);
-            window.fireMenuItem("kill");
-            TestWindow.answer("Spawnkeeper", texts.get("action.kill"));
-            assertStopped(window, texts);
-        }
-    }
-
-    /**
-     * The error comes after the window was replaced, and still tells to which server it belongs.
-     */
-    @Test
-    void launchGoesOnAfterChangeOfLanguage() throws Exception {
-        Texts texts = new Texts("en");
-        Texts russian = new Texts("ru");
-        try (TestWindow window = open("en", "First")) {
-            Server server = selected(window);
-            try (BlockedLaunch launch = new BlockedLaunch(server)) {
-                window.click("startButton");
-                launch.awaitReached();
-                var language = window.menuItem(item -> Texts.languages().get("ru").equals(item.getText()));
-                TestWindow.onInterface(() -> {
-                    language.fire();
-                    return null;
-                });
-                window.awaitText("stateLabel", russian.get("state.STARTING"));
-                launch.fail();
-                String message = TestWindow.readAndAnswer(texts.get("error.title"), texts.get("action.close"));
-                assertTrue(message.startsWith("\"First\": "), message);
-                assertStopped(window, russian);
-            }
-        }
-    }
-
-    @Test
-    void asksOnceForPortAndAgreement() throws Exception {
-        Texts texts = new Texts("en");
-        try (TestWindow window = open("en", "First", "Second")) {
-            window.click("startButton");
-            window.awaitText("stateLabel", texts.get("state.RUNNING"));
-            Path second = servers.resolve("Second");
-            Eula.setAccepted(second, false);
-            window.selectServer("Second");
-            window.awaitText("serverName", "Second");
-
-            // Both servers have the default port.
-            window.click("startButton");
-            TestWindow.answer("Spawnkeeper", texts.get("action.cancel"));
-            window.await("startButton", Node.class, button -> !button.isDisabled());
-            window.click("startButton");
-            TestWindow.answer("Spawnkeeper", texts.get("port.start"));
-            TestWindow.answer(texts.get("eula.title"), texts.get("action.cancel"));
-            window.await("startButton", Node.class, button -> !button.isDisabled());
-            assertFalse(Eula.isAccepted(second));
-            window.awaitText("stateLabel", texts.get("state.STOPPED"));
-
-            window.click("startButton");
-            TestWindow.answer("Spawnkeeper", texts.get("port.start"));
-            TestWindow.answer(texts.get("eula.title"), texts.get("eula.accept"));
-            window.awaitText("stateLabel", texts.get("state.RUNNING"));
-            assertTrue(Eula.isAccepted(second));
-
-            window.click("restartButton");
-            TestWindow.answer("Spawnkeeper", texts.get("action.cancel"));
-            window.await("restartButton", Node.class, button -> !button.isDisabled());
-            assertEquals(ServerState.RUNNING, selected(window).process().state());
-
-            // The answer about the port comes after the server was asked to stop.
-            TestWindow.onInterface(() -> {
-                window.main().restart();
-                window.main().stop();
-                return null;
-            });
-            assertStopped(window, texts);
-            assertFalse(selected(window).process().state().isActive());
         }
     }
 
@@ -1591,9 +1377,9 @@ class InterfaceTest {
      */
     private Path copyData() throws IOException {
         Path next = home.resolve("next");
-        Files.createDirectories(next.resolve("Spawnkeeper"));
+        Files.createDirectories(next.resolve(".spawnkeeper"));
         for (String file : List.of("settings.json", "servers.json")) {
-            Files.copy(home.resolve("Spawnkeeper").resolve(file), next.resolve("Spawnkeeper").resolve(file));
+            Files.copy(home.resolve(".spawnkeeper").resolve(file), next.resolve(".spawnkeeper").resolve(file));
         }
         return next;
     }
@@ -3082,7 +2868,7 @@ class InterfaceTest {
     ) throws Exception {
         prepare(language, "First");
         new ObjectMapper().writeValue(
-                home.resolve("Spawnkeeper/settings.json").toFile(),
+                home.resolve(".spawnkeeper/settings.json").toFile(),
                 Map.of("language", language, "checkReleases", true)
         );
         Path launcher = home.resolve("Program/Spawnkeeper.exe");
@@ -3321,104 +3107,6 @@ class InterfaceTest {
             window.await("mode", ComboBox.class, box -> !box.isDisabled());
             choose(window, "mode", Mode.INTERVAL);
         }
-    }
-
-    @Test
-    void backupsFollowServerAndList() throws Exception {
-        Texts texts = new Texts("en");
-        prepare("en", "First");
-        Path directory = servers.resolve("First");
-        Files.writeString(Files.createDirectory(directory.resolve("world")).resolve("level.dat"), "world");
-        Path backup = Backups.create(directory);
-        Path selected = Files.copy(backup, backup.resolveSibling("mine.zip"));
-        try (TestWindow window = TestWindow.open(home)) {
-            window.selectTab("backupsTab");
-            window.await("backups", ListView.class, list -> list.getItems().size() == 2);
-            assertTrue(window.isDisabled("restoreButton") && window.isDisabled("deleteButton"));
-            window.read(
-                    "backups", ListView.class, list -> {
-                        list.getSelectionModel().select(backupIndex(list, selected));
-                        return null;
-                    }
-            );
-            assertFalse(window.isDisabled("restoreButton") || window.isDisabled("deleteButton"));
-
-            // A backup that cannot be restored, and is only shown after the list was read again.
-            Path replaced = Files.createDirectory(backup.resolveSibling("before-restore-2026-01-02_03-04-05"));
-            window.click("createButton");
-            window.await("backups", ListView.class, list -> list.getItems().size() == 4);
-            window.await(
-                    "backups", ListView.class,
-                    list -> ((Backup) list.getSelectionModel().getSelectedItem()).file().equals(selected)
-            );
-
-            window.click("startButton");
-            window.awaitText("stateLabel", texts.get("state.RUNNING"));
-            window.selectTab("backupsTab");
-            window.await("restoreButton", ButtonBase.class, Node::isDisabled);
-            assertFalse(window.isDisabled("createButton") || window.isDisabled("deleteButton"));
-            window.click("stopButton");
-            assertStopped(window, texts);
-            window.selectTab("backupsTab");
-            window.await("restoreButton", ButtonBase.class, button -> !button.isDisabled());
-            window.read(
-                    "backups", ListView.class, list -> {
-                        list.getSelectionModel().select(backupIndex(list, replaced));
-                        return null;
-                    }
-            );
-            assertTrue(window.isDisabled("restoreButton"));
-            assertFalse(window.isDisabled("deleteButton"));
-
-            CountDownLatch finish = new CountDownLatch(1);
-            Server server = window.read("serverList", ListView.class, list -> (Server) list.getItems().getFirst());
-            CompletableFuture<Void> work = CompletableFuture.runAsync(() -> assertDoesNotThrow(
-                    () -> server.whileStopped(() -> finish.await(60, TimeUnit.SECONDS))));
-            window.await("createButton", ButtonBase.class, Node::isDisabled);
-            assertTrue(window.isDisabled("restoreButton") && window.isDisabled("deleteButton"));
-            finish.countDown();
-            work.get(30, TimeUnit.SECONDS);
-            window.await("createButton", ButtonBase.class, button -> !button.isDisabled());
-        }
-    }
-
-    private static int backupIndex(ListView<?> list, Path file) {
-        return IntStream.range(0, list.getItems().size())
-                .filter(index -> ((Backup) list.getItems().get(index)).file().equals(file))
-                .findFirst()
-                .orElseThrow();
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
-    void showsOldScheduleIfNewOneWasNotSaved(String language) throws Exception {
-        Texts texts = new Texts(language);
-        try (TestWindow window = open(language, "First")) {
-            window.selectTab("backupsTab");
-            window.await("mode", ComboBox.class, box -> box.getValue() == Mode.OFF);
-            // A folder that is not empty cannot be replaced by a file.
-            Path file = home.resolve("Spawnkeeper").resolve("backups.json");
-            Files.createDirectories(file.resolve("folder"));
-            ComboBox<?> mode = window.read("mode", ComboBox.class, box -> box);
-            // It only returns when the message is closed.
-            Platform.runLater(() -> setValue(mode, Mode.INTERVAL));
-            TestWindow.answer(texts.get("error.title"), texts.get("action.close"));
-            TestWindow.awaitNoDialogs();
-            window.await("mode", ComboBox.class, box -> box.getValue() == Mode.OFF);
-            assertFalse(window.isShown("interval"));
-            assertTrue(window.isDisabled("keep"));
-            window.awaitText("next", "");
-
-            Files.delete(file.resolve("folder"));
-            Files.delete(file);
-            choose(window, "mode", Mode.INTERVAL);
-            assertEquals(new BackupSchedule(24, 10), savedSchedule());
-        }
-    }
-
-    @SuppressWarnings("unchecked")
-    private static void setValue(ComboBox<?> box, Object value) {
-        ((ComboBox<Object>) box).setValue(value);
     }
 
     @ParameterizedTest
@@ -3737,12 +3425,11 @@ class InterfaceTest {
 
     private static void assertStopped(TestWindow window, Texts texts) throws Exception {
         window.awaitText("stateLabel", texts.get("state.STOPPED"));
-        // The menu can have read the state shortly before the label, and follows with the next refresh.
-        TestWindow.awaitTrue("The server cannot be started", () -> !window.isMenuItemDisabled("start"));
         assertFalse(window.isDisabled("startButton"));
         for (String button : List.of("stopButton", "restartButton", "killButton")) {
             assertFalse(window.isShown(button), button);
         }
+        assertFalse(window.isMenuItemDisabled("start"));
         assertTrue(window.isMenuItemDisabled("stop"));
         assertTrue(window.isMenuItemDisabled("restart"));
         assertFalse(window.isMenuItemDisabled("removeServer"));

@@ -6,6 +6,7 @@ import io.github.justedlev.spawnkeeper.download.ServerSource;
 import io.github.justedlev.spawnkeeper.files.AppStorage;
 import io.github.justedlev.spawnkeeper.files.PropertiesFile;
 import io.github.justedlev.spawnkeeper.files.TransferProgress;
+import io.github.justedlev.spawnkeeper.model.ServerProfile;
 import io.github.justedlev.spawnkeeper.mods.local.ClientScan;
 import io.github.justedlev.spawnkeeper.mods.local.GameSetup;
 import io.github.justedlev.spawnkeeper.mods.local.Loader;
@@ -125,7 +126,7 @@ class ClientImportTest {
     void setUp() throws Exception {
         client = temporary.resolve("client");
         target = temporary.resolve("servers/Survival");
-        manager = new ServerManager(AppStorage.inHome(temporary.resolve("home")), Configuration.defaults().servers());
+        manager = new ServerManager(AppStorage.inHome(temporary.resolve("home")), Configuration.defaults());
         TestMods.fabricLog(client, "1.21.4");
         Files.writeString(client.resolve("options.txt"), "");
         TestMods.fabric(client.resolve("mods"), "both", BOTH);
@@ -229,7 +230,7 @@ class ClientImportTest {
     @Test
     void choosesFreePort() throws Exception {
         Path other = Files.createDirectory(temporary.resolve("Other"));
-        manager.add(ProfileFactory.create("Other", FakeServer.createJar(other)));
+        manager.add(ServerProfile.create("Other", FakeServer.createJar(other)));
         create("1.21.4", new Steps());
         assertEquals("25566", properties().get("server-port"));
     }

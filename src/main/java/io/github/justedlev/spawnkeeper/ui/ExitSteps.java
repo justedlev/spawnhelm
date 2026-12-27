@@ -10,7 +10,6 @@ import lombok.RequiredArgsConstructor;
 final class ExitSteps {
 
     private final ServerManager manager;
-    private final Background background;
     private final Dialogs dialogs;
     private final Texts texts;
     private final Runnable end;
@@ -43,12 +42,11 @@ final class ExitSteps {
         if (!manager.hasUnfinishedWork()) {
             end.run();
         } else if (!accepted) {
-            String question = texts.get(active ? "exit.confirm" : "exit.backup.confirm");
             if (dialogs.confirm(
-                    background.hasWaiting() ? question + "\n\n" + texts.get("exit.work-waiting") : question,
+                    texts.get(active ? "exit.confirm" : "exit.backup.confirm"),
                     texts.get(active ? "exit.stop" : "exit.backup.finish")
             )) {
-                accept();
+                accepted = true;
                 return true;
             }
         } else if (!active) {
@@ -68,14 +66,7 @@ final class ExitSteps {
      */
     void acceptUpdate(Runnable update) {
         this.update = update;
-        accept();
-    }
-
-    private void accept() {
         accepted = true;
-        manager.beginClosing();
-        // It would be refused when its turn comes, and the user already knows that it does not begin.
-        background.cancelWaiting();
     }
 
     /**
@@ -92,7 +83,6 @@ final class ExitSteps {
         update = null;
         updating = false;
         accepted = false;
-        manager.cancelClosing();
     }
 
     /**

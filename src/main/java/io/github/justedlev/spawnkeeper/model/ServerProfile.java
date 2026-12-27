@@ -2,21 +2,20 @@ package io.github.justedlev.spawnkeeper.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import io.github.justedlev.spawnkeeper.UserException;
+import io.github.justedlev.spawnkeeper.files.ForgeFiles;
 import io.vavr.control.Try;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Optional;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.util.UUID;
 
 /**
  * Everything needed to launch one server.
  *
- * @param jarName         the server's {@code .jar} file, or the run script of Forge and NeoForge, which
- *                        {@code ForgeFiles} reads
+ * @param jarName         the server's {@code .jar} file, or the run script of Forge and NeoForge; see {@link ForgeFiles}
  * @param javaPath        path of the Java executable, or an empty string for the default one
  * @param javaArguments   additional arguments for Java, as typed by the user; see {@link Arguments}
  * @param serverArguments additional arguments for the server, in the same form
@@ -38,10 +37,7 @@ public record ServerProfile(
 ) {
 
     public static final int LOWEST_RAM_MB = 512;
-    /**
-     * The first part of the ids that Spawnkeeper creates.
-     */
-    private static final Pattern LOGGED_ID = Pattern.compile("([0-9a-f]{8})(?:-[0-9a-f-]*)?");
+    private static final int LOGGED_ID_LENGTH = 8;
     /**
      * Java options that set the same memory limits as {@link #minRamMb} and {@link #maxRamMb}.
      */
@@ -55,6 +51,33 @@ public record ServerProfile(
         serverArguments = serverArguments == null ? "" : serverArguments.trim();
     }
 
+    /**
+     * Describes a server that was not in the list before. Forge and NeoForge servers keep their memory limits.
+     */
+    public static ServerProfile create(String name, Path jar) {
+        Path absolute = jar.toAbsolutePath().normalize();
+        int min = 1024;
+        int max = 2048;
+        if (ForgeFiles.isRunScript(absolute.getFileName().toString())) {
+            ForgeFiles.Memory memory = forgeMemory(absolute.getParent());
+            // A limit that is set wins over the default value of the other one.
+            max = memory.max() != null ? Math.max(LOWEST_RAM_MB, memory.max())
+                    : Math.max(max, memory.min() == null ? 0 : memory.min());
+            min = Math.min(max, Math.max(LOWEST_RAM_MB, memory.min() == null ? min : memory.min()));
+        }
+        return new ServerProfile(
+                UUID.randomUUID().toString(), name, absolute.getParent().toString(),
+                absolute.getFileName().toString(), min, max, "", "", "", false, false, false
+        );
+    }
+
+    private static ForgeFiles.Memory forgeMemory(Path directory) {
+        // The limits are only a suggestion, and the user sees them in the settings.
+        return Try.of(() -> ForgeFiles.memory(directory))
+                .recover(IOException.class, e -> new ForgeFiles.Memory(null, null))
+                .get();
+    }
+
     public ServerProfile withPaths(String newDirectory, String newJavaPath) {
         return new ServerProfile(
                 id, name, newDirectory, jarName, minRamMb, maxRamMb, newJavaPath,
@@ -63,15 +86,11 @@ public record ServerProfile(
     }
 
     /**
-     * Identifies the server in the log file, which can become public. The name and the folder can be private, and also
-     * an id that the user has written into the list of servers.
+     * Identifies the server in the log file, which can become public. The name and the folder can be private.
      */
     public String logName() {
-        return Optional.ofNullable(id)
-                .map(LOGGED_ID::matcher)
-                .filter(Matcher::matches)
-                .map(matcher -> "Server " + matcher.group(1))
-                .orElse("Server (unusual id)");
+        String text = String.valueOf(id);
+        return "Server " + text.substring(0, Math.min(LOGGED_ID_LENGTH, text.length()));
     }
 
     public Path directoryPath() {

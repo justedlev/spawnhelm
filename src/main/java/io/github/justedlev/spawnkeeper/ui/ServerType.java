@@ -7,10 +7,7 @@ import io.github.justedlev.spawnkeeper.download.PaperCatalog;
 import io.github.justedlev.spawnkeeper.download.PurpurCatalog;
 import io.github.justedlev.spawnkeeper.download.QuiltCatalog;
 import io.github.justedlev.spawnkeeper.download.ServerSource;
-import io.github.justedlev.spawnkeeper.download.ServiceAddresses;
-import io.github.justedlev.spawnkeeper.download.VersionCatalog;
 
-import java.time.Duration;
 import java.util.Locale;
 
 /**
@@ -28,18 +25,15 @@ enum ServerType {
     }
 
     ServerSource source(UiContext context) {
-        ServiceAddresses services = context.configuration().services();
-        Duration stallTimeout = context.configuration().stallTimeout();
-        VersionCatalog minecraft = context.catalog();
         return switch (this) {
-            case VANILLA -> minecraft;
-            case PAPER -> new PaperCatalog(PaperCatalog.Project.PAPER, services.paper(), stallTimeout);
-            case FOLIA -> new PaperCatalog(PaperCatalog.Project.FOLIA, services.paper(), stallTimeout);
-            case PURPUR -> new PurpurCatalog(services.purpur(), minecraft, stallTimeout);
-            case FABRIC -> new FabricCatalog(services.fabric(), minecraft, stallTimeout);
-            case QUILT -> new QuiltCatalog(services.quilt(), minecraft, stallTimeout);
-            case FORGE -> new ForgeCatalog(services.forge(), services.forgePromotions(), minecraft, stallTimeout);
-            case NEOFORGE -> new NeoForgeCatalog(services.neoForge(), minecraft, stallTimeout);
+            case VANILLA -> context.catalog();
+            case PAPER -> new PaperCatalog(PaperCatalog.Project.PAPER, context.configuration());
+            case FOLIA -> new PaperCatalog(PaperCatalog.Project.FOLIA, context.configuration());
+            case PURPUR -> new PurpurCatalog(context.configuration(), context.catalog());
+            case FABRIC -> new FabricCatalog(context.configuration(), context.catalog());
+            case QUILT -> new QuiltCatalog(context.configuration(), context.catalog());
+            case FORGE -> new ForgeCatalog(context.configuration(), context.catalog());
+            case NEOFORGE -> new NeoForgeCatalog(context.configuration(), context.catalog());
         };
     }
 }

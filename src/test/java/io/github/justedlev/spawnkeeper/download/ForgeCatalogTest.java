@@ -3,9 +3,8 @@ package io.github.justedlev.spawnkeeper.download;
 import io.github.justedlev.spawnkeeper.UserException;
 import io.github.justedlev.spawnkeeper.download.FakeInstaller.Behavior;
 import io.github.justedlev.spawnkeeper.download.ServerSource.Version;
-import io.github.justedlev.spawnkeeper.files.HostSystem;
+import io.github.justedlev.spawnkeeper.model.ServerProfile;
 import io.github.justedlev.spawnkeeper.server.LaunchCommand;
-import io.github.justedlev.spawnkeeper.server.ProfileFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -152,7 +151,7 @@ class ForgeCatalogTest {
         serveInstaller(Behavior.SUCCEED);
         Steps steps = new Steps();
         var download = catalog.download(version("1.20.1"), directory, steps);
-        String script = HostSystem.isWindows() ? "run.bat" : "run.sh";
+        String script = LaunchCommand.isWindows() ? "run.bat" : "run.sh";
         assertEquals(directory.resolve(script), download.jar());
         assertEquals(17, download.javaVersion());
         assertTrue(steps.installing);
@@ -163,7 +162,7 @@ class ForgeCatalogTest {
                     files.map(file -> file.getFileName().toString()).sorted().toList()
             );
         }
-        assertTrue(LaunchCommand.of(ProfileFactory.create("Forge", download.jar())).stream()
+        assertTrue(LaunchCommand.of(ServerProfile.create("Forge", download.jar())).stream()
                 .anyMatch(argument -> argument.startsWith("@" + FakeInstaller.FORGE)));
     }
 

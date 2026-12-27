@@ -2,11 +2,11 @@ package io.github.justedlev.spawnkeeper.ui;
 
 import com.sun.management.OperatingSystemMXBean;
 import io.github.justedlev.spawnkeeper.UserException;
-import io.github.justedlev.spawnkeeper.files.HostSystem;
 import io.github.justedlev.spawnkeeper.files.ServerFiles;
+import io.github.justedlev.spawnkeeper.files.StartScript;
 import io.github.justedlev.spawnkeeper.model.ServerProfile;
+import io.github.justedlev.spawnkeeper.server.LaunchCommand;
 import io.github.justedlev.spawnkeeper.server.Server;
-import io.github.justedlev.spawnkeeper.server.StartScript;
 import io.github.palexdev.materialfx.controls.MFXButton;
 import io.github.palexdev.materialfx.controls.MFXTextField;
 import io.github.palexdev.materialfx.controls.MFXToggleButton;
@@ -89,7 +89,7 @@ public class SettingsController {
     @FXML
     void initialize() {
         initializeMemory();
-        java.setPromptText(texts.get("settings.java.prompt", HostSystem.defaultJava()));
+        java.setPromptText(texts.get("settings.java.prompt", LaunchCommand.defaultJava()));
         List<ObservableValue<?>> inputs = List.of(
                 name.textProperty(), minRam.textProperty(), maxRam.textProperty(),
                 jar.textProperty(), java.textProperty(), javaArguments.textProperty(),
@@ -199,7 +199,7 @@ public class SettingsController {
             status.setText(texts.get("properties.saved"));
             onSaved.run();
         } catch (UserException | IOException e) {
-            context.dialogs().error(server.profile(), e);
+            context.dialogs().error(e);
         }
     }
 
@@ -211,7 +211,7 @@ public class SettingsController {
             if (file.toPath().toAbsolutePath().getParent().equals(server.profile().directoryPath())) {
                 jar.setText(file.getName());
             } else {
-                context.dialogs().error(server.profile(), new UserException("error.jar.other-folder"));
+                context.dialogs().error(new UserException("error.jar.other-folder"));
             }
         });
     }
@@ -238,24 +238,12 @@ public class SettingsController {
             chooser.setInitialFileName(onWindows ? "start.cmd" : "start.sh");
             File file = chooser.showSaveDialog(context.dialogs().owner());
             if (file != null) {
-                writeScript(server, profile, file);
+                StartScript.write(profile, file.toPath());
+                status.setText(texts.get("settings.script.saved", file.getName()));
             }
-        } catch (UserException e) {
-            context.dialogs().error(server.profile(), e);
+        } catch (UserException | IOException e) {
+            context.dialogs().error(e);
         }
-    }
-
-    private void writeScript(Server target, ServerProfile profile, File file) {
-        context.background().run(
-                () -> {
-                    StartScript.write(profile, file.toPath());
-                    return null;
-                }, result -> {
-                    if (server == target) {
-                        status.setText(texts.get("settings.script.saved", file.getName()));
-                    }
-                }, error -> context.dialogs().error(profile, error)
-        );
     }
 
     @FXML
@@ -270,15 +258,8 @@ public class SettingsController {
             context.manager().remove(server);
             onRemoved.run();
         } catch (UserException | IOException e) {
-            context.dialogs().error(server.profile(), e);
+            context.dialogs().error(e);
         }
-    }
-
-    /**
-     * Ignores this view from now on. A deletion goes on, and its error is still shown.
-     */
-    void dispose() {
-        server = null;
     }
 
     /**
@@ -292,17 +273,14 @@ public class SettingsController {
         Server target = server;
         context.background().run(
                 () -> context.manager().inspectFiles(target), contents -> {
-                    // Without a server, the window has another language now.
-                    if (server != null && context.dialogs().confirmIrreversible(
-                            describe(target, contents), texts.get("delete.action")
-                    )) {
+                    if (context.dialogs().confirmIrreversible(describe(target, contents), texts.get("delete.action"))) {
                         delete(target, contents);
                     } else {
                         deleting = false;
                     }
                 }, error -> {
                     deleting = false;
-                    context.dialogs().error(target.profile(), error);
+                    context.dialogs().error(error);
                 }
         );
     }
@@ -320,7 +298,7 @@ public class SettingsController {
                     if (server == target) {
                         status.setText("");
                     }
-                    context.dialogs().error(target.profile(), error);
+                    context.dialogs().error(error);
                 }
         );
     }

@@ -18,8 +18,8 @@ Use the Maven Wrapper (`mvnw.cmd` on Windows). There is no separate linter or fo
 ./mvnw -B test -Dtest=ServerProcessTest   # One test class
 ```
 
-To run the application, use a separate home folder. Otherwise it moves and changes the user's real server list in
-`~/Spawnkeeper` and `~/.spawnkeeper`:
+To run the application, use a separate home folder. Otherwise it reads and changes the user's real server list in
+`~/.spawnkeeper`:
 
 ```bash
 ./mvnw clean package && java -Duser.home=/tmp/spawnkeeper-test -jar target/spawnkeeper-*.jar
@@ -32,8 +32,6 @@ The entry point is `SpawnkeeperLauncher`. JavaFX refuses to start `SpawnkeeperAp
 - **Java 25.** Do not use newer language features or APIs, even if your JDK is newer. CI builds with JDK 25.
 - **Windows and Linux.** Code and tests must work on both, including paths, line endings, and file locking.
 - **JavaFX stays in the interface.** Only the package `ui` and `SpawnkeeperApplication` may use it.
-- **Packages have no cycles.** `ArchitectureTest` checks this and the use of JavaFX. Do not add exceptions; see the
-  [development guide](docs/development.md#dependencies-between-packages).
 - **Threads.** Run slow work through `Background`. Server threads never touch the interface; `MainController` polls
   their state instead. `ServerProcess` must stay thread-safe.
 - **Errors.** Throw `UserException` with a text key for problems the user can solve. Let other exceptions reach the
@@ -70,10 +68,7 @@ The entry point is `SpawnkeeperLauncher`. JavaFX refuses to start `SpawnkeeperAp
 Mistakes here can destroy a player's world or server list:
 
 - Save application data and configuration files through `SafeFiles`, so an interrupted write does not damage them.
-- Get data locations from `AppStorage`, not from `user.home`. The portable version keeps its data in its own folder, and
-  the settings of the installed version can be in the installation folder.
-- In `DataMove`, delete an original only after its copy is checked, and stop the start if the list of servers cannot be
-  moved.
+- Get data locations from `AppStorage`, not from `user.home`. The portable version keeps its data in its own folder.
 - Back up and restore through `WorldBackup`, not `Backups` directly. It reserves the server and coordinates saving.
 - Change other files of a stopped server, such as mods, inside `Server.whileStopped`.
 - If saved data cannot be read, stop with an error. Continuing with an empty list would overwrite it.

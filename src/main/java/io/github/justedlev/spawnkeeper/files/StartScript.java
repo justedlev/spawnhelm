@@ -1,8 +1,8 @@
-package io.github.justedlev.spawnkeeper.server;
+package io.github.justedlev.spawnkeeper.files;
 
 import io.github.justedlev.spawnkeeper.UserException;
-import io.github.justedlev.spawnkeeper.files.SafeFiles;
 import io.github.justedlev.spawnkeeper.model.ServerProfile;
+import io.github.justedlev.spawnkeeper.server.LaunchCommand;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 

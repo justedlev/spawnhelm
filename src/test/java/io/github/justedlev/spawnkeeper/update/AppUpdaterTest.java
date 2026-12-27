@@ -365,7 +365,6 @@ class AppUpdaterTest {
         Map<String, String> environment = Map.of(UpdateHelper.VERSION, NEW, UpdateHelper.CODE, "126");
         assertEquals(Optional.of(NEW), AppUpdater.failedVersion(environment, OLD));
         assertEquals(Optional.empty(), AppUpdater.failedVersion(environment, NEW));
-        assertEquals(Optional.of(NEW), AppUpdater.failedVersion(Map.of(UpdateHelper.VERSION, NEW), OLD));
         assertEquals(Optional.empty(), AppUpdater.failedVersion(Map.of(), OLD));
         assertEquals(Optional.empty(), AppUpdater.failedVersion(Map.of(UpdateHelper.VERSION, "%s"), OLD));
     }

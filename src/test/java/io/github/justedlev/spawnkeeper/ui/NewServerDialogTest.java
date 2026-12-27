@@ -4,13 +4,12 @@ import io.github.justedlev.spawnkeeper.Configuration;
 import io.github.justedlev.spawnkeeper.download.FakeInstaller;
 import io.github.justedlev.spawnkeeper.download.FakeInstaller.Behavior;
 import io.github.justedlev.spawnkeeper.download.FakeService;
-import io.github.justedlev.spawnkeeper.files.AppStorage;
+import io.github.justedlev.spawnkeeper.download.VersionCatalog;
 import io.github.justedlev.spawnkeeper.model.ServerProfile;
 import io.github.justedlev.spawnkeeper.model.Theme;
 import io.github.justedlev.spawnkeeper.mods.local.GameSetup;
 import io.github.justedlev.spawnkeeper.mods.local.Loader;
 import io.github.justedlev.spawnkeeper.mods.local.ServerSetup;
-import io.github.justedlev.spawnkeeper.server.ServerManager;
 import javafx.application.ColorScheme;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.scene.Node;
@@ -31,12 +30,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
+import java.time.Duration;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 
@@ -51,8 +49,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @ExtendWith(JavaFxExtension.class)
 @Timeout(180)
 class NewServerDialogTest {
-
-    private final ExecutorService workers = Executors.newCachedThreadPool();
 
     @TempDir
     Path servers;
@@ -87,7 +83,6 @@ class NewServerDialogTest {
             }
             return null;
         });
-        workers.shutdownNow();
         service.close();
     }
 
@@ -125,17 +120,24 @@ class NewServerDialogTest {
      * Opens the dialog, chooses the type, and starts the download.
      */
     private void create(Texts texts, String type) throws Exception {
-        Configuration configuration = service.configuration();
-        ServerManager manager = new ServerManager(AppStorage.inHome(servers.resolve("home")), configuration.servers());
+        Configuration defaults = Configuration.defaults();
+        Configuration configuration = new Configuration(
+                service.uri().resolve("manifest"), service.uri(),
+                service.uri(), service.uri(), service.uri(), service.uri(), service.uri().resolve("promotions"),
+                service.uri(), service.uri(), service.uri(), Duration.ofSeconds(30), defaults.releaseCheckTimeout(),
+                defaults.saveTimeout(), defaults.backupRetryDelay(), defaults.automaticRestarts(),
+                defaults.stableUptime(), defaults.consoleLines(), defaults.usageInterval(), defaults.folderTimeout(),
+                defaults.logFileSize(), defaults.logFiles(), defaults.logLevel()
+        );
         TestWindow.onInterface(() -> {
             Themes themes = new Themes(
                     Theme.DARK, new SimpleObjectProperty<>(ColorScheme.DARK), theme -> {
             }
             );
             dialog = new NewServerDialog(new UiContext(
-                    configuration, manager, null, servers,
-                    service.catalog(), null, new Background(workers), texts,
-                    new Dialogs(null, texts, themes), address -> {
+                    configuration, null, servers,
+                    new VersionCatalog(configuration), null, new Background(), texts, new Dialogs(null, texts, themes),
+                    address -> {
                     }, language -> {
             }, Map.of(), shortcuts -> {
             }, true, wrap -> {

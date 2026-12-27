@@ -1,7 +1,6 @@
 package io.github.justedlev.spawnkeeper.ui;
 
 import io.github.justedlev.spawnkeeper.server.LocalNetwork;
-import io.github.justedlev.spawnkeeper.server.LogScope;
 import io.github.justedlev.spawnkeeper.server.PlayerAddress;
 import io.github.justedlev.spawnkeeper.server.ResourceUsage;
 import io.github.justedlev.spawnkeeper.server.Server;
@@ -217,9 +216,7 @@ public class OverviewController {
                     addresses = found;
                 }, error -> {
                     findingAddresses = false;
-                    try (var _ = LogScope.of(server.profile())) {
-                        LOG.error("The addresses of the server were not found", error);
-                    }
+                    LOG.error("The addresses of the server were not found", error);
                 }
         );
     }

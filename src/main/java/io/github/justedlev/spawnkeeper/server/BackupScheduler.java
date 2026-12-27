@@ -1,7 +1,6 @@
 package io.github.justedlev.spawnkeeper.server;
 
 import io.github.justedlev.spawnkeeper.files.Backups;
-import io.github.justedlev.spawnkeeper.files.SafeThrowableConverter;
 import io.github.justedlev.spawnkeeper.server.AutomaticBackups.Attempt;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -10,13 +9,8 @@ import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Supplier;
 
 /**
  * Makes the automatic backups that are due.
@@ -32,95 +26,27 @@ import java.util.function.Supplier;
 @RequiredArgsConstructor
 public final class BackupScheduler {
 
-    /**
-     * The time before the first check, and between the end of a check and the next one. A set time is accurate to the
-     * minute, so there is no reason to look more often or to let users change it.
-     */
-    static final Duration CHECK_INTERVAL = Duration.ofSeconds(10);
-
     private final Clock clock;
     /**
      * How long to wait after a failure, so that a full disk does not cause one attempt after another.
      */
     private final Duration retryDelay;
     private final AtomicBoolean checking = new AtomicBoolean();
-    /**
-     * The last unexpected error of each server whose last check failed, so that it is not logged again by every check.
-     * Only used by the call that has set {@link #checking}.
-     */
-    private final Map<Server, String> failures = new HashMap<>();
-    /**
-     * Whether the last regular check ended with an unexpected error. Only used by the timer.
-     */
-    private boolean failed;
 
     /**
-     * Begins to check regularly. Whoever has created the timer also ends the checks, by shutting it down.
-     *
-     * <p>The delay begins at the end of a check. With a fixed rate, all checks that were missed during a long backup,
-     * or on some systems while the computer was asleep, would follow at once.
-     *
-     * @param timer   needs only one thread
-     * @param servers returns the current list of servers and is called for every check
-     */
-    public void start(ScheduledExecutorService timer, Supplier<List<Server>> servers) {
-        timer.scheduleWithFixedDelay(
-                () -> checkRegularly(servers), CHECK_INTERVAL.toNanos(), CHECK_INTERVAL.toNanos(), TimeUnit.NANOSECONDS
-        );
-    }
-
-    /**
-     * Never throws an exception, because the timer would then silently stop checking.
-     */
-    private void checkRegularly(Supplier<List<Server>> servers) {
-        try {
-            check(servers.get());
-            failed = false;
-        } catch (InterruptedException e) {
-            // The timer was shut down.
-            Thread.currentThread().interrupt();
-        } catch (Throwable e) {
-            if (!failed) {
-                failed = true;
-                LOG.error("The check for automatic backups failed", e);
-            }
-        }
-    }
-
-    /**
-     * Backs up the servers that are due, one after another, and returns when this is finished. An error of one server
-     * does not affect the others. Do not call it on the interface thread. Does nothing if another call still works.
+     * Backs up the servers that are due, one after another, and returns when this is finished. Call it regularly outside
+     * the interface thread. Does nothing if the previous call is still working.
      */
     public void check(List<Server> servers) throws InterruptedException {
         if (!checking.compareAndSet(false, true)) {
             return;
         }
         try {
-            failures.keySet().retainAll(servers);
             for (Server server : servers) {
-                try (var _ = LogScope.of(server.profile())) {
-                    checkOrLog(server);
-                }
+                check(server);
             }
         } finally {
             checking.set(false);
-        }
-    }
-
-    /**
-     * Failed backups are kept in the server, where the window finds them. This handles all other errors.
-     */
-    private void checkOrLog(Server server) throws InterruptedException {
-        try {
-            check(server);
-            failures.remove(server);
-        } catch (InterruptedException e) {
-            throw e;
-        } catch (Throwable e) {
-            String failure = SafeThrowableConverter.describe(e);
-            if (!failure.equals(failures.put(server, failure))) {
-                LOG.error("the check for automatic backups failed", e);
-            }
         }
     }
 
@@ -161,7 +87,7 @@ public final class BackupScheduler {
             // Also errors such as OutOfMemoryError: without a record, the next check would try again at once.
             automatic.setLastAttempt(new Attempt(now, retryDelay));
             automatic.setResult(new AutomaticBackups.Result(now, null, e));
-            LOG.warn("the automatic backup failed", e);
+            LOG.warn(server.profile().logName() + ": the automatic backup failed", e);
         }
     }
 

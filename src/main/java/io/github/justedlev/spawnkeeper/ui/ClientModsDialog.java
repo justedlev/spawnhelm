@@ -3,10 +3,10 @@ package io.github.justedlev.spawnkeeper.ui;
 import io.github.justedlev.spawnkeeper.mods.local.ClientFolder;
 import io.github.justedlev.spawnkeeper.mods.local.ClientScan;
 import io.github.justedlev.spawnkeeper.mods.local.CopyPlan;
+import io.github.justedlev.spawnkeeper.mods.local.ModCopy;
 import io.github.justedlev.spawnkeeper.mods.local.ModFile;
 import io.github.justedlev.spawnkeeper.mods.local.Side;
 import io.github.justedlev.spawnkeeper.server.Server;
-import io.github.justedlev.spawnkeeper.server.ServerModCopy;
 import io.github.palexdev.materialfx.controls.MFXButton;
 import io.github.palexdev.materialfx.controls.MFXProgressBar;
 import javafx.application.Platform;
@@ -34,6 +34,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Future;
 import java.util.stream.Collectors;
 
 /**
@@ -61,8 +62,7 @@ final class ClientModsDialog extends Dialog<Void> {
     private final Map<CheckBoxTreeItem<String>, ModFile> items = new LinkedHashMap<>();
     private ClientScan scan;
     private CopyPlan plan;
-    private Background.Task scanning;
-    private Background.Task copying;
+    private Future<?> scanning;
 
     ClientModsDialog(UiContext context, Server server) {
         this(context, server, null);
@@ -98,11 +98,7 @@ final class ClientModsDialog extends Dialog<Void> {
         );
         setOnHidden(event -> {
             if (scanning != null) {
-                scanning.cancel();
-            }
-            // A copy that has begun is not canceled: it ends by itself, and its result is still shown.
-            if (copying != null) {
-                copying.cancelWaiting();
+                scanning.cancel(true);
             }
         });
         setBusy(false);
@@ -199,7 +195,7 @@ final class ClientModsDialog extends Dialog<Void> {
                     showScan(result);
                 }, error -> {
                     setBusy(false);
-                    status.setText(texts.describe(server.profile(), error));
+                    status.setText(texts.describe(error));
                 }
         );
     }
@@ -320,11 +316,9 @@ final class ClientModsDialog extends Dialog<Void> {
         List<ModFile> files = plan.files();
         setBusy(true);
         status.setText(texts.get("mods.copying"));
-        copying = context.background().run(
-                Background.Load.FILES, null, () -> {
-                    Platform.runLater(this::showCopying);
-                    return ServerModCopy.copy(server, files);
-                }, result -> {
+        // Not cancelled when the dialog is closed: the copy ends by itself, and its result is still shown.
+        context.background().run(
+                () -> ModCopy.copy(server, files), result -> {
                     close();
                     String message = texts.get("mods.copied", result.copied().size());
                     String text = result.skipped().isEmpty() ? message : message + "\n\n"
@@ -337,20 +331,9 @@ final class ClientModsDialog extends Dialog<Void> {
                 }, error -> {
                     setBusy(false);
                     updatePlan();
-                    context.dialogs().error(server.profile(), error);
+                    context.dialogs().error(error);
                 }
         );
-        if (copying.isWaiting()) {
-            progress.setVisible(false);
-            status.setText(texts.get("work.waiting"));
-        }
-    }
-
-    private void showCopying() {
-        if (!progress.isVisible()) {
-            progress.setVisible(true);
-            status.setText(texts.get("mods.copying"));
-        }
     }
 
     private void setBusy(boolean busy) {

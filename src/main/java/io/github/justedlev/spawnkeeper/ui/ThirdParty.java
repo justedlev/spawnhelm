@@ -57,8 +57,9 @@ final class ThirdParty {
                     "Java Native Access (JNA)", APACHE,
                     "https://github.com/java-native-access/jna", null, List.of()
             ),
-            "ch.qos.logback", new Component(
-                    "Logback", "Eclipse Public License 2.0", "https://logback.qos.ch/", null, List.of()
+            "org.apache.logging.log4j", new Component(
+                    "Apache Log4j", APACHE,
+                    "https://logging.apache.org/log4j/2.x/", null, List.of()
             ),
             "org.slf4j", new Component("SLF4J", MIT, "https://www.slf4j.org/", null, List.of()),
             "io.vavr", new Component("Vavr", APACHE, "https://github.com/vavr-io/vavr", null, List.of()),

@@ -70,15 +70,10 @@ final class ExportDialog extends TransferDialog<Path> {
                 ), bytes -> show(parts, texts.get("export.size", new UsageTexts(texts).size(OptionalLong.of(bytes)))),
                 error -> {
                     if (measured == parts) {
-                        show(parts, describe(error));
+                        show(parts, texts.describe(error));
                     }
                 }
         );
-    }
-
-    @Override
-    String describe(Throwable error) {
-        return texts.describe(server.profile(), error);
     }
 
     private void show(ServerArchive.Parts parts, String text) {
@@ -107,9 +102,6 @@ final class ExportDialog extends TransferDialog<Path> {
 
     void exportTo(Path file) {
         ServerArchive.Parts parts = parts();
-        run(
-                Background.Load.FILES, texts.get("export.running"),
-                progress -> ServerTransfer.exportTo(server, parts, file, progress)
-        );
+        run(texts.get("export.running"), progress -> ServerTransfer.exportTo(server, parts, file, progress));
     }
 }

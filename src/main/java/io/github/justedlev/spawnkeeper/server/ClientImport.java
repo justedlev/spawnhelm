@@ -11,6 +11,7 @@ import io.github.justedlev.spawnkeeper.files.WorldFiles;
 import io.github.justedlev.spawnkeeper.mods.local.ClientFolder;
 import io.github.justedlev.spawnkeeper.mods.local.ModCopy;
 import io.github.justedlev.spawnkeeper.mods.local.ModFile;
+import io.github.justedlev.spawnkeeper.model.ServerProfile;
 import io.github.justedlev.spawnkeeper.worlds.ClientWorld;
 import io.github.justedlev.spawnkeeper.worlds.WorldLock;
 import io.github.justedlev.spawnkeeper.worlds.WorldVersion;
@@ -103,17 +104,13 @@ public record ClientImport(
                     steps.accept(0);
                     copyWorld(directory, steps);
                     if (!mods.isEmpty()) {
-                        ModCopy.copy(directory, mods);
+                        ModCopy.copyToNew(directory, mods);
                     }
                     steps.accept(1);
                     ServerPorts.adapt(directory, manager.servers());
-                    Server server = manager.add(ProfileFactory.create(name, download.jar()));
-                    try (var _ = LogScope.of(server.profile())) {
-                        LOG.info(
-                                "created from a client, Minecraft {}, mods: {}, world: {}",
-                                version.id(), mods.size(), world != null
-                        );
-                    }
+                    Server server = manager.add(ServerProfile.create(name, download.jar()));
+                    LOG.info(server.profile().logName() + ": created from a client, Minecraft " + version.id()
+                            + ", mods: " + mods.size() + ", world: " + (world != null));
                     return new Result(server, download.javaVersion());
                 }
         );

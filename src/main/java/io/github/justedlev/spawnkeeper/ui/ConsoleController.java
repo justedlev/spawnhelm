@@ -245,13 +245,6 @@ public class ConsoleController {
         scroll.toEnd();
     }
 
-    /**
-     * Stops reading for this view.
-     */
-    void dispose() {
-        logsExist.refresh(null, false);
-    }
-
     void refresh() {
         ConsoleLog.Chunk chunk = server.process().log().readSince(position);
         if (!chunk.lines().isEmpty()) {
@@ -283,7 +276,7 @@ public class ConsoleController {
             added.add(last);
         }
         all.addAll(added);
-        all.subList(0, Math.max(0, all.size() - context.configuration().servers().consoleLines())).clear();
+        all.subList(0, Math.max(0, all.size() - context.configuration().consoleLines())).clear();
         empty.set(false);
         long oldest = all.getFirst().number();
         List<ConsoleLine> shown = added.stream().filter(this::isShown).toList();
@@ -512,14 +505,13 @@ public class ConsoleController {
 
     @FXML
     void openLogs() {
-        Server target = server;
-        File folder = logs(target);
+        File folder = logs(server);
         context.background().run(
                 () -> {
                     FolderOpener.open(folder.toPath(), context.configuration().folderTimeout());
                     return null;
                 }, done -> {
-                }, error -> context.dialogs().error(target.profile(), error)
+                }, context.dialogs()::error
         );
     }
 

@@ -2,11 +2,10 @@ package io.github.justedlev.spawnkeeper.ui;
 
 import io.github.justedlev.spawnkeeper.Configuration;
 import io.github.justedlev.spawnkeeper.files.AppStorage;
-import io.github.justedlev.spawnkeeper.server.ProfileFactory;
+import io.github.justedlev.spawnkeeper.model.ServerProfile;
 import io.github.justedlev.spawnkeeper.server.Server;
 import io.github.justedlev.spawnkeeper.server.ServerManager;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
@@ -19,8 +18,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -40,22 +37,16 @@ class LatestValueTest {
      * Stands in for the JavaFX thread, which the tests do not start.
      */
     private final BlockingQueue<Runnable> interfaceThread = new LinkedBlockingQueue<>();
-    private final ExecutorService workers = Executors.newCachedThreadPool();
-    private final Background background = new Background(workers, interfaceThread::add);
-
-    @AfterEach
-    void endThreads() {
-        workers.shutdownNow();
-    }
+    private final Background background = new Background(interfaceThread::add);
     private final AtomicInteger readings = new AtomicInteger();
     private Server first;
     private Server second;
 
     @BeforeEach
     void createServers() throws Exception {
-        ServerManager manager = new ServerManager(AppStorage.inHome(directory), Configuration.defaults().servers());
-        first = manager.add(ProfileFactory.create("First", createJar("first")));
-        second = manager.add(ProfileFactory.create("Second", createJar("second")));
+        ServerManager manager = new ServerManager(AppStorage.inHome(directory), Configuration.defaults());
+        first = manager.add(ServerProfile.create("First", createJar("first")));
+        second = manager.add(ServerProfile.create("Second", createJar("second")));
     }
 
     private Path createJar(String name) throws IOException {
@@ -125,23 +116,6 @@ class LatestValueTest {
 
         value.refresh(null, true);
         assertEquals(Optional.empty(), value.get());
-    }
-
-    /**
-     * As when the window gets another language.
-     */
-    @Test
-    void ignoresResultAfterView() throws Exception {
-        LatestValue<Integer> value = counting(LONG);
-        value.refresh(first, true);
-        // The reading has already ended, but its report has not reached the interface.
-        Runnable report = interfaceThread.poll(10, TimeUnit.SECONDS);
-        assertNotNull(report, "Nothing was reported");
-        value.refresh(null, false);
-        report.run();
-        assertEquals(Optional.empty(), value.get());
-        value.refresh(null, false);
-        assertEquals(1, readings.get());
     }
 
     @Test

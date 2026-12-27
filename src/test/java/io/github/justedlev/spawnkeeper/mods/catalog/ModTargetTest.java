@@ -3,7 +3,6 @@ package io.github.justedlev.spawnkeeper.mods.catalog;
 import io.github.justedlev.spawnkeeper.UserException;
 import io.github.justedlev.spawnkeeper.model.ServerProfile;
 import io.github.justedlev.spawnkeeper.mods.local.Loader;
-import io.github.justedlev.spawnkeeper.server.ProfileFactory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -109,7 +108,7 @@ class ModTargetTest {
     }
 
     private static ServerProfile profile(Path jar) {
-        return ProfileFactory.create("Test", jar);
+        return ServerProfile.create("Test", jar);
     }
 
     private static void assertProblem(String key, Path jar) {

@@ -2,7 +2,6 @@ package io.github.justedlev.spawnkeeper.mods.catalog;
 
 import io.github.justedlev.spawnkeeper.UserException;
 import io.github.justedlev.spawnkeeper.files.ServerLayout;
-import io.github.justedlev.spawnkeeper.server.LogScope;
 import io.github.justedlev.spawnkeeper.server.Server;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -178,19 +177,12 @@ public final class ServerMods {
                 return null;
             });
         }
-        try (var _ = LogScope.of(server.profile())) {
-            for (InstallPlan.Change change : plan.changes()) {
-                String name = change.version().file().name();
-                if (change.replaced().isEmpty()) {
-                    LOG.info("installed the mod {}", name);
-                } else {
-                    LOG.info(
-                            "updated a mod to {} from {}", name, change.replaced().stream()
-                                    .map(ServerMods::logName)
-                                    .collect(Collectors.joining(", "))
-                    );
-                }
-            }
+        for (InstallPlan.Change change : plan.changes()) {
+            String name = change.version().file().name();
+            LOG.info(server.profile().logName() + (change.replaced().isEmpty() ? ": installed the mod " + name
+                    : ": updated a mod to " + name + " from " + change.replaced().stream()
+                    .map(ServerMods::logName)
+                    .collect(Collectors.joining(", "))));
         }
     }
 
@@ -199,9 +191,7 @@ public final class ServerMods {
             folder(server).change(List.of(mod.entry()), List.of(), null);
             return null;
         });
-        try (var _ = LogScope.of(server.profile())) {
-            LOG.info("removed the mod {}", logName(mod));
-        }
+        LOG.info(server.profile().logName() + ": removed the mod " + logName(mod));
     }
 
     /**

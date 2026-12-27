@@ -1,6 +1,7 @@
 package io.github.justedlev.spawnkeeper.download;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import io.github.justedlev.spawnkeeper.Configuration;
 import io.github.justedlev.spawnkeeper.UserException;
 
 import java.io.IOException;
@@ -22,7 +23,11 @@ public final class PurpurCatalog implements ServerSource {
     /**
      * @param minecraft tells which Java version the Minecraft server needs, because Purpur does not
      */
-    public PurpurCatalog(URI service, VersionCatalog minecraft, Duration stallTimeout) {
+    public PurpurCatalog(Configuration configuration, VersionCatalog minecraft) {
+        this(configuration.purpur(), minecraft, configuration.stallTimeout());
+    }
+
+    PurpurCatalog(URI service, VersionCatalog minecraft, Duration stallTimeout) {
         this.service = service;
         this.minecraft = minecraft;
         this.downloader = new Downloader(stallTimeout);

@@ -2,7 +2,7 @@ package io.github.justedlev.spawnkeeper.download;
 
 import io.github.justedlev.spawnkeeper.UserException;
 import io.github.justedlev.spawnkeeper.files.ForgeFiles;
-import io.github.justedlev.spawnkeeper.files.HostSystem;
+import io.github.justedlev.spawnkeeper.server.LaunchCommand;
 import org.w3c.dom.Document;
 import org.w3c.dom.NodeList;
 import org.xml.sax.SAXException;
@@ -106,7 +106,7 @@ final class MavenInstallers {
                     progress.installing();
                     return installation.run(
                             List.of("--installServer"),
-                            () -> ForgeFiles.installedServer(directory, HostSystem.isWindows())
+                            () -> ForgeFiles.installedServer(directory, LaunchCommand.isWindows())
                     );
                 }
         );

@@ -38,13 +38,13 @@ All packages are inside `io.github.justedlev.spawnkeeper`:
 
 | Package | Responsibility |
 |---|---|
-| The package itself | The start and end of the application with `ApplicationRuntime` and `Startup`, `Configuration`, and `UserException` |
+| The package itself | The start of the application, `Configuration`, and `UserException` |
 | `model` | `ServerProfile`: the saved settings of a server and their validation. `Arguments` splits custom arguments, and `NeoForgeVersion` derives the Minecraft version of NeoForge |
-| `server` | Server processes and scripts that start them, log parsing, the list of servers, profiles for new servers, backups of running servers, exporting and importing servers, creating them from a client, and copying mods to a stopped server |
-| `files` | Reading and writing files: application data, `server.properties`, `eula.txt`, the run scripts of Forge, backups, exported servers, and deleting a server. `HostSystem` tells the operating system and the Java of the application |
+| `server` | Server processes, log parsing, the list of servers, backups of running servers, exporting and importing servers, and creating them from a client |
+| `files` | Reading and writing files: application data, `server.properties`, `eula.txt`, scripts, backups, exported servers, and deleting a server |
 | `download` | Version lists, server downloads, and running the installers of Quilt, Forge, and NeoForge |
 | `mods.catalog` | Finding mods on Modrinth, installing them on a server, and copying them to a client |
-| `mods.local` | Reading mod files of clients and servers, and copying them to the folder of a server |
+| `mods.local` | Reading mod files of clients and servers, and copying mods to a server |
 | `worlds` | Reading single-player worlds of a client |
 | `update` | Installing a new version of Spawnkeeper |
 | `ui` | JavaFX controllers and dialogs |
@@ -52,112 +52,20 @@ All packages are inside `io.github.justedlev.spawnkeeper`:
 Only `ui` and `SpawnkeeperApplication` use JavaFX. The layouts and styles are in `src/main/resources/gui`,
 and the texts are in `src/main/resources/i18n`.
 
-### Dependencies between packages
-
-`ArchitectureTest` checks the compiled classes with [ArchUnit](https://www.archunit.org) in every `./mvnw verify`. To run
-only these checks, use `./mvnw test "-Dtest=Architecture*Test"`. The rules are in `ArchitectureRules`:
-
-1. Only `ui` and `SpawnkeeperApplication` use JavaFX and MaterialFX.
-2. Only `ui` and the start of the application use `ui`, and only these two and `Configuration` use `Configuration` or
-   the start.
-3. Packages have no cycles.
-
-The root package counts as three parts, because its classes have opposite roles: every package uses `UserException`,
-`Configuration` combines the settings of the packages, and all other classes are the start of the application. A new
-class in the root package belongs to the start.
-
-In a cycle, the order of the parts decides which dependency is wrong. A part should only use those before it:
-
-`UserException`, `model`, `files`, `download`, `mods.local`, `worlds`, `server`, `mods.catalog`, `update`,
-`Configuration`, `ui`, start
-
-So saved settings know nothing about files, and `server` combines files, downloads, mods, and worlds. The order is not a
-rule of its own: a dependency against it is only an error if it closes a cycle. A new package needs a place in
-`ArchitectureRules.ORDER`.
-
-**A failure** names the class that depends on another one. For a cycle it looks like this:
-
-```text
-These dependencies close a cycle between packages:
-  mods.local.ModCopy -> server.Server
-```
-
-Here `ModCopy` must not use `Server`, because `server` already uses `mods.local`. There are three ways out:
-
-- Move code that does not need the higher package to the lower one. `HostSystem` is in `files` for this reason, although
-  `server` uses it too.
-- Pass the value in from the higher package.
-- Move the part that combines both to the higher package. `ServerModCopy` in `server` reserves the server and calls
-  `ModCopy`, which only knows folders. In the same way, `ProfileFactory` reads files to create a `ServerProfile`.
-
-Do not add exceptions to the test. Change the order only if the responsibilities of the packages really changed.
-
-**ArchUnit cannot see everything**, because it reads compiled classes:
-
-- The compiler copies the value of a constant, so the use of a `static final` text or number leaves no trace that
-  ArchUnit reads.
-- A class that is only the type of a local variable, without a call to it, is not found.
-- Names in texts and resources are not checked, such as the controllers in the FXML files and the class in
-  `logback-spawnkeeper-base.xml`.
-
-`jdeps -v target/classes` from the JDK also shows the first two kinds.
-
-### Services for the interface
-
-Controllers should show values, ask questions, and choose texts. What a user can do with a server belongs in a service
-without JavaFX, so that rules that protect a world can be tested without a window and cannot be forgotten by a caller.
-`ServerBackups` is the first one. A new service is a normal class in the package of its data, is created once in
-`ApplicationRuntime`, and reaches the controllers through `UiContext`. A controller that has moved keeps only the parts
-of `UiContext` that it uses. `Background`, dialogs, and texts stay in `ui`. Do not add an interface for a single
-implementation.
-
-The rest still uses `Server`, `ServerManager`, and files directly. Move one part at a time, in this order:
-
-1. **Starting and restarting.** `MainController` checks the folder, the port, and the EULA, and decides after the
-   questions whether a server may start. As with backups, these rules protect the server and are only tested with a
-   window.
-2. **Adding, removing, and deleting servers.** `MainController` gives a new server its port, and `SettingsController`
-   removes servers and deletes their files. `ServerManager` already contains most rules, so less is gained.
-3. **Settings and properties.** `SettingsController` and `PropertiesController` read and write files of the server. This
-   is mostly work with forms, so move only the reading and saving.
-4. **Export, import, and servers from a client.** `ServerTransfer` and `ClientImport` already do the work without a
-   window. The dialogs only choose the folder and pass on `ServerManager`.
-5. **Details on the dashboard.** `DetailsController` reads backups, sizes, and versions itself. It changes nothing, so
-   nothing is at risk.
-6. **State of the window in `UiContext`.** The shortcuts and the visible parts of the window with their methods for
-   saving are not services. Group them last, when it is clear what the controllers still need.
-
 ## Technical settings
 
 `Configuration` contains the technical settings, such as time limits and the addresses of the services. The defaults and
 the explanation of each value are in `src/main/resources/spawnkeeper.properties`. A file with the same name in the data
 folder can change single values. It is only read, never written.
 
-`Configuration` never changes after it was read, and has groups for values that belong together. Each group is a record
-in the package that uses it: `ServiceAddresses` in `download`, `ServerSettings` in `server`, and `LogSettings` in
-`files`. All other values are single components. `ApplicationRuntime`, `Startup`, and `SpawnkeeperApplication` pass them
-on: services receive only their group or the single values that they use, never the whole `Configuration`. The
-controllers find it in `UiContext`.
+Classes receive `Configuration`, or the values they need, through their constructor. A wrong value or an unknown name
+must not prevent the start: the default is used, and the log gets a warning. The warning does not contain the value,
+because an address can include a password and log files are shared.
 
-A wrong value or an unknown name must not prevent the start: the default is used, and the log gets a warning. The
-warning does not contain the value, because an address can include a password and log files are shared. For the same
-reason, do not log `Configuration` or `ServiceAddresses`. Unknown names are only counted, because any part of the file
-can become a name after a mistake in its format. When you remove a setting, add it to `REMOVED`, which contains the old
-names that the warning may show.
-
-To add a setting:
-
-1. Add it with its default, its range, and an explanation to `spawnkeeper.properties`.
-2. Add a component to the group of the class that uses it, or to `Configuration` if it fits none. Create a group only if
-   several values are used together.
-3. Read it in `Configuration.Values`, at the same position as in the file, because mistakes are reported in this order.
-4. Pass the group or the value to the class that uses it.
-5. Add it to `ConfigurationTest`: to the defaults, to `SETTINGS`, to the limits, and to the order of the mistakes.
-6. Add it to the table in the [user guide](user-guide.md#technical-settings).
-
-Do not make a value configurable if changing it can lose data or weaken a check. For example, these stay in the code:
-the number of backups to keep if the saved number is damaged, the host that mod files may come from, checksums, limits
-for archives, and the `User-Agent`.
+To add a setting, add it to the file, to `Configuration`, to the test of the defaults, and to the table in the
+[user guide](user-guide.md#technical-settings). Do not make a value configurable if changing it can lose data or
+weaken a check. For example, these stay in the code: the number of backups to keep if the saved number is damaged, the host that
+mod files may come from, checksums, limits for archives, and the `User-Agent`.
 
 ## Code style
 
@@ -252,57 +160,6 @@ start, because an update replaces the script but keeps the files of the old vers
 directly with `user_jvm_args.txt`, the settings of the application, and the argument file, in this order, because Java
 uses the last value of a repeated option. The script itself never runs: **Force stop** would end only the script.
 
-## Start and end of the application
-
-`ApplicationRuntime` owns everything of one run that does not need a window: `Startup` with the lock of the data and the
-log files, the list of servers, the automatic backups with their timer, `UsageMonitor`, and the threads of `Background`.
-It does not use JavaFX, so tests create and close it without a window. `SpawnkeeperApplication` owns the window, and
-replaces its content when the language changes. The runtime stays the same, so servers keep running and `UsageHistory` is
-kept.
-
-**Start.** `main` lets `Startup` take the lock and start the log before JavaFX, and `ApplicationRuntime.start` creates
-the rest. If any step fails, it logs the reason, ends the threads, closes the log files, and releases the lock.
-
-**Exit from the window.** `ExitSteps` asks the user, and then calls `ServerManager.beginClosing`. From then on, no
-server starts, also not after a crash, and no backup or other work with the files of a server begins. Work that has
-already begun ends first, and then its server stops. When everything has ended, JavaFX ends, or the installation of a
-confirmed update begins. If it cannot begin, `cancelClosing` allows new work again, and the next check for automatic
-backups works as before.
-
-A launch in progress counts as a running server. Asking it to stop cancels it, or stops the new process.
-
-This has no time limit: the window stays open, and closing it again offers to force the servers to stop. Nothing else
-ever forces a server, because that can lose changes of the world.
-
-**Shutdown.** `ApplicationRuntime.stop` runs at every end, in this order:
-
-1. Refuse new work in the background, new work with servers, and automatic backups. This cannot be canceled. Work that
-   waits for its turn in `Background` does not begin anymore, and neither does the next check for automatic backups. A
-   check that has begun can finish the backup of one server, but not begin another one.
-2. Ask the servers to stop that are not being backed up. Wait up to 5 minutes for backups, restores, and other work that
-   has reserved a server, and ask each server to stop after its backup.
-3. Ask the remaining servers to stop, which discards their unfinished backups. Wait up to 1 minute for all servers.
-4. End the measurements, interrupt the other work in the background, such as downloads, and the timer of the automatic
-   backups, and wait up to 10 seconds.
-5. Only in `ApplicationRuntime.close`: close the log files, and release the lock last. `main` calls it after JavaFX has
-   ended, because the window saves settings and servers.
-
-After an exit from the window, steps 2 and 3 have nothing left to do. That leaves enough time for an update, whose
-script waits one minute for the end of the process.
-
-Asking a server to stop never waits for it, so the limits also hold if a server does not read its input.
-
-If a limit passes, the process ends anyway. Servers are not forced: they were asked to stop, and continue by themselves.
-If a server or its files are still in use after step 3, step 4 is left out, so that nothing interrupts a restore. If
-anything is left after step 3 or 4, `close` keeps the log and the lock, and only the end of the process releases them.
-The limits are constants, because a short one could damage a world.
-
-**Shutdown hook.** Java runs it for a signal, such as Ctrl+C in a terminal or `SIGTERM`. It calls the same `stop`. Only
-the first call does the work, and every other one waits until it has ended, so the window and the hook cannot stop
-something twice or wait for each other. The hook does not call `close`, because the window may still be open. It is only
-best effort: the operating system can end the process before the limits pass, and after a crash, `SIGKILL`, or
-**End task** on Windows it does not run at all. The servers can then continue without Spawnkeeper.
-
 ## How it works
 
 **Ports.** `ServerProcess` remembers the `ServerAddress` it was started with, because `server.properties` may change
@@ -319,41 +176,6 @@ combines the list with the `ServerAddress` and writes the text that players ente
 lines appear in the log, such as `Done (4.1s)! For help`. `LogEvents` contains these patterns. They must not match chat
 messages, or players could fake them.
 
-- **Lock.** The lock of `ServerProcess` protects its state, and is held only for short steps in memory and messages to
-  the log. Never read files of a server, create a process, or write to one inside it: the window reads the state five
-  times a second, and the thread that reads the output and `kill` need the lock too.
-- **Who decides what.** `ServerProcess` supervises the process and holds the lock. `ServerState` knows which changes of
-  the state are possible, and whether an exit code is a crash. `RestartRule` decides whether a restart follows a crash,
-  and counts these restarts. Both only calculate: they have no threads, lock, clock, or log.
-- **Session.** Everything about one launch and its process is in a `Session`: the commands, the process, its address,
-  the players, and the state of a save. `begin` replaces it as a whole, so nothing has to be reset. What outlives a
-  process is in `ServerProcess` itself: the reservation, a restart that is waiting, the counters, and the console. The
-  last start, the hint about Java, and `savesOnRequest` stay there too, because they describe the last process until a
-  launch knows better.
-- **No late events.** The thread that reads the output of a process reports its end only after the last line. The next
-  launch cannot begin before, so no output reaches a later session. Other threads can be late: after a wait or in a
-  callback, compare or use the `Session` in which the work began, as `save` does. A crash and the beginning of its
-  restart are one step, so a thread that only checks `isActive` can miss the end of the process.
-- **Launch.** `begin` makes the server `STARTING` while it has no process yet. From then on, another start and the
-  reservation of a stopped server are refused, and an exit, a deletion, and an update see an active server. The same
-  thread then reads the files and creates the process without the lock. It is the one that called `start` or `release`,
-  or the one that saw the old process end. `attach` takes over the process, `failLaunch` returns to the previous state,
-  or to `CRASHED` after a failed restart, and `cancelLaunch` ends a launch that was asked to stop before its process
-  existed. A process that is created after `kill` ends at once. While a launch hangs, the server stays active, because
-  its process could still appear.
-- **Commands.** `send`, `stop`, and `save` add a command to `ServerInput` and its echo to the console in the same step,
-  so both have the same order. The thread `server-input` of each process writes them one after another. It ends with its
-  process, and what is not written by then is dropped, so a command never reaches a later process. If a write fails, the
-  console shows the reason. `save` ignores confirmations that arrive before its own command is written.
-- **Threads.** `start` and `release` can take long, so call them in the background. `stop`, `restart`, `kill`, and
-  `send` only change the state or add a command. The window calls them directly, which also keeps the order of the
-  clicks.
-- **New rules.** Add a rule for restarts to `RestartRule` and test it in `RestartRuleTest`, with the uptime as a value
-  instead of real waiting. A new change of the state belongs in `ServerState.canBecome` and `ServerStateTest`.
-  `changeState` checks it with an `assert`, which only runs in tests, so the tests with `FakeServer` fail after an
-  unknown change. Test in `ServerProcessTest` only that the rule gets the right values and that its decision is carried
-  out.
-
 Minecraft 1.6 and earlier use a different format, `2013-10-01 12:00:00 [INFO] `, and partly different messages. They do
 not log players who are kicked or banned before 1.6, so these stay in the list until they join and leave again.
 
@@ -364,19 +186,13 @@ a running server fails instead of being incomplete.
 **Window updates.** Server threads never touch the interface. `MainController` reads the state of the servers five
 times a second, so a server that logs a lot cannot slow the window down.
 
-**Starting from the window.** `MainController` checks the folder, the port, and the EULA in the background, asks its
-questions on the JavaFX thread, and then launches the server in the background. Until this has ended, the server is in
-`preparing`, and another click does nothing. **Stop** and **Force stop** remove it, so an earlier **Restart** whose
-check ends later does not start the server again. `isShown` tells whether a result still belongs in this window. If the
-user has chosen another server or language, the launch goes on, but no tab opens, and an error names its server.
-
 **Dashboard and tabs.** The dashboard, `overview.fxml`, and the tabs are in the same place, and only one of them is
 visible. A tab stays selected while the dashboard hides it, so `MainController` opens tabs with `openTab` and checks them
 with `isOpen` instead of using the selection of the `TabPane` directly.
 
 **Resource usage.** `UsageMonitor` measures all running servers regularly, by default once a second, on its own thread,
 so the charts have no gaps after switching to another server. The results are in the `UsageHistory` of each server, which
-keeps one hour in memory, and the window only reads them. The monitor belongs to `ApplicationRuntime`, not to the
+keeps one hour in memory, and the window only reads them. The monitor belongs to `SpawnkeeperApplication`, not to the
 window, so the history survives a change of the language. `UsageReader` gets the counters from
 [OSHI](https://github.com/oshi/oshi), and
 `UsageSample` calculates usage from two samples. Java can read the processor time of another process but not its memory,
@@ -404,50 +220,7 @@ open at a time.
 Ticks per second (TPS) and the time per tick (MSPT) are missing on purpose. Only commands such as `tps` or `tick query`
 tell them, and servers write each answer to the console and to `logs/latest.log`. Asking regularly would fill both.
 
-**Slow work.** Everything slow runs through `Background`, which returns results on the JavaFX thread. Its threads belong
-to `ApplicationRuntime`. Choose the `Load` of new work:
-
-| Load | At once | Used for |
-|---|---|---|
-| `LIGHT` | No limit | Reading for the window, requests to services, and deletions |
-| `FILES` | 2 | Creating and restoring backups, exporting, importing, and copying mods from a client |
-| `DOWNLOADS` | 2 | New servers with their installers, servers from a client, mods from the catalog, and updates |
-
-- **Limits.** Two let a small server pass a large one, and more would only make one disk or connection slower. They are
-  constants, because users have no reason to change them. The limits are separate, so a slow connection does not delay a
-  backup. Light work never waits. Views cancel an older reading before they begin the next one.
-- **Not limited.** Automatic backups do not run through `Background`, so they never wait for work that the user has
-  begun. `BackupScheduler` makes one at a time on its own thread, so at most one is added to the limits. Deletions move
-  little data, and one that the user has confirmed must not happen much later.
-- **Waiting.** Work above a limit waits in `Background` without a thread and begins in its order. It must not look like
-  it is running, so show `work.waiting` while `Task.isWaiting` is true, and let the user cancel it. The tabs of a server
-  find its waiting work with `Background.waiting`, also after another server or language was chosen. A restore that has
-  waited can be refused, see "Backups from the window" below.
-- **No deadlocks.** Work must never wait for other work in `Background`. Begin the next step in the action for the result.
-- **Exit.** Work with `FILES` that can run without an open dialog must reserve its server. Then something is reserved
-  whenever such work waits, and `ExitSteps` asks before the window closes. If the user agrees, waiting work is canceled.
-  After `ApplicationRuntime.stop` has begun, waiting work does not begin either, and has not reserved anything.
-
-What follows on the JavaFX thread:
-
-| The work | What runs |
-|---|---|
-| Succeeds | The action for the result |
-| Fails, also with an `Error` | The action for the error |
-| Is canceled before it begins | `Task.onCanceled`, and the work never begins |
-| Is canceled while it runs | `Task.onCanceled` once it has ended, also if it has succeeded meanwhile |
-| Is refused or still waits after the shutdown has begun | Nothing, and the task counts as canceled |
-
-- **Interruption.** `Task.cancel` interrupts the thread of the work, which should undo its changes and end. It can throw
-  any exception, because canceled work reports none. It does not have to restore the interrupt status: `FutureTask` and
-  the thread pool make sure that an interruption never reaches the next work. Use `Task.cancelWaiting` for work that must
-  not be interrupted, such as a backup or a restore.
-- **Closed views.** A dialog cancels its reading when it closes. `MainController.dispose` does the same when the language
-  changes. What the user has begun goes on, and an error still opens a dialog, but nothing changes the old window.
-- **Platform threads.** Virtual threads would not help here. There are only a few tasks at once, so their threads cost
-  little. Compressing and hashing would occupy the few carrier threads, which virtual threads never give up during
-  calculations, so on a computer with two cores, two backups could stop all reading for the window. Virtual threads also
-  need a limit anyway, and have no name for the log by default.
+**Slow work.** Downloads and backups run through `Background`, which returns results on the JavaFX thread.
 
 **Server sources.** Each service that provides servers has its own class, which implements `ServerSource`:
 
@@ -496,25 +269,7 @@ repositories and artifacts.
 In tests, `FakeInstaller` imitates the installers.
 
 **Downloads.** All sources and `ModCatalog` share `Downloader`. It stops a download when no data arrives for 30
-seconds. It does not limit the total time, because slow connections are valid. Interrupting the thread cancels the
-download, and an unfinished file is deleted. `Downloader` uses the HTTP client of Java.
-[Decision 1](decisions/0001-http-transport.md) explains why, and compares it with Apache HttpClient. In tests,
-`FakeService` gives complete answers, and `SocketService` gives slow and incomplete ones. `DownloaderTest` uses it to
-check how downloads behave on a bad connection.
-
-**Backups from the window.** `ServerBackups` in `server` is everything that a user can do with the backups of a server:
-list, create, restore, and delete them, and change the schedule. It needs no window, and `ApplicationRuntime` creates it
-once.
-
-- **Who calls what.** `BackupsController` shows its values, asks the questions, and chooses the texts. It runs the
-  methods that block through `Background`, and uses neither `WorldBackup`, `ServerManager`, nor the methods of `Backups`.
-  `WorldBackup` stays the only way to back up and restore, and `BackupScheduler` uses it directly.
-- **State.** `ServerBackups.snapshot` reads no files, so the window can call it at every refresh. All its values belong to
-  the same server.
-- **Restoring.** The only way is `agreeToRestore`, which remembers the last start and the folder of the server. Call it
-  on the interface thread right after the user has answered the last question. Its result restores the backup later, and
-  refuses that if the server was started or got another folder meanwhile, because the user agreed to replace an older
-  world.
+seconds. It does not limit the total time, because slow connections are valid. Interrupting the thread cancels the download, and an unfinished file is deleted.
 
 **Backups of a running server.** `WorldBackup` turns automatic saving off, asks the server to save, and waits for its
 confirmation before it copies files. It turns saving on again even if the backup fails. If the server stops while files
@@ -542,9 +297,8 @@ folders directly in the server's `backups` folder. It never follows links, inclu
 reports as directories. It refuses a folder that contains the current world. `WorldBackup.delete` reserves the server
 meanwhile. Listing measures whole folders, so it also runs through `Background`.
 
-**Automatic backups.** `BackupScheduler` checks every 10 seconds which running servers are due, except while the
-application is closing. It needs no window: its timer has one thread, which also makes the backups, and belongs to
-`ApplicationRuntime`. The time of the last backup comes from the file names, so it survives a restart of the
+**Automatic backups.** Every 10 seconds, `SpawnkeeperApplication` lets `BackupScheduler` check in the background which
+running servers are due. The time of the last backup comes from the file names, so it survives a restart of the
 application. The name is also the mark: only names that match `auto-<date>_<time>.zip` exactly may be deleted
 automatically, so never give such a name to anything else. `AutomaticBackups` holds the settings and the last result of
 a server, which the window polls instead of opening dialogs. The settings are in `backups.json`, not in `servers.json`,
@@ -557,32 +311,9 @@ user chose the set time, is saved too. Without it, choosing a time that has alre
 backup. `BackupSchedule` replaces damaged values when it is read, because one bad value must not keep the application
 from starting. A replacement never keeps fewer backups than the default, and never turns some days into every day.
 
-- **Delay, not rate.** The 10 seconds begin at the end of a check. With a fixed rate, the checks that were missed during
-  a long backup would all follow at once. The same could happen after the computer was asleep, depending on whether the
-  clock of the timer stands still meanwhile. With a fixed delay, only one check follows, at most 10 seconds later. What
-  is due depends only on the date and time, so a longer pause between two checks never loses a backup.
-- **Errors.** A failed backup is shown in the window and tried again after `backup.retry-delay-minutes`. Any other error
-  is logged with its server, and the check goes on with the next server. The same error of a server is logged again only
-  after a check without it. `checkRegularly` must never throw anything, because the timer would then silently stop.
-
 **Reserved worlds.** During a backup or restore, `ServerProcess` is reserved. The server cannot be started or removed
 from the list, and restarts wait until the work ends. Closing the window also waits, because an interrupted restore could
 leave the server without its world.
-
-**One server per folder.** Two servers in one folder would damage the same world. `ServerFolder` decides whether two
-paths lead to the same folder, and `ServerManager` is the only place that uses it:
-
-- **Comparison.** If both folders are available, the file system decides, so links, `..`, and different cases are
-  recognized. If one is missing or its drive is not connected, only equal paths count. `Server.checkFolder` compares
-  such a server again before it is used, until its folder was available once.
-- **Adding and changing.** `add` always compares, and `update` only if the folder changes. A lock for folders covers the
-  comparison and the registration. It is separate from the lock for saving, so a slow drive does not block the window.
-- **Saved lists.** The list can already contain a folder twice. Such servers are loaded and saved unchanged.
-  `findSharedFolders` finds them in the background after the start, and the window tells the user. `Server.start`,
-  `Server.whileStopped`, and `WorldBackup` refuse to work with them until all but one are removed from the list.
-
-Comparing reads the folders of all servers, so do it in the background. A link that is changed while the application
-runs is only noticed at the next start.
 
 **Deleting a server.** `ServerFiles` deletes only names it knows, because an added server can be in a folder with other
 things. Add names there if servers begin to use new ones; anything unknown stays. Most names only count next to
@@ -596,72 +327,21 @@ meanwhile, as during a backup.
 their technical message.
 
 **Application log.** It is set up as in Spring Boot. Classes with `@Slf4j` get the field `LOG` from Lombok. SLF4J passes
-the messages to [Logback](https://logback.qos.ch/), which writes them to `latest.log` in the log folder and compresses
-older files into archives. `logback-spawnkeeper.xml` contains the files, and `logback-spawnkeeper-base.xml` the patterns
-of the lines. `LogSystem` passes them the values of `spawnkeeper.properties` as system properties, and starts them.
-Until the data folder is locked, `logback.xml`, which Logback loads by itself, sends the messages only to the standard
-error stream. Logback has no shutdown hook here, so that stopping the servers at the end is still logged. Messages of
+the messages to [Log4j](https://logging.apache.org/log4j/2.x/), which writes them to `spawnkeeper.0.log` in the data
+folder and keeps one older file. `log4j2-spawnkeeper.xml` contains the pattern of the lines and the files. `LogSystem`
+passes it the values of `spawnkeeper.properties` as system properties, and starts it. The shutdown hook of Log4j is
+turned off in `log4j2.component.properties`, so that stopping the servers at the end is still logged. Messages of
 libraries only go to the standard error stream.
 
-The user can change the name of the file with `logging.file-name`. `LogFileName` accepts only names that work on Windows
-and Linux and that nothing else uses.
-
-**Folder of the log.** The log continues existing files and deletes old ones by their names, and Minecraft uses similar
-names. `LogFolder` therefore accepts `logs` only if it is new or empty, and then marks it with the empty file
-`.spawnkeeper-logs`. A folder without this mark, or with a server from the list, belongs to the user, and the log goes to
-`spawnkeeper-logs`. Do not guess from the names of the files whose folder it is. If neither can be used, there is no log
-file, and Spawnkeeper starts anyway. This does not depend on the logging library.
-
-When a file is full, or with the first message of a new day, it becomes an archive with a name such as
-`spawnkeeper-2026-01-15-0.log.gz`. The number starts at 0 each day. Logback renames the file and compresses it in the
-background.
-
-- **Limits.** After each new archive, Logback deletes those that are too old or too large together. It looks only for
-  exact names, so copies made by the user stay. It checks about one month before the oldest allowed day, so archives
-  stay if Spawnkeeper was not used for longer than that.
-- **Overlapping deletions.** Logback 1.6.10 deletes in the background, with a calendar that is not thread-safe. If two
-  deletions run at the same time, it can delete the wrong archives. Normally, a deletion takes a few milliseconds, and
-  the next one starts only when another file is full. Do not turn on `cleanHistoryOnStart`, which would start a second
-  one on each new day. Tests that fill several files give Logback only one thread.
-- **Interrupted compression.** Nothing waits for the compression when the process ends. The full file, which ends with
-  `.log`, then stays next to a damaged archive until both are too old. If the process is killed after the renaming but
-  before the archive exists, the next archive of the same day can replace the full file on Linux.
-- **Paths.** Logback uses `$`, `%`, and braces for its own purposes. `LogSystem` handles the first two. In a folder with
-  only one brace of a pair in its path, there is no log file.
-
-- **Colors.** The standard error stream and the files have separate patterns with the same content. Only the first one
-  can color the level and the logger, and only if `LogSystem` finds out that the stream is a terminal. This works on
-  Linux. Java cannot tell it for this stream on Windows, so there are no colors. They also stay off if `NO_COLOR` is set
-  or `TERM` is missing or `dumb`. Both patterns keep a message in one line and remove control characters, so that no text
-  can look like another entry or control the terminal.
-- **Servers.** Do not write the server into a message. Open a `LogScope` for the work instead, with
-  `try (var _ = LogScope.of(server.profile()))`. Both patterns then put `Server 3f2a9c1e: ` before every message of
-  this thread. The scope sets the MDC of SLF4J, and its end brings back the previous value, because threads of
-  `Background` are used again. New threads and tasks on another thread do not inherit it, so open one there too. Java
-  closes the scope before `catch` and `finally` of the same `try`, so messages in these need their own.
 - **Events.** Log the main events with `info`, and failures that Spawnkeeper handles with `warn`. Use `debug` for
   details that only help to find an error. The setting `logging.level` decides what is written.
 - **Errors.** `LogSystem` logs uncaught exceptions, and `Texts.describe` logs every error it describes, so do not log
-  the stack trace of an error that you also show. If the error is about a server, pass its profile to `Texts.describe`
-  or `Dialogs.error`, so that the log names it. An error that is not shown needs `error`, or `warn` with a message. A
+  the stack trace of an error that you also show. An error that is not shown needs `error`, or `warn` with a message. A
   `UserException` is logged as its text key, without a stack trace.
-- **Private data.** Users attach this file to public reports. Leave out all text that a user, a file, a server, or a
-  library can influence, and write only what is known to be harmless. Never log passwords, console commands, server
-  output, player names, IP addresses, server names, or paths.
-  - **Allowed.** Fixed texts, numbers, constants of the code, types of errors, text keys, exit codes, HTTP status codes,
-    and names that a service has published, such as versions and the files of mods from Modrinth.
-  - **Names.** Use `LogScope` for a server, or `ServerProfile.logName` if a message is about several, and
-    `Backups.logName` for a backup. They replace names that Spawnkeeper has not created itself.
-  - **Exceptions.** Pass the exception to the logger, or use `SafeThrowableConverter.describe`. Never log `getMessage`
-    or `toString`. The converter keeps the types and the stack traces, but only messages that it knows, such as those that
-    Java writes itself. To allow another one, add a pattern that describes the whole harmless part, or an exact text to
-    `SYSTEM`. The type of an exception is not enough, because any code can create it with any message.
-  - **Threads.** The name of a thread is written only if it is in `logback-spawnkeeper-base.xml`, and otherwise as
-    `other`. Add new threads of Spawnkeeper there, and never put data into their names.
-  - **Tests.** `LogSystemTest.leavesArbitraryTextOut` puts a marker into all these places and searches the written files
-    for it. Extend it when you add a new kind of text.
-  - **Terminal.** The standard error stream also gets the messages of libraries and of Logback itself, which can contain
-    private data.
+- **Private data.** Users attach this file to public reports. Never log passwords, console commands, server output,
+  player names, IP addresses, server names, or paths. Use `ServerProfile.logName` for a server and `Backups.logName` for
+  a backup, and only names from Modrinth for mods. The names of threads are in the file too.
+  `SafeThrowableConverter` leaves out the messages of exceptions, except for a few that are known to be harmless.
 
 **Export and import.** `ServerTransfer` exports a stopped server and imports it. `ServerArchive` contains the format: a
 zip file with `spawnkeeper-server.json`, always first, and the folder of the server as `server/`.
@@ -683,66 +363,16 @@ zip file with `spawnkeeper-server.json`, always first, and the folder of the ser
 
 Backups use `ZipFolders` too, so check them when you change it.
 
-**Files.** `SafeFiles` writes to a temporary file with a unique name in the same folder and then replaces the original in
-one atomic step, so an interrupted write does not damage or remove it. If the file system does not support this, the
-write fails and the original stays. The content is sent to the disk before the replacement. Whether the newest change
-survives a power failure still depends on the file system and the disk. Otherwise, the previous version is there.
+**Files.** `SafeFiles` writes to a temporary file and then replaces the original, so an interrupted write does not
+damage it.
 
-`SafeFiles` does not protect against two threads that read, change, and write the same file. `ServerManager` therefore
-saves the servers and the backup schedules only in synchronized methods. The settings and the properties of the servers
-in the list are only changed on the JavaFX thread.
-
-**Places of the files.** `AppStorage` is the only class that knows them:
-
-| Files | Installed version | Portable version |
-|---|---|---|
-| `servers.json`, `backups.json`, `spawnkeeper.lock` | `~/Spawnkeeper` | `data` |
-| `settings.json`, `spawnkeeper.properties` | The installation folder if it is writable, otherwise `~/Spawnkeeper` | `data` |
-| Log files | `~/Spawnkeeper/logs` | `data/logs` |
-
-The installation folder comes from `jpackage.app-path`. A development build has none. Whether it is writable is tested
-at every start by creating a file, because `Files.isWritable` is not reliable for folders on Windows. New servers are
-created in `~/Spawnkeeper` too, so `AppStorage.isReserved` refuses the names of these files and of the log folders. If you
-add a file there, add it to `AppStorage.FILES`.
-
-**Moving files.** `DataMove` brings the files from `~/.spawnkeeper`, where version 1.2.0 and earlier kept them, and moves
-the settings when the installation folder becomes writable or read-only. `Startup` runs it after taking the lock and before
-anything is loaded or logged. Losing the list of servers is the worst that can happen, so keep these rules:
-
-- **Order.** Copy with `SafeFiles`, compare the copy with the original, and only then delete the original. After an
-  interruption, there is the original or two equal files, and the next start continues.
-- **List and backup settings.** If the two places have different content, or a file cannot be read, written, or deleted,
-  the application does not start. All conflicts are found before anything is changed. A file that possibly exists counts
-  as existing: never treat a failure as "not there", or the list would be empty.
-- **Settings.** The file in `~/Spawnkeeper` counts first, because it is only there if the installation folder could not be
-  used, or if the user has put it there. Then comes the one in the installation folder, then the one in `~/.spawnkeeper`.
-  If the installation folder is read-only, its settings can be those of an administrator and count last. A replaced file
-  stays as `.old`, and unused settings of an older version stay where they are, with a note in the log.
-- **Lock of the old folder.** Older versions only know the lock there, so it is held during the move and then deleted.
-- **Old log files.** `LogFolder` deletes them by their exact names while their folder is locked, also in `data` of the
-  portable version. Version 1.2.0 could write `spawnkeeper.0.log` to `spawnkeeper.19.log`, and `spawnkeeper.0.log.lck`
-  stays after a crash. A failure is only noted in the log, and the next start tries again.
-- **Old folder.** It is deleted after the lock is released, and only if it is empty and not a link.
-- **Links.** The old folder can be a link to the new one. The same file is never "moved", because deleting the original
-  would delete the only one.
-
-**One copy per data folder.** `AppStorage.lock` locks `spawnkeeper.lock` in the data folder before any data is read or a
-log file is opened. A second copy with the same folder shows a message and exits, without changing the data or the log
-files of the first one. The operating system releases the lock after a crash, so the file is never deleted.
-
-- **Start.** `Startup` holds the storage and the settings of one start, which are loaded only once. `main` lets it take
-  the lock and start the log before JavaFX, so that a failure of JavaFX is logged too. If the lock is refused,
-  `SpawnkeeperApplication` shows the reason as soon as JavaFX runs. Tests create the application without `main`. It then
-  takes the lock itself and starts no log.
-- **Release.** If the start fails, `Startup.close` closes the log files and then releases the lock, so the user can try
-  again while the message is still open. After a successful start, this is the
-  [last step of the shutdown](#start-and-end-of-the-application). Do not release the lock earlier.
-- **File systems without locks.** If the attempt to lock fails with an `IOException`, as on some network drives, the
-  application starts without this protection. Refusing would lock users out of their servers. This is the only
-  exception: if another copy holds the lock, or the lock file cannot be opened, the application does not start.
+**One copy per data folder.** `AppStorage.lock` locks `spawnkeeper.lock` in the data folder before any data is read, and
+holds it until the process ends. A second copy with the same folder shows a message and exits. The operating system
+releases the lock after a crash, so the file is never deleted. If the file system does not support locks, the
+application starts without this protection.
 
 **Portable version.** The launcher of the portable version sets `spawnkeeper.portable` to the application folder.
-`AppStorage` then saves all files there instead of the home folder, and saves paths inside that folder as relative paths. The
+`AppStorage` then saves data there instead of the home folder, and saves paths inside that folder as relative paths. The
 rest of the application only sees absolute paths. To try it from source, add
 `-Dspawnkeeper.portable=/tmp/spawnkeeper-portable` to the `java` command.
 
@@ -802,8 +432,7 @@ files that are still being uploaded or have no SHA-256 checksum, so the button a
 ready.
 
 **When.** `ExitSteps` runs the update in place of the end of the application: after all servers have stopped, no other
-work is running, and no dialog is open. Meanwhile, no new work can begin. If the installation cannot begin,
-`ExitSteps.cancel` returns to normal. If the operating system ends the application before, nothing is installed.
+work is running, and no dialog is open. If the installation cannot begin, `ExitSteps.cancel` returns to normal.
 
 **Portable version.** `PortableVersions` unpacks the new version into `app/<version>` (`lib/app/<version>` on Linux)
 while the old one keeps running. The switch is the replacement of `Spawnkeeper.cfg`, the file that tells the launcher
@@ -942,9 +571,8 @@ required dependencies to the user's selection, and `ModCopy` copies the files. E
   contain a single version. The Minecraft version of NeoForge follows from its
   [version number](https://docs.neoforged.net/docs/gettingstarted/versioning), except for snapshots.
   `NeoForgeVersion` contains this rule.
-- `ServerModCopy` runs `ModCopy` inside `Server.whileStopped`, which reserves the server as during a restore. Use it for
-  any other change to the files of a stopped server. Only `ClientImport` calls `ModCopy` directly, because nothing else
-  uses the folder of a new server yet.
+- `ModCopy` runs inside `Server.whileStopped`, which reserves the server as during a restore. Use it for any other change
+  to the files of a stopped server.
 - `ModCopy` gives the files their final names only after all of them are copied, and removes them again if something
   fails. It never replaces a file.
 

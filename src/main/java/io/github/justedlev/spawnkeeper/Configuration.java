@@ -1,10 +1,5 @@
 package io.github.justedlev.spawnkeeper;
 
-import io.github.justedlev.spawnkeeper.download.ServiceAddresses;
-import io.github.justedlev.spawnkeeper.files.AppStorage;
-import io.github.justedlev.spawnkeeper.files.LogFileName;
-import io.github.justedlev.spawnkeeper.files.LogSettings;
-import io.github.justedlev.spawnkeeper.server.ServerSettings;
 import lombok.RequiredArgsConstructor;
 
 import java.io.IOException;
@@ -23,37 +18,52 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Properties;
-import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
 
 /**
  * Technical settings that have no place in the interface. The defaults are in {@code spawnkeeper.properties} in the
- * application, which also explains each value. A file with the same name next to the settings can change some of them.
+ * application, which also explains each value. A file with the same name in the data folder can change some of them.
  *
  * <p>Rules that protect data or check downloads do not belong here.
  *
- * <p>Services get only the group or the single values that they use, not this record. Do not log it, because an address
- * can contain a password.
- *
- * @param stallTimeout        how long a download may receive no data
- * @param releaseCheckTimeout how long the search for a new version of Spawnkeeper may take
- * @param backupRetryDelay    the time between a failed automatic backup and the next attempt
- * @param usageInterval       the time between two measurements of the resource usage
- * @param folderTimeout       how long to wait on Linux for the program that opens a folder
+ * @param stableUptime after this time without a crash, the automatic restarts are counted from the beginning
+ * @param logFileSize  in bytes
+ * @param logLevel     the lowest level that is written to the log file
  */
 public record Configuration(
-        ServiceAddresses services,
+        URI mojang,
+        URI paper,
+        URI purpur,
+        URI fabric,
+        URI quilt,
+        URI forge,
+        URI forgePromotions,
+        URI neoForge,
+        URI modrinth,
+        URI releases,
         Duration stallTimeout,
         Duration releaseCheckTimeout,
-        ServerSettings servers,
+        Duration saveTimeout,
         Duration backupRetryDelay,
+        int automaticRestarts,
+        Duration stableUptime,
+        int consoleLines,
         Duration usageInterval,
         Duration folderTimeout,
-        LogSettings logging
+        int logFileSize,
+        int logFiles,
+        LogLevel logLevel
 ) {
 
-    private static final String FILE = AppStorage.CONFIGURATION;
+    public static final String FILE = "spawnkeeper.properties";
+
+    /**
+     * The levels of the log file. Log4j has levels with the same names.
+     */
+    public enum LogLevel {
+        ERROR, WARN, INFO, DEBUG
+    }
 
     /**
      * @param problems why some values of the user are not used, for the log
@@ -100,7 +110,7 @@ public record Configuration(
      * Until version 1.1.0, the settings of the log started with "log".
      */
     private static void renameOldKeys(Properties custom) {
-        for (String name : List.of("file-size-kb", "level")) {
+        for (String name : List.of("file-size-kb", "files", "level")) {
             Object value = custom.remove("log." + name);
             if (value != null) {
                 custom.putIfAbsent("logging." + name, value);
@@ -115,10 +125,6 @@ public record Configuration(
     private static final class Values {
 
         private static final Properties DEFAULTS = readDefaults();
-        /**
-         * Settings of older versions that do not exist anymore.
-         */
-        private static final Set<String> REMOVED = Set.of("log.files", "logging.files");
 
         private final Properties custom;
         private final List<String> problems = new ArrayList<>();
@@ -136,12 +142,11 @@ public record Configuration(
             return defaults;
         }
 
-        /**
-         * Reads the values in the order of the default file, because their mistakes are reported in this order.
-         */
         private Configuration configuration() {
-            reportUnknown();
-            ServiceAddresses services = new ServiceAddresses(
+            new TreeSet<>(custom.stringPropertyNames()).stream()
+                    .filter(key -> !DEFAULTS.containsKey(key))
+                    .forEach(key -> problems.add(FILE + ": unknown setting " + key));
+            return new Configuration(
                     address("service.mojang.url"),
                     folder("service.paper.url"),
                     folder("service.purpur.url"),
@@ -151,54 +156,23 @@ public record Configuration(
                     address("service.forge-promotions.url"),
                     folder("service.neoforge.url"),
                     folder("service.modrinth.url"),
-                    address("service.releases.url")
-            );
-            Duration stallTimeout = Duration.ofSeconds(number("download.stall-timeout-seconds", 1, 3600));
-            Duration releaseCheckTimeout = Duration.ofSeconds(number("release-check.timeout-seconds", 1, 3600));
-            Duration saveTimeout = Duration.ofSeconds(number("backup.save-timeout-seconds", 1, 3600));
-            Duration backupRetryDelay = Duration.ofMinutes(number("backup.retry-delay-minutes", 1, 1440));
-            ServerSettings servers = new ServerSettings(
-                    saveTimeout,
+                    address("service.releases.url"),
+                    Duration.ofSeconds(number("download.stall-timeout-seconds", 1, 3600)),
+                    Duration.ofSeconds(number("release-check.timeout-seconds", 1, 3600)),
+                    Duration.ofSeconds(number("backup.save-timeout-seconds", 1, 3600)),
+                    Duration.ofMinutes(number("backup.retry-delay-minutes", 1, 1440)),
                     number("server.automatic-restarts", 0, 100),
                     Duration.ofMinutes(number("server.stable-uptime-minutes", 1, 1440)),
-                    number("console.lines", 100, 100_000)
-            );
-            Duration usageInterval = Duration.ofMillis(number("usage.interval-millis", 250, 60_000));
-            Duration folderTimeout = Duration.ofSeconds(number("folder.open-timeout-seconds", 1, 60));
-            LogSettings logging = new LogSettings(
-                    value(
-                            "logging.file-name",
-                            "a plain file name for Windows and Linux that Spawnkeeper does not use for another file",
-                            LogFileName::parse
-                    ),
+                    number("console.lines", 100, 100_000),
+                    Duration.ofMillis(number("usage.interval-millis", 250, 60_000)),
+                    Duration.ofSeconds(number("folder.open-timeout-seconds", 1, 60)),
                     number("logging.file-size-kb", 64, 102_400) * 1024,
-                    number("logging.history-days", 1, 365),
-                    number("logging.total-size-mb", 10, 10_000) * 1024L * 1024,
+                    number("logging.files", 1, 20),
                     value(
                             "logging.level", "ERROR, WARN, INFO, or DEBUG",
-                            text -> Optional.of(LogSettings.Level.valueOf(text.toUpperCase(Locale.ROOT)))
+                            text -> Optional.of(LogLevel.valueOf(text.toUpperCase(Locale.ROOT)))
                     )
             );
-            return new Configuration(
-                    services, stallTimeout, releaseCheckTimeout, servers, backupRetryDelay, usageInterval,
-                    folderTimeout, logging
-            );
-        }
-
-        /**
-         * After a mistake in the format, any text of the file can become a name, for example a part of an address with
-         * a password. The log therefore gets only names that Spawnkeeper has used itself.
-         */
-        private void reportUnknown() {
-            Set<String> unknown = new TreeSet<>(custom.stringPropertyNames());
-            unknown.removeIf(DEFAULTS::containsKey);
-            unknown.stream()
-                    .filter(REMOVED::contains)
-                    .forEach(key -> problems.add(FILE + ": unknown setting " + key));
-            unknown.removeAll(REMOVED);
-            if (!unknown.isEmpty()) {
-                problems.add(FILE + ": unknown settings: " + unknown.size() + " (names left out)");
-            }
         }
 
         private int number(String key, int lowest, int highest) {

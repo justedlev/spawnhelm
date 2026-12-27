@@ -6,6 +6,7 @@ import io.github.justedlev.spawnkeeper.files.AppStorage;
 import io.github.justedlev.spawnkeeper.files.Backups;
 import io.github.justedlev.spawnkeeper.files.Eula;
 import io.github.justedlev.spawnkeeper.model.BackupSchedule;
+import io.github.justedlev.spawnkeeper.model.ServerProfile;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,15 +24,8 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.CyclicBarrier;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -92,9 +86,9 @@ class BackupSchedulerTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        manager = new ServerManager(AppStorage.inHome(home), Configuration.defaults().servers());
+        manager = new ServerManager(AppStorage.inHome(home), Configuration.defaults());
         Eula.setAccepted(directory, true);
-        server = manager.add(ProfileFactory.create("Test", FakeServer.createJar(directory)));
+        server = manager.add(ServerProfile.create("Test", FakeServer.createJar(directory)));
         clock.watched = server;
         Files.writeString(Files.createDirectories(directory.resolve("world")).resolve("level.dat"), "world");
         manager.updateBackups(server, SCHEDULE);
@@ -125,7 +119,7 @@ class BackupSchedulerTest {
     private void reopen() throws Exception {
         server.process().kill();
         awaitInactive();
-        manager = new ServerManager(AppStorage.inHome(home), Configuration.defaults().servers());
+        manager = new ServerManager(AppStorage.inHome(home), Configuration.defaults());
         server = manager.servers().getFirst();
         clock.watched = server;
         scheduler = new BackupScheduler(clock, RETRY_DELAY);
@@ -178,8 +172,7 @@ class BackupSchedulerTest {
         start();
         check();
         assertEquals(List.of(), backups());
-        Server other = new Server(server.profile(), Configuration.defaults().servers());
-        assertFalse(other.automaticBackups().schedule().enabled());
+        assertFalse(new Server(server.profile(), Configuration.defaults()).automaticBackups().schedule().enabled());
     }
 
     @Test
@@ -342,7 +335,7 @@ class BackupSchedulerTest {
         // The first server in the list has no world.
         Files.delete(directory.resolve("world/level.dat"));
         Eula.setAccepted(other, true);
-        Server second = manager.add(ProfileFactory.create("Second", FakeServer.createJar(other)));
+        Server second = manager.add(ServerProfile.create("Second", FakeServer.createJar(other)));
         Files.writeString(Files.createDirectories(other.resolve("world")).resolve("level.dat"), "world");
         manager.updateBackups(second, SCHEDULE);
         start();
@@ -360,89 +353,6 @@ class BackupSchedulerTest {
                 Thread.sleep(20);
             }
         }
-    }
-
-    /**
-     * The timer is so quick that many checks are missed during the backup.
-     */
-    @Test
-    void longBackupQueuesNoChecks() throws Exception {
-        start();
-        AtomicInteger checks = new AtomicInteger();
-        List<Integer> during = new ArrayList<>();
-        try (TestTimer timer = new TestTimer(Duration.ofMillis(1))) {
-            clock.duringBackup = () -> assertDoesNotThrow(() -> {
-                during.add(checks.get());
-                Thread.sleep(100);
-                // Another caller does not check at the same time either.
-                scheduler.check(manager.servers());
-                during.add(checks.get());
-                during.add(timer.getQueue().size());
-            });
-            scheduler.start(timer, () -> {
-                checks.incrementAndGet();
-                return manager.servers();
-            });
-            assertEquals(Duration.ofSeconds(10), timer.requested());
-            while (checks.get() < 5) {
-                Thread.sleep(20);
-            }
-            timer.shutdown();
-        }
-        assertEquals(List.of(1, 1, 0), during);
-        assertEquals(1, backups().size());
-        assertNull(failure());
-    }
-
-    @Test
-    void unexpectedErrorDoesNotStopLaterChecks() throws Exception {
-        start();
-        AtomicInteger checks = new AtomicInteger();
-        try (TestTimer timer = new TestTimer(Duration.ofMillis(1))) {
-            scheduler.start(timer, () -> switch (checks.incrementAndGet()) {
-                case 1 -> throw new IllegalStateException();
-                case 2 -> throw new OutOfMemoryError();
-                default -> manager.servers();
-            });
-            while (checks.get() < 5) {
-                Thread.sleep(20);
-            }
-            timer.shutdown();
-        }
-        assertEquals(1, backups().size());
-    }
-
-    @Test
-    void unexpectedErrorOfOneServerDoesNotStopTheOthers() throws Exception {
-        // No system accepts this folder, and nothing expects the exception.
-        Server broken = new Server(
-                server.profile().withPaths("\0", ""), Configuration.defaults().servers()
-        );
-        broken.automaticBackups().setSchedule(SCHEDULE);
-        start();
-        for (int i = 0; i < 2; i++) {
-            scheduler.check(List.of(broken, server));
-            assertEquals(1, backups().size());
-            assertTrue(broken.automaticBackups().next(clock).isEmpty());
-        }
-        broken.setProfile(server.profile());
-        scheduler.check(List.of(broken, server));
-        assertTrue(broken.automaticBackups().next(clock).isPresent());
-    }
-
-    @Test
-    void catchesUpOnceAfterTheComputerWasAsleep() throws Exception {
-        start();
-        try (TestTimer timer = new TestTimer()) {
-            scheduler.start(timer, manager::servers);
-            timer.check().get();
-            clock.now = clock.now.plus(Duration.ofDays(3));
-            timer.check().get();
-            timer.check().get();
-            timer.shutdown();
-        }
-        assertEquals(List.of("auto-2026-01-02_00-00-00.zip", "auto-2026-01-05_00-00-00.zip"), backups());
-        assertEquals(clock.now.plus(Duration.ofHours(6)), next());
     }
 
     @Test
@@ -490,60 +400,29 @@ class BackupSchedulerTest {
     @Test
     void savesTheScheduleNextToTheServers() throws Exception {
         assertEquals(
-                SCHEDULE,
-                new ServerManager(AppStorage.inHome(home), Configuration.defaults().servers()).servers().get(0)
+                SCHEDULE, new ServerManager(AppStorage.inHome(home), Configuration.defaults()).servers().get(0)
                         .automaticBackups().schedule()
         );
 
         // Data from a version without automatic backups.
-        Files.delete(home.resolve("Spawnkeeper/backups.json"));
-        Server loaded = new ServerManager(AppStorage.inHome(home), Configuration.defaults().servers()).servers().get(0);
+        Files.delete(home.resolve(".spawnkeeper/backups.json"));
+        Server loaded = new ServerManager(AppStorage.inHome(home), Configuration.defaults()).servers().get(0);
         assertEquals(server.profile(), loaded.profile());
         assertEquals(BackupSchedule.OFF, loaded.automaticBackups().schedule());
 
         Files.writeString(
-                home.resolve("Spawnkeeper/backups.json"),
+                home.resolve(".spawnkeeper/backups.json"),
                 "{\"" + server.profile().id() + "\": {\"intervalHours\": 5}, \"removed\": {\"new\": true}}"
         );
         assertEquals(
-                new BackupSchedule(5, 10),
-                new ServerManager(AppStorage.inHome(home), Configuration.defaults().servers())
+                new BackupSchedule(5, 10), new ServerManager(AppStorage.inHome(home), Configuration.defaults())
                         .servers().get(0)
                         .automaticBackups().schedule()
         );
 
         // Starting with empty settings would overwrite the saved ones.
-        Files.writeString(home.resolve("Spawnkeeper/backups.json"), "{");
-        assertThrows(
-                IOException.class,
-                () -> new ServerManager(AppStorage.inHome(home), Configuration.defaults().servers())
-        );
-    }
-
-    @Test
-    void savesSchedulesThatChangeAtTheSameTime(@TempDir Path other) throws Exception {
-        Server second = manager.add(ProfileFactory.create("Second", FakeServer.createJar(other)));
-        try (ExecutorService threads = Executors.newFixedThreadPool(2)) {
-            for (int hours = 1; hours <= 24; hours++) {
-                BackupSchedule schedule = new BackupSchedule(hours, 2);
-                CyclicBarrier together = new CyclicBarrier(2);
-                List<Future<?>> changes = new ArrayList<>();
-                for (Server changed : List.of(server, second)) {
-                    changes.add(threads.submit(() -> {
-                        together.await();
-                        manager.updateBackups(changed, schedule);
-                        return null;
-                    }));
-                }
-                for (Future<?> change : changes) {
-                    change.get();
-                }
-                assertEquals(
-                        Map.of(server.profile().id(), schedule, second.profile().id(), schedule),
-                        AppStorage.inHome(home).loadBackupSchedules()
-                );
-            }
-        }
+        Files.writeString(home.resolve(".spawnkeeper/backups.json"), "{");
+        assertThrows(IOException.class, () -> new ServerManager(AppStorage.inHome(home), Configuration.defaults()));
     }
 
     @Test
@@ -767,12 +646,12 @@ class BackupSchedulerTest {
     }
 
     private Server load() throws IOException {
-        return new ServerManager(AppStorage.inHome(home), Configuration.defaults().servers()).servers().getFirst();
+        return new ServerManager(AppStorage.inHome(home), Configuration.defaults()).servers().getFirst();
     }
 
     private BackupSchedule load(String saved) throws IOException {
         Files.writeString(
-                home.resolve("Spawnkeeper/backups.json"),
+                home.resolve(".spawnkeeper/backups.json"),
                 "{\"" + server.profile().id() + "\": " + saved + "}"
         );
         return load().automaticBackups().schedule();

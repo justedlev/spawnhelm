@@ -58,7 +58,7 @@ final class UpdateDialog extends TransferDialog<PreparedUpdate> {
     @Override
     void begin() {
         run(
-                Background.Load.DOWNLOADS, texts.get("update.downloading"), progress -> {
+                texts.get("update.downloading"), progress -> {
                     synchronized (interruption) {
                         interruptible = Thread.currentThread();
                     }

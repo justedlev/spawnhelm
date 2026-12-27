@@ -1,11 +1,11 @@
 package io.github.justedlev.spawnkeeper.ui;
 
-import io.github.justedlev.spawnkeeper.server.LogScope;
 import io.github.justedlev.spawnkeeper.server.Server;
 import lombok.extern.slf4j.Slf4j;
 
 import java.time.Duration;
 import java.util.Optional;
+import java.util.concurrent.Future;
 
 /**
  * Reads something about the shown server in the background, and again from time to time. Only one reading runs at once.
@@ -22,6 +22,13 @@ final class LatestValue<T> {
         T read(Server server) throws Exception;
     }
 
+    /**
+     * Identifies a reading, because a stopped one can still report a result.
+     */
+    private static final class Reading {
+        private Future<?> task;
+    }
+
     private final Background background;
     private final Duration pause;
     private final Reader<T> reader;
@@ -36,7 +43,7 @@ final class LatestValue<T> {
     /**
      * Null while nothing is read.
      */
-    private Background.Task reading;
+    private Reading reading;
     private boolean outdated = true;
     private long readAt;
 
@@ -76,30 +83,32 @@ final class LatestValue<T> {
     private void stop() {
         outdated = true;
         if (reading != null) {
-            reading.cancel();
+            Reading stopped = reading;
             reading = null;
+            stopped.task.cancel(true);
         }
     }
 
     private void start() {
+        Reading started = new Reading();
         Server target = server;
-        reading = background.run(
-                () -> reader.read(target), this::finish, error -> {
-                    try (var _ = LogScope.of(target.profile())) {
+        reading = started;
+        started.task = background.run(
+                () -> reader.read(target), result -> finish(started, result), error -> {
+                    if (reading == started) {
                         LOG.error("The value of the server was not read", error);
                     }
-                    finish(null);
+                    finish(started, null);
                 }
         );
     }
 
-    /**
-     * Never called for a reading that was stopped.
-     */
-    private void finish(T result) {
-        reading = null;
-        outdated = false;
-        readAt = System.nanoTime();
-        value = result;
+    private void finish(Reading finished, T result) {
+        if (reading == finished) {
+            reading = null;
+            outdated = false;
+            readAt = System.nanoTime();
+            value = result;
+        }
     }
 }

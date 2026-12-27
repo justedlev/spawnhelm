@@ -243,22 +243,22 @@ class ServerCoreTest {
     @Test
     void savesServersAndRejectsSharedDirectory(@TempDir Path directory) throws Exception {
         AppStorage storage = AppStorage.inHome(directory);
-        ServerManager manager = new ServerManager(storage, Configuration.defaults().servers());
-        Server first = manager.add(ProfileFactory.create("Выживание", directory.resolve("a/server.jar")));
-        manager.add(ProfileFactory.create("Second", directory.resolve("b/server.jar")));
+        ServerManager manager = new ServerManager(storage, Configuration.defaults());
+        Server first = manager.add(ServerProfile.create("Выживание", directory.resolve("a/server.jar")));
+        manager.add(ServerProfile.create("Second", directory.resolve("b/server.jar")));
         assertThrows(
                 UserException.class,
-                () -> manager.add(ProfileFactory.create("Copy", directory.resolve("a/other.jar")))
+                () -> manager.add(ServerProfile.create("Copy", directory.resolve("a/other.jar")))
         );
 
         assertEquals(manager.servers().stream().map(Server::profile).toList(), storage.loadServers());
         manager.remove(first);
-        assertEquals(1, new ServerManager(storage, Configuration.defaults().servers()).servers().size());
+        assertEquals(1, new ServerManager(storage, Configuration.defaults()).servers().size());
     }
 
     @Test
     void loadsServersSavedWithoutArguments(@TempDir Path directory) throws Exception {
-        Path file = Files.createDirectories(directory.resolve("Spawnkeeper")).resolve("servers.json");
+        Path file = Files.createDirectories(directory.resolve(".spawnkeeper")).resolve("servers.json");
         Files.writeString(
                 file, """
                         [ {
@@ -332,10 +332,10 @@ class ServerCoreTest {
         Path outside = directory.resolve("outside/server.jar");
         AppStorage storage = AppStorage.portable(root);
         storage.checkWritable();
-        ServerManager manager = new ServerManager(storage, Configuration.defaults().servers());
-        ServerProfile inside = ProfileFactory.create("Inside", storage.serversDirectory().resolve("a/server.jar"));
+        ServerManager manager = new ServerManager(storage, Configuration.defaults());
+        ServerProfile inside = ServerProfile.create("Inside", storage.serversDirectory().resolve("a/server.jar"));
         manager.add(inside.withPaths(inside.directory(), java.toString()));
-        manager.add(ProfileFactory.create("Outside", outside));
+        manager.add(ServerProfile.create("Outside", outside));
         assertEquals(manager.servers().stream().map(Server::profile).toList(), storage.loadServers());
 
         Path moved = Files.move(root, directory.resolve("new"));
@@ -360,9 +360,9 @@ class ServerCoreTest {
     void keepsServerWhoseWorldIsInUse(@TempDir Path directory) throws Exception {
         ServerManager manager = new ServerManager(
                 AppStorage.inHome(directory.resolve("home")),
-                Configuration.defaults().servers()
+                Configuration.defaults()
         );
-        Server server = manager.add(ProfileFactory.create("A", directory.resolve("a/server.jar")));
+        Server server = manager.add(ServerProfile.create("A", directory.resolve("a/server.jar")));
         assertFalse(manager.hasUnfinishedWork());
         server.process().reserve(true);
         assertTrue(manager.hasUnfinishedWork());
@@ -380,10 +380,10 @@ class ServerCoreTest {
     void stopsServerOnlyAfterItsBackup(@TempDir Path directory) throws Exception {
         ServerManager manager = new ServerManager(
                 AppStorage.inHome(directory.resolve("home")),
-                Configuration.defaults().servers()
+                Configuration.defaults()
         );
         Eula.setAccepted(directory, true);
-        Server server = manager.add(ProfileFactory.create("A", FakeServer.createJar(directory)));
+        Server server = manager.add(ServerProfile.create("A", FakeServer.createJar(directory)));
         server.start();
         try {
             server.process().reserve(false);

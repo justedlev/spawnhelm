@@ -3,13 +3,11 @@ package io.github.justedlev.spawnkeeper.download;
 import io.github.justedlev.spawnkeeper.UserException;
 import io.github.justedlev.spawnkeeper.download.FakeInstaller.Behavior;
 import io.github.justedlev.spawnkeeper.download.ServerSource.Version;
-import io.github.justedlev.spawnkeeper.files.HostSystem;
 import io.github.justedlev.spawnkeeper.model.ServerProfile;
 import io.github.justedlev.spawnkeeper.mods.local.GameSetup;
 import io.github.justedlev.spawnkeeper.mods.local.Loader;
 import io.github.justedlev.spawnkeeper.mods.local.ServerSetup;
 import io.github.justedlev.spawnkeeper.server.LaunchCommand;
-import io.github.justedlev.spawnkeeper.server.ProfileFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -117,9 +115,9 @@ class NeoForgeCatalogTest {
                 version("1.21.1"), directory, share -> {
                 }
         );
-        assertEquals(directory.resolve(HostSystem.isWindows() ? "run.bat" : "run.sh"), download.jar());
+        assertEquals(directory.resolve(LaunchCommand.isWindows() ? "run.bat" : "run.sh"), download.jar());
         assertEquals(21, download.javaVersion());
-        ServerProfile profile = ProfileFactory.create("NeoForge", download.jar());
+        ServerProfile profile = ServerProfile.create("NeoForge", download.jar());
         assertEquals(new GameSetup(Loader.NEOFORGE, "1.21.1"), ServerSetup.detectCertain(profile));
         assertTrue(LaunchCommand.of(profile).stream()
                 .anyMatch(argument -> argument.startsWith("@" + FakeInstaller.NEOFORGE)));

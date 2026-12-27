@@ -2,6 +2,7 @@ package io.github.justedlev.spawnkeeper.server;
 
 import io.github.justedlev.spawnkeeper.Configuration;
 import io.github.justedlev.spawnkeeper.files.Eula;
+import io.github.justedlev.spawnkeeper.model.ServerProfile;
 import io.github.justedlev.spawnkeeper.server.LocalNetwork.Adapter;
 import io.github.justedlev.spawnkeeper.server.LocalNetwork.Address;
 import io.github.justedlev.spawnkeeper.server.PlayerAddress.Kind;
@@ -224,9 +225,9 @@ class PlayerAddressTest {
         Path file = directory.resolve("server.properties");
         Files.writeString(file, "server-ip=127.0.0.1\nserver-port=25570\n");
         Eula.setAccepted(directory, true);
-        ServerProcess process = new ServerProcess(Configuration.defaults().servers());
+        ServerProcess process = new ServerProcess(Configuration.defaults());
         assertTrue(process.address().isEmpty());
-        process.start(ProfileFactory.create("Test", FakeServer.createJar(directory)));
+        process.start(ServerProfile.create("Test", FakeServer.createJar(directory)));
         try {
             Files.writeString(file, "server-port=25580\n");
             assertEquals(

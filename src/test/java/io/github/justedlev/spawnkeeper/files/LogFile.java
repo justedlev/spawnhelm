@@ -1,8 +1,8 @@
 package io.github.justedlev.spawnkeeper.files;
 
-import ch.qos.logback.classic.LoggerContext;
 import io.github.justedlev.spawnkeeper.Configuration;
-import org.slf4j.LoggerFactory;
+import org.apache.logging.log4j.core.config.Configurator;
+import org.apache.logging.log4j.core.config.DefaultConfiguration;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -15,18 +15,12 @@ public final class LogFile implements AutoCloseable {
 
     private final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
     private final Path directory;
-    private final String name;
 
     /**
      * Only for a log that the test starts itself.
      */
     public LogFile(Path directory) {
-        this(directory, Configuration.defaults().logging());
-    }
-
-    private LogFile(Path directory, LogSettings settings) {
         this.directory = directory;
-        name = settings.fileName();
     }
 
     public static LogFile start(Path directory) {
@@ -37,28 +31,27 @@ public final class LogFile implements AutoCloseable {
      * @param settings lines of {@code spawnkeeper.properties}
      */
     public static LogFile start(Path directory, String settings) {
+        LogFile log = new LogFile(directory);
         try {
             Path file = Files.createDirectories(directory).resolve("test.properties");
             Files.writeString(file, settings);
-            LogSettings logging = Configuration.load(file).configuration().logging();
-            LogFile log = new LogFile(directory, logging);
-            LogSystem.start(directory, logging);
-            return log;
+            LogSystem.start(directory, Configuration.load(file).configuration());
         } catch (IOException e) {
             throw new AssertionError(e);
         }
+        return log;
     }
 
     public String read() throws IOException {
-        return Files.readString(directory.resolve(name));
+        return Files.readString(directory.resolve("spawnkeeper.0.log"));
     }
 
     /**
-     * Also waits for the compression. Windows cannot delete the temporary directory while a file is open.
+     * Windows cannot delete the temporary directory while the file is open.
      */
     @Override
     public void close() {
-        ((LoggerContext) LoggerFactory.getILoggerFactory()).reset();
+        Configurator.reconfigure(new DefaultConfiguration());
         Thread.setDefaultUncaughtExceptionHandler(previous);
     }
 }

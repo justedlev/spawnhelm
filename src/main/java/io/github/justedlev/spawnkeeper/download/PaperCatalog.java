@@ -3,6 +3,7 @@ package io.github.justedlev.spawnkeeper.download;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.justedlev.spawnkeeper.Configuration;
 import io.github.justedlev.spawnkeeper.UserException;
 
 import java.io.IOException;
@@ -57,7 +58,11 @@ public final class PaperCatalog implements ServerSource {
     private final URI service;
     private final Downloader downloader;
 
-    public PaperCatalog(Project project, URI service, Duration stallTimeout) {
+    public PaperCatalog(Project project, Configuration configuration) {
+        this(project, configuration.paper(), configuration.stallTimeout());
+    }
+
+    PaperCatalog(Project project, URI service, Duration stallTimeout) {
         this.project = project;
         this.service = service;
         this.downloader = new Downloader(stallTimeout);

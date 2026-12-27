@@ -4,9 +4,9 @@ import io.github.justedlev.spawnkeeper.Configuration;
 import io.github.justedlev.spawnkeeper.UserException;
 import io.github.justedlev.spawnkeeper.files.AppStorage;
 import io.github.justedlev.spawnkeeper.files.LogFile;
+import io.github.justedlev.spawnkeeper.model.ServerProfile;
 import io.github.justedlev.spawnkeeper.mods.catalog.ServerMods.Overview;
 import io.github.justedlev.spawnkeeper.mods.local.Loader;
-import io.github.justedlev.spawnkeeper.server.ProfileFactory;
 import io.github.justedlev.spawnkeeper.server.Server;
 import io.github.justedlev.spawnkeeper.server.ServerManager;
 import org.junit.jupiter.api.AfterEach;
@@ -53,8 +53,8 @@ class ServerModsTest {
         service = new ServerMods(modrinth.catalog());
         Path files = Files.createDirectory(directory.resolve("server"));
         mods = files.resolve("mods");
-        manager = new ServerManager(AppStorage.inHome(directory), Configuration.defaults().servers());
-        server = manager.add(ProfileFactory.create("Test", ModTargetTest.launcher(files, "1.21.1")));
+        manager = new ServerManager(AppStorage.inHome(directory), Configuration.defaults());
+        server = manager.add(ServerProfile.create("Test", ModTargetTest.launcher(files, "1.21.1")));
     }
 
     @AfterEach
@@ -458,12 +458,12 @@ class ServerModsTest {
 
     private void useForge(String version) throws Exception {
         Path script = ModTargetTest.forge(directory.resolve("server"), version);
-        manager.update(server, ProfileFactory.create("Test", script));
+        manager.update(server, ServerProfile.create("Test", script));
     }
 
     private void useQuilt(String version) throws Exception {
         Path launcher = ModTargetTest.quilt(directory.resolve("server"), version);
-        manager.update(server, ProfileFactory.create("Test", launcher));
+        manager.update(server, ServerProfile.create("Test", launcher));
     }
 
     @Test

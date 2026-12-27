@@ -1,6 +1,7 @@
 package io.github.justedlev.spawnkeeper.files;
 
 import io.github.justedlev.spawnkeeper.UserException;
+import io.github.justedlev.spawnkeeper.server.LaunchCommand;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -15,9 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Uses real processes, because locks belong to a process and must disappear with it.
@@ -60,55 +59,8 @@ class AppStorageLockTest {
     }
 
     @Test
-    void releasesDataWhileProcessContinues() throws Exception {
-        AppStorage storage = AppStorage.inHome(directory);
-        // Nothing to release yet.
-        storage.unlock();
-        storage.lock();
-        assertThrows(IllegalStateException.class, storage::lock);
-        // The rejected second call must not release the lock.
-        assertEquals("error.already-open", answer(start("home", directory)));
-
-        storage.unlock();
-        Process other = start("home", directory);
-        assertEquals(LOCKED, answer(other));
-        assertEquals("error.already-open", assertThrows(UserException.class, storage::lock).key());
-        kill(other);
-        // Neither the refusal nor the release prevents another attempt.
-        storage.lock();
-        storage.unlock();
-        assertTrue(Files.exists(directory.resolve("Spawnkeeper/spawnkeeper.lock")));
-    }
-
-    /**
-     * An older version only locks its own folder. It still has the list of servers in memory, and would save it there.
-     */
-    @Test
-    void doesNotMoveFilesOfOpenOldVersion() throws Exception {
-        Path old = directory.resolve(".spawnkeeper");
-        Process older = start("old", directory);
-        assertEquals(LOCKED, answer(older));
-        Files.writeString(old.resolve("servers.json"), "[]");
-        Files.writeString(old.resolve("spawnkeeper.0.log"), "log");
-        AppStorage storage = AppStorage.inHome(directory);
-        storage.lock();
-        UserException error = assertThrows(UserException.class, storage::moveFiles);
-        assertEquals("error.already-open", error.key());
-        assertEquals(List.of(old), List.of(error.arguments()));
-        assertEquals("[]", Files.readString(old.resolve("servers.json")));
-        assertEquals("log", Files.readString(old.resolve("spawnkeeper.0.log")));
-        assertFalse(Files.exists(directory.resolve("Spawnkeeper/servers.json")));
-
-        kill(older);
-        storage.moveFiles();
-        assertEquals("[]", Files.readString(directory.resolve("Spawnkeeper/servers.json")));
-        assertFalse(Files.exists(old));
-        storage.unlock();
-    }
-
-    @Test
     void reportsFolderThatCannotBeUsed() throws IOException {
-        Files.writeString(directory.resolve("Spawnkeeper"), "a file instead of a folder");
+        Files.writeString(directory.resolve(".spawnkeeper"), "a file instead of a folder");
         assertEquals(
                 "error.data.read-only",
                 assertThrows(UserException.class, AppStorage.inHome(directory)::lock).key()
@@ -117,7 +69,7 @@ class AppStorageLockTest {
 
     private Process start(String version, Path folder) throws IOException {
         Process copy = new ProcessBuilder(
-                HostSystem.defaultJava(), "-cp", System.getProperty("java.class.path"),
+                LaunchCommand.defaultJava(), "-cp", System.getProperty("java.class.path"),
                 Copy.class.getName(), version, folder.toString()
         )
                 .redirectError(ProcessBuilder.Redirect.INHERIT)
@@ -139,17 +91,11 @@ class AppStorageLockTest {
      */
     static final class Copy {
 
-        private static DataLock oldLock;
-
         public static void main(String[] args) throws Exception {
             Path folder = Path.of(args[1]);
             AppStorage storage = args[0].equals("portable") ? AppStorage.portable(folder) : AppStorage.inHome(folder);
             try {
-                if (args[0].equals("old")) {
-                    oldLock = DataLock.take(folder.resolve(".spawnkeeper"));
-                } else {
-                    storage.lock();
-                }
+                storage.lock();
                 System.out.println(LOCKED);
             } catch (UserException e) {
                 System.out.println(e.key());

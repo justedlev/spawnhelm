@@ -3,11 +3,11 @@ package io.github.justedlev.spawnkeeper.mods.catalog;
 import io.github.justedlev.spawnkeeper.Configuration;
 import io.github.justedlev.spawnkeeper.UserException;
 import io.github.justedlev.spawnkeeper.files.AppStorage;
+import io.github.justedlev.spawnkeeper.model.ServerProfile;
 import io.github.justedlev.spawnkeeper.mods.catalog.ClientSync.Item;
 import io.github.justedlev.spawnkeeper.mods.catalog.ClientSync.Plan;
 import io.github.justedlev.spawnkeeper.mods.catalog.ClientSync.State;
 import io.github.justedlev.spawnkeeper.mods.catalog.ModSide.ClientNeed;
-import io.github.justedlev.spawnkeeper.server.ProfileFactory;
 import io.github.justedlev.spawnkeeper.server.Server;
 import io.github.justedlev.spawnkeeper.server.ServerManager;
 import org.junit.jupiter.api.AfterEach;
@@ -51,8 +51,8 @@ class ClientSyncTest {
         serverMods = Files.createDirectory(files.resolve("mods"));
         client = Files.createDirectory(directory.resolve("client"));
         clientMods = Files.createDirectory(client.resolve("mods"));
-        server = new ServerManager(AppStorage.inHome(directory), Configuration.defaults().servers())
-                .add(ProfileFactory.create("Test", ModTargetTest.launcher(files, "1.21.1")));
+        server = new ServerManager(AppStorage.inHome(directory), Configuration.defaults())
+                .add(ServerProfile.create("Test", ModTargetTest.launcher(files, "1.21.1")));
     }
 
     @AfterEach
@@ -207,8 +207,8 @@ class ClientSyncTest {
     void addsModsForLoaderOfServer(String version, String title, String loader) throws Exception {
         Path files = Files.createDirectory(directory.resolve("forge"));
         serverMods = Files.createDirectory(files.resolve("mods"));
-        server = new ServerManager(AppStorage.inHome(directory), Configuration.defaults().servers())
-                .add(ProfileFactory.create(title, ModTargetTest.forge(files, version)));
+        server = new ServerManager(AppStorage.inHome(directory), Configuration.defaults()).add(ServerProfile.create(
+                title, ModTargetTest.forge(files, version)));
         modrinth.version("a1", "A").with("loaders", List.of(loader)).needs("required", "B", null);
         modrinth.version("b1", "B").with("loaders", List.of(loader)).with("environment", "client_only");
         modrinth.version("b2", "B").with("environment", "client_only");
@@ -283,8 +283,8 @@ class ClientSyncTest {
     private void useQuilt() throws Exception {
         Path files = Files.createDirectory(directory.resolve("quilt"));
         serverMods = Files.createDirectory(files.resolve("mods"));
-        server = new ServerManager(AppStorage.inHome(directory), Configuration.defaults().servers())
-                .add(ProfileFactory.create("Quilt", ModTargetTest.quilt(files, "1.21.1")));
+        server = new ServerManager(AppStorage.inHome(directory), Configuration.defaults()).add(ServerProfile.create(
+                "Quilt", ModTargetTest.quilt(files, "1.21.1")));
     }
 
     @Test

@@ -136,13 +136,13 @@ final class ImportDialog extends TransferDialog<Server> {
         String serverName = name.getText().trim();
         Path directory;
         try {
-            directory = ServerFolder.choose(context.manager(), serverName, location.getText());
+            directory = ServerFolder.choose(serverName, location.getText());
         } catch (UserException | IOException e) {
             showStatus(texts.describe(e));
             return;
         }
         run(
-                Background.Load.FILES, texts.get("import-file.running"), progress -> ServerTransfer.importFrom(
+                texts.get("import-file.running"), progress -> ServerTransfer.importFrom(
                         archive, context.manager(), serverName, directory, ramLimitMb, progress)
         );
     }

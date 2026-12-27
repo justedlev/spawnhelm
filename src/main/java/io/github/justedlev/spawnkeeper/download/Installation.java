@@ -1,9 +1,9 @@
 package io.github.justedlev.spawnkeeper.download;
 
 import io.github.justedlev.spawnkeeper.UserException;
-import io.github.justedlev.spawnkeeper.files.HostSystem;
 import io.github.justedlev.spawnkeeper.files.NewFolder;
 import io.github.justedlev.spawnkeeper.files.ServerFiles;
+import io.github.justedlev.spawnkeeper.server.LaunchCommand;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -80,7 +80,7 @@ final class Installation {
         Path temporary = Files.createDirectory(directory.resolve(TEMPORARY));
         List<String> command = Stream.concat(
                 Stream.of(
-                        HostSystem.defaultJava(), "-Djava.awt.headless=true",
+                        LaunchCommand.defaultJava(), "-Djava.awt.headless=true",
                         "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8", "-Djava.io.tmpdir=" + TEMPORARY,
                         "-jar", INSTALLER
                 ), arguments.stream()
