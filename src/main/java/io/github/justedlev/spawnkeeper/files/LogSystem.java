@@ -1,19 +1,23 @@
 package io.github.justedlev.spawnkeeper.files;
 
+import ch.qos.logback.classic.LoggerContext;
+import ch.qos.logback.classic.joran.JoranConfigurator;
+import ch.qos.logback.core.joran.spi.JoranException;
+import ch.qos.logback.core.spi.ScanException;
+import ch.qos.logback.core.util.OptionHelper;
+import ch.qos.logback.core.util.StatusPrinter2;
 import io.github.justedlev.spawnkeeper.Configuration;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.logging.log4j.core.config.Configurator;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
-import java.net.URI;
-import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * Starts the log, as Spring Boot does: the settings become system properties, which {@code log4j2-spawnkeeper.xml}
+ * Starts the log, as Spring Boot does: the settings become system properties, which {@code logback-spawnkeeper.xml}
  * reads.
  */
 @Slf4j
@@ -21,10 +25,10 @@ import java.nio.file.Path;
 public final class LogSystem {
 
     /**
-     * Not {@code log4j2.xml}, because Log4j would load that before the settings are known.
+     * Not {@code logback.xml}, because Logback loads that before the settings are known.
      */
-    private static final String CONFIGURATION = "/log4j2-spawnkeeper.xml";
-    private static final String CONSOLE_CONFIGURATION = "/log4j2-spawnkeeper-console.xml";
+    private static final String CONFIGURATION = "/logback-spawnkeeper.xml";
+    private static final String CONSOLE_CONFIGURATION = "/logback.xml";
     private static final String PREFIX = "spawnkeeper.logging.";
 
     /**
@@ -32,7 +36,7 @@ public final class LogSystem {
      */
     public static void startConsole() {
         logUncaughtExceptions();
-        Configurator.reconfigure(resource(CONSOLE_CONFIGURATION));
+        configure(CONSOLE_CONFIGURATION);
     }
 
     /**
@@ -45,23 +49,46 @@ public final class LogSystem {
 
     static void start(Path directory, Configuration configuration, int maxFileSize) {
         logUncaughtExceptions();
+        // Logback would replace a variable in the path.
+        set("dollar", "$");
+        String path = directory.toString().replace("$", "${" + PREFIX + "dollar}");
+        if (!isReadable(path)) {
+            startConsole();
+            LOG.warn("The log file cannot be written, because the path of its folder contains a single brace");
+            return;
+        }
         set("level", configuration.logLevel());
-        set("directory", directory);
+        set("directory", path);
         set("file-name", configuration.logFileName());
         set("file-size", maxFileSize);
-        // A percent sign has a special meaning in the names of the archives.
-        set("archive-directory", directory.toString().replace("%", "%%"));
-        set("archives", configuration.logFiles());
+        // A percent sign has a special meaning in the names of the archives, and Logback cannot escape it in a path.
+        // This is a date that consists only of the sign.
+        set("archive-directory", path.replace("%", "%d{\"'%'\", aux}"));
+        set("history-days", configuration.logHistory());
+        set("total-size", configuration.logTotalSize());
         IOException problem = null;
         try {
             Files.createDirectories(directory);
         } catch (IOException e) {
             problem = e;
         }
-        Configurator.reconfigure(resource(CONFIGURATION));
+        configure(CONFIGURATION);
         if (problem != null) {
             // The application works without the file, and the messages still go to the standard error stream.
             LOG.warn("The log file cannot be written", problem);
+        }
+    }
+
+    /**
+     * Logback uses braces for variables and cannot read a path with only one of a pair. It would write the log to a
+     * folder with the name of the variable instead.
+     */
+    private static boolean isReadable(String path) {
+        try {
+            OptionHelper.substVars(path, (LoggerContext) LoggerFactory.getILoggerFactory());
+            return true;
+        } catch (ScanException | IllegalArgumentException e) {
+            return false;
         }
     }
 
@@ -73,11 +100,24 @@ public final class LogSystem {
         System.setProperty(PREFIX + name, value.toString());
     }
 
-    private static URI resource(String name) {
+    /**
+     * Closes the open files, also after waiting for a compression, and starts again with another configuration.
+     */
+    private static void configure(String resource) {
+        set("pid", ProcessHandle.current().pid());
+        long start = System.currentTimeMillis();
+        LoggerContext context = (LoggerContext) LoggerFactory.getILoggerFactory();
+        context.reset();
+        JoranConfigurator configurator = new JoranConfigurator();
+        configurator.setContext(context);
         try {
-            return LogSystem.class.getResource(name).toURI();
-        } catch (URISyntaxException e) {
+            configurator.doConfigure(LogSystem.class.getResource(resource));
+        } catch (JoranException e) {
             throw new IllegalStateException(e);
         }
+        // Logback only collects its own problems, such as a file that cannot be opened.
+        StatusPrinter2 printer = new StatusPrinter2();
+        printer.setPrintStream(System.err);
+        printer.printInCaseOfErrorsOrWarnings(context, start);
     }
 }

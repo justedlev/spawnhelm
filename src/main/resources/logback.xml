@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Logback loads this file by itself. It is used while this copy of the application does not own the data folder.
+     Another copy may be writing the log files. -->
+<configuration>
+
+    <include resource="logback-spawnkeeper-base.xml"/>
+
+    <logger name="io.github.justedlev.spawnkeeper" level="INFO"/>
+
+</configuration>
