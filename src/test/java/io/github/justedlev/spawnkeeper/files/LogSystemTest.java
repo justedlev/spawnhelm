@@ -1,23 +1,32 @@
 package io.github.justedlev.spawnkeeper.files;
 
 import ch.qos.logback.classic.LoggerContext;
+import ch.qos.logback.classic.joran.JoranConfigurator;
+import ch.qos.logback.core.joran.spi.JoranException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.justedlev.spawnkeeper.Configuration;
 import io.github.justedlev.spawnkeeper.UserException;
 import io.github.justedlev.spawnkeeper.model.ServerProfile;
 import io.github.justedlev.spawnkeeper.server.LaunchCommand;
+import io.github.justedlev.spawnkeeper.server.LogScope;
 import io.github.justedlev.spawnkeeper.ui.Texts;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.PrintStream;
 import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
@@ -45,6 +54,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class LogSystemTest {
 
@@ -131,6 +141,155 @@ class LogSystemTest {
                 lines.getFirst().endsWith(": first\\nsecond\\r\\n2026-01-01T00:00:00.000Z  INFO forged[31m"),
                 lines.getFirst()
         );
+    }
+
+    /**
+     * The id comes from a file that the user can change.
+     */
+    private static ServerProfile server(String id) {
+        return new ServerProfile(id, "Anna", "Anna", "server.jar", 512, 512, "", "", "", false, false, false);
+    }
+
+    /**
+     * What a message looks like in the console. The tests themselves have no terminal, so they choose the colors.
+     */
+    private static String console(String pattern, Runnable work) throws JoranException {
+        String property = "spawnkeeper.logging.console";
+        PrintStream errors = System.err;
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        LoggerContext context = (LoggerContext) LoggerFactory.getILoggerFactory();
+        context.reset();
+        System.setProperty(property, pattern);
+        System.setErr(new PrintStream(output, true, StandardCharsets.UTF_8));
+        try {
+            JoranConfigurator configurator = new JoranConfigurator();
+            configurator.setContext(context);
+            configurator.doConfigure(LogSystem.class.getResource("/logback.xml"));
+            work.run();
+        } finally {
+            System.setErr(errors);
+            System.clearProperty(property);
+            context.reset();
+        }
+        return output.toString(StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void namesServerBeforeMessage() throws IOException {
+        start("");
+        try (var _ = LogScope.of(server("3f2a9c1e-0000"))) {
+            LOG.info("ready, {}", "$1");
+        }
+        LOG.info("Ready");
+        List<String> lines = log().lines().toList();
+        String logger = "LogSystemTest" + " ".repeat(18);
+        assertTrue(lines.get(0).endsWith(logger + ": Server 3f2a9c1e: ready, $1"), lines.get(0));
+        assertTrue(lines.get(1).endsWith(logger + ": Ready"), lines.get(1));
+    }
+
+    @Test
+    void colorsOnlyLevelAndLoggerInConsole() throws JoranException {
+        Runnable work = () -> {
+            LOG.info("first");
+            try (var _ = LogScope.of(server("3f2a9c1e"))) {
+                LOG.error("second", new IOException("private"));
+            }
+        };
+        String colored = console("colored", work);
+        List<String> lines = colored.lines().toList();
+        String logger = "\u001b\\[36mi\\.g\\.j\\.s\\.f\\.LogSystemTest {17}\u001b\\[0;39m : ";
+        assertTrue(
+                lines.get(0).matches(START + "\u001b\\[34m INFO\u001b\\[0;39m .* --- \\[.{15}] " + logger + "first"),
+                colored
+        );
+        assertTrue(
+                lines.get(1).matches(
+                        START + "\u001b\\[1;31mERROR\u001b\\[0;39m .* --- \\[.{15}] " + logger
+                                + "Server 3f2a9c1e: second"), colored
+        );
+        assertEquals("java.io.IOException (message left out)", lines.get(2));
+        assertFalse(colored.contains("private"), colored);
+        // Otherwise both are the same.
+        String plain = console("plain", work);
+        assertFalse(plain.contains("\u001b"), plain);
+        assertEquals(withoutTime(plain), withoutTime(colored.replaceAll("\u001b\\[[\\d;]*m", "")));
+    }
+
+    private static List<String> withoutTime(String text) {
+        return text.lines()
+                .filter(line -> !line.startsWith("\tat "))
+                .map(line -> line.replaceFirst("^" + START, ""))
+                .toList();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"plain", "colored"})
+    void consoleKeepsTextHarmless(String pattern) throws JoranException {
+        String text = console(
+                pattern, () -> {
+                    try (var _ = LogScope.of(server("a\r\nb\u001b[2J"))) {
+                        LOG.info("first\nsecond\r\u001b[31m\u009b31m\u0085\u007f");
+                    }
+                }
+        );
+        assertEquals(1, text.lines().count(), text);
+        assertTrue(text.endsWith(" : Server a\\r\\nb[2J: first\\nsecond\\r[31m31m" + System.lineSeparator()), text);
+    }
+
+    /**
+     * The program {@code script} gives the process a terminal. Only the error stream decides, because the log uses it.
+     */
+    @EnabledOnOs(OS.LINUX)
+    @ParameterizedTest
+    @CsvSource({
+            "TERM=xterm, '', true",
+            "TERM=xterm NO_COLOR=, '', true",
+            "TERM=xterm NO_COLOR=1, '', false",
+            "TERM=dumb, '', false",
+            "-u TERM, '', false",
+            "TERM=xterm, 2> errors.txt, false",
+            "TERM=xterm, 2>&1 | cat, false"
+    })
+    void usesColorsOnlyInTerminal(String environment, String redirection, boolean colors) throws Exception {
+        assumeTrue(Files.isExecutable(Path.of("/usr/bin/script")), "The program script is not installed");
+        String command = "env -u NO_COLOR " + environment + " \"$JAVA\" -Xmx128m -cp \"$CLASSES\" '"
+                + ConsoleProcess.class.getName() + "' data " + redirection;
+        ProcessBuilder builder = new ProcessBuilder("/usr/bin/script", "-qec", command, "/dev/null")
+                .directory(directory.toFile()).redirectErrorStream(true).redirectInput(new File("/dev/null"));
+        builder.environment().put("SHELL", "/bin/sh");
+        builder.environment().put("JAVA", LaunchCommand.defaultJava());
+        builder.environment().put("CLASSES", System.getProperty("java.class.path"));
+        Process process = builder.start();
+        String output;
+        try (InputStream input = process.getInputStream()) {
+            output = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+        } finally {
+            process.destroyForcibly().waitFor();
+        }
+        if (redirection.contains("errors.txt")) {
+            output += Files.readString(directory.resolve("errors.txt"));
+        }
+        assertTrue(output.contains(": before") && output.contains(": Server 3f2a9c1e: after"), output);
+        assertEquals(colors, output.contains("\u001b[34m INFO\u001b[0;39m"), output);
+        assertEquals(colors, output.contains("\u001b"), output);
+        String log = Files.readString(directory.resolve("data/latest.log"));
+        assertTrue(log.contains(": Server 3f2a9c1e: after"), log);
+        assertFalse(log.contains("\u001b"), log);
+    }
+
+    /**
+     * Logs like the application: first only to the console, and then also to the file.
+     */
+    static final class ConsoleProcess {
+
+        public static void main(String[] arguments) {
+            LogSystem.startConsole();
+            LOG.info("before");
+            LogSystem.start(Path.of(arguments[0]).toAbsolutePath(), Configuration.defaults());
+            try (var _ = LogScope.of(server("3f2a9c1e"))) {
+                LOG.info("after");
+            }
+        }
     }
 
     @Test

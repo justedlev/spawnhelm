@@ -109,8 +109,12 @@ public record ClientImport(
                     steps.accept(1);
                     ServerPorts.adapt(directory, manager.servers());
                     Server server = manager.add(ServerProfile.create(name, download.jar()));
-                    LOG.info(server.profile().logName() + ": created from a client, Minecraft " + version.id()
-                            + ", mods: " + mods.size() + ", world: " + (world != null));
+                    try (var _ = LogScope.of(server.profile())) {
+                        LOG.info(
+                                "created from a client, Minecraft {}, mods: {}, world: {}",
+                                version.id(), mods.size(), world != null
+                        );
+                    }
                     return new Result(server, download.javaVersion());
                 }
         );

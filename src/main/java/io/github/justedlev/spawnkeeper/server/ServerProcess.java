@@ -116,7 +116,9 @@ public final class ServerProcess {
             throw new UserException("error.server.busy");
         }
         restartsInRow = 0;
-        launch(newProfile);
+        try (var _ = LogScope.of(newProfile)) {
+            launch(newProfile);
+        }
     }
 
     public synchronized void stop() {
@@ -178,7 +180,9 @@ public final class ServerProcess {
         if (state.isActive()) {
             restartRequested = false;
             state = ServerState.STOPPING;
-            LOG.info(profile.logName() + ": forced to stop");
+            try (var _ = LogScope.of(profile)) {
+                LOG.info("forced to stop");
+            }
             process.destroyForcibly();
         }
     }
@@ -213,14 +217,18 @@ public final class ServerProcess {
             }
             wait(remaining);
         }
-        LOG.debug(profile.logName() + (saved ? ": saved its world" : ": did not confirm that its world is saved"));
+        try (var _ = LogScope.of(profile)) {
+            LOG.debug(saved ? "saved its world" : "did not confirm that its world is saved");
+        }
         return saved;
     }
 
     private void requestStop() {
         if (state == ServerState.STARTING || state == ServerState.RUNNING) {
             state = ServerState.STOPPING;
-            LOG.info(profile.logName() + (restartRequested ? ": stopping for a restart" : ": stopping"));
+            try (var _ = LogScope.of(profile)) {
+                LOG.info(restartRequested ? "stopping for a restart" : "stopping");
+            }
             log.add("> stop");
             write("stop");
         }
@@ -262,9 +270,15 @@ public final class ServerProcess {
         players.clear();
         state = ServerState.STARTING;
         log.add("[Spawnkeeper] " + String.join(" ", command));
-        LOG.info(newProfile.logName() + ": started, process " + started.pid());
+        LOG.info("started, process {}", started.pid());
         // The name of a thread is in the log file, so it must not contain the name of the server.
-        Thread reader = new Thread(() -> read(started), "server-output");
+        Thread reader = new Thread(
+                () -> {
+                    try (var _ = LogScope.of(newProfile)) {
+                        read(started);
+                    }
+                }, "server-output"
+        );
         reader.setDaemon(true);
         reader.start();
     }
@@ -292,7 +306,7 @@ public final class ServerProcess {
         log.add(line);
         if (state == ServerState.STARTING && LogEvents.isReady(line)) {
             state = ServerState.RUNNING;
-            LOG.info(profile.logName() + ": ready");
+            LOG.info("ready");
         }
         if (LogEvents.needsNewerJava(line)) {
             unsupportedJava = true;
@@ -318,18 +332,20 @@ public final class ServerProcess {
         players.clear();
         log.add("[Spawnkeeper] Exit code: " + code);
         if (crashed) {
-            LOG.warn(profile.logName() + ": crashed, exit code " + code
-                    + (unsupportedJava ? ", needs a newer Java" : ""));
+            LOG.warn("crashed, exit code {}{}", code, unsupportedJava ? ", needs a newer Java" : "");
         } else {
-            LOG.info(profile.logName() + ": stopped, exit code " + code);
+            LOG.info("stopped, exit code {}", code);
         }
         notifyAll();
 
         if (crashed && profile.autoRestart() && !unsupportedJava) {
             restartsInRow = stable ? 1 : restartsInRow + 1;
             restartRequested = restartsInRow <= configuration.automaticRestarts();
-            LOG.info(profile.logName() + (restartRequested ? ": automatic restart " + restartsInRow + " of "
-                    + configuration.automaticRestarts() : ": no automatic restart, too many crashes in a row"));
+            if (restartRequested) {
+                LOG.info("automatic restart {} of {}", restartsInRow, configuration.automaticRestarts());
+            } else {
+                LOG.info("no automatic restart, too many crashes in a row");
+            }
         }
         restartIfRequested();
     }
@@ -339,13 +355,15 @@ public final class ServerProcess {
             restartRequested = false;
             // Only a running server can be restarted by the user, and that is not a crash.
             boolean automatic = state == ServerState.CRASHED;
-            try {
-                launch(profile);
-                automaticRestarts += automatic ? 1 : 0;
-            } catch (UserException | IOException e) {
-                LOG.warn(profile.logName() + ": the restart failed", e);
-                state = ServerState.CRASHED;
-                log.add("[Spawnkeeper] Restart failed: " + e.getMessage());
+            try (var _ = LogScope.of(profile)) {
+                try {
+                    launch(profile);
+                    automaticRestarts += automatic ? 1 : 0;
+                } catch (UserException | IOException e) {
+                    LOG.warn("the restart failed", e);
+                    state = ServerState.CRASHED;
+                    log.add("[Spawnkeeper] Restart failed: " + e.getMessage());
+                }
             }
         }
     }

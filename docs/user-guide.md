@@ -865,6 +865,9 @@ Each line shows the time, the level, the process ID, the thread, the part of Spa
 A server appears as `Server` with 8 characters, for example `Server 3f2a9c1e`. To find out which one it is, search for
 these characters in [`servers.json`](#where-your-data-is). The `id` of the server begins with them.
 
+If you start Spawnkeeper from a terminal, it shows the same lines there. On Linux, the level and the part of Spawnkeeper
+have colors. To turn them off, set the environment variable `NO_COLOR` to `1`. The log files never contain colors.
+
 **"This server needs a newer version of Java."** Install the version the server needs, then choose its `java` program
 (`java.exe` on Windows) in **Launch settings**.
 

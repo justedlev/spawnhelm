@@ -5,6 +5,7 @@ import io.github.justedlev.spawnkeeper.mods.catalog.InstallPlan.Notice;
 import io.github.justedlev.spawnkeeper.mods.catalog.ModSide.ClientNeed;
 import io.github.justedlev.spawnkeeper.mods.catalog.ModVersion.Dependency;
 import io.github.justedlev.spawnkeeper.mods.local.ClientFolder;
+import io.github.justedlev.spawnkeeper.server.LogScope;
 import io.github.justedlev.spawnkeeper.server.Server;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
@@ -300,8 +301,9 @@ public final class ClientSync {
             }
             new ModFolder(plan.folder()).change(List.copyOf(removals), additions, kept);
         }
-        LOG.info(server.profile().logName() + ": mods copied to a client: " + additions.size() + ", replaced there: "
-                + removals.size());
+        try (var _ = LogScope.of(server.profile())) {
+            LOG.info("mods copied to a client: {}, replaced there: {}", additions.size(), removals.size());
+        }
         return Optional.of(kept).filter(folder -> !removals.isEmpty());
     }
 
