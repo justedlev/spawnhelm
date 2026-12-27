@@ -42,7 +42,7 @@ class ConfigurationTest {
                         URI.create("https://api.github.com/repos/justedlev/spawnkeeper/releases?per_page=20"),
                         Duration.ofSeconds(30), Duration.ofSeconds(15), Duration.ofSeconds(60), Duration.ofHours(1),
                         3, Duration.ofMinutes(10), 5000, Duration.ofSeconds(1), Duration.ofSeconds(10),
-                        "latest.log", 1024 * 1024, 2, Configuration.LogLevel.INFO
+                        "latest.log", 1024 * 1024, 10, Configuration.LogLevel.INFO
                 ), Configuration.defaults()
         );
     }
@@ -116,7 +116,8 @@ class ConfigurationTest {
     @ParameterizedTest
     @ValueSource(
             strings = {"spawnkeeper.log", " my log.txt ", "log", ".hidden", "100% [a+b] (c)$&{d}.log", "log.1.txt",
-                    "servers.json.log", "console.log", "com10.log", "null.log", "2026-01-15"}
+                    "servers.json.log", "console.log", "com10.log", "null.log", "2026-01-15",
+                    "latest.log.1", "spawnkeeper-2026.log", "my-spawnkeeper-2026-01-15-1.log"}
     )
     void readsNameOfLogFile(String value) {
         Configuration.Loaded loaded = Configuration.parse("logging.file-name=" + value + "\n");
@@ -133,8 +134,10 @@ class ConfigurationTest {
                     "logs\\\\secret.log", "C:secret.log", "secret?.log", "secret*.log", "<secret>.log", "secret|.log",
                     "\"secret\".log", "CON", "con.log", "Nul.secret.log", "aux .log", "prn", "COM1", "lpt9.log",
                     "com\\u00B9.log", "CONOUT$", "servers.json", "Servers.JSON", "backups.json", "settings.json",
-                    "spawnkeeper.lock", "spawnkeeper.properties", "latest.log.1", "secret.20", "spawnkeeper.0.log",
-                    "Spawnkeeper.1.LOG", "${hostName}.log", "secret\\u0000.log", "secret\\n.log", "secret\\u007F.log",
+                    "spawnkeeper.lock", "spawnkeeper.properties", "spawnkeeper.0.log", "Spawnkeeper.1.LOG",
+                    "spawnkeeper-2026-01-15-1.log.gz", "Spawnkeeper-2026-01-15-12.LOG",
+                    "spawnkeeper-2026-01-15-1.log.gz.tmp", "spawnkeeper-2026-01-15-1.log.txt",
+                    "${hostName}.log", "secret\\u0000.log", "secret\\n.log", "secret\\u007F.log",
                     "secret.log\\u2003"}
     )
     void usesDefaultForWrongNameOfLogFile(String value) {
@@ -157,6 +160,17 @@ class ConfigurationTest {
                         + "that Spawnkeeper does not use for another file, so the default is used"), loaded.problems()
         );
         assertEquals("latest.log", loaded.configuration().logFileName());
+    }
+
+    @Test
+    void limitsNumberOfArchives() {
+        assertEquals(1, Configuration.parse("logging.files=1").configuration().logFiles());
+        assertEquals(100, Configuration.parse("logging.files=100").configuration().logFiles());
+        for (String wrong : List.of("0", "101")) {
+            Configuration.Loaded loaded = Configuration.parse("logging.files=" + wrong);
+            assertEquals(1, loaded.problems().size());
+            assertEquals(10, loaded.configuration().logFiles());
+        }
     }
 
     @Test

@@ -343,7 +343,7 @@ their technical message.
 
 **Application log.** It is set up as in Spring Boot. Classes with `@Slf4j` get the field `LOG` from Lombok. SLF4J passes
 the messages to [Log4j](https://logging.apache.org/log4j/2.x/), which writes them to `latest.log` in the data folder and
-keeps one older file, `latest.log.1`. `log4j2-spawnkeeper.xml` contains the pattern of the lines and the files.
+compresses each full file into an archive. `log4j2-spawnkeeper.xml` contains the pattern of the lines and the files.
 `LogSystem` passes it the values of `spawnkeeper.properties` as system properties, and starts it. Until the data folder
 is locked, `log4j2-spawnkeeper-console.xml` sends the messages only to the standard error stream. The shutdown hook of
 Log4j is turned off in `log4j2.component.properties`, so that stopping the servers at the end is still logged. Messages
@@ -351,9 +351,21 @@ of libraries only go to the standard error stream.
 
 The user can change the name of the file with `logging.file-name`. `LogFileName` accepts only names that work on Windows
 and Linux and that nothing else uses. When Spawnkeeper begins to use another file in the data folder, add it to
-`AppStorage.isDataFile`, or the log could be written into it. Older files have a number after the whole name, so they
-cannot be confused with `spawnkeeper.0.log` and `spawnkeeper.1.log` from version 1.2.0 and earlier, which stay
-untouched.
+`AppStorage.isDataFile`, or the log could be written into it. `spawnkeeper.0.log` and `spawnkeeper.1.log` from version
+1.2.0 and earlier stay untouched.
+
+Full files become archives with names such as `spawnkeeper-2026-01-15-2.log.gz`, where the number starts again each day.
+Log4j renames the full file while the thread that logs waits, and compresses it on a thread of its own. If the next file
+is full before that, logging waits. The configuration differs from the usual one in these points:
+
+- `fileIndex="nomax"` keeps Log4j from renaming or deleting older files itself, because its patterns also match copies
+  made by the user. The `Delete` action applies `logging.files` instead, with an exact pattern, and only when a file is
+  full. It keeps the files that were changed last.
+- The archive has the ending `.gz.tmp` until it is complete. The full file, which ends with `.log`, is deleted after it
+  is compressed, but before the archive gets its final name.
+- Nothing waits for the compression when the process ends. The full file then stays next to the unfinished archive.
+  Log4j does not try again, and `Delete` leaves the file alone, because it has the same name as an archive that the user
+  extracted.
 
 - **Events.** Log the main events with `info`, and failures that Spawnkeeper handles with `warn`. Use `debug` for
   details that only help to find an error. The setting `logging.level` decides what is written.

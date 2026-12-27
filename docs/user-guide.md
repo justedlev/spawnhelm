@@ -744,18 +744,22 @@ Some values that rarely need a change are not in the window. To change them:
 | `console.lines` | 5000 | How many lines the console shows |
 | `usage.interval-millis` | 1000 | Time between two measurements of the resource usage |
 | `folder.open-timeout-seconds` | 10 | How long to wait on Linux for the program that opens a folder |
-| `logging.file-name` | `latest.log` | Name of the current log file. Older files have a number after this name |
-| `logging.file-size-kb` | 1024 | Size of one log file |
-| `logging.files` | 2 | Number of log files, including the current one |
+| `logging.file-name` | `latest.log` | Name of the current log file |
+| `logging.file-size-kb` | 1024 | Size that the current log file can reach before it is compressed into an archive |
+| `logging.files` | 10 | Number of archives with older messages, from 1 to 100. The current log file is not included |
 | `logging.level` | `INFO` | The lowest level that is written to the log file: `ERROR`, `WARN`, `INFO`, or `DEBUG`. `DEBUG` writes the most |
 
 If a name is wrong or a value cannot be used, Spawnkeeper uses the default and writes a warning to its log file. The
 [default file](../src/main/resources/spawnkeeper.properties) shows which values are allowed. The names `log.level`,
 `log.files`, and `log.file-size-kb` from version 1.1.0 and earlier still work.
 
-The name of the log file must work on Windows and Linux. It cannot contain a folder, end with a dot and a number, or be
-the name of another file of Spawnkeeper, such as `servers.json`. After you change it, the files with the previous name
-stay, and you can delete them.
+The name of the log file must work on Windows and Linux. It cannot contain a folder or be the name of another file of
+Spawnkeeper, such as `servers.json` or an archive. After you change it, the file with the previous name stays, and you
+can delete it.
+
+In version 1.2.0 and earlier, `logging.files` also counted the current log file. It now counts only the archives, so if
+you already set it, Spawnkeeper keeps one file more than before. If you choose a lower number, the oldest archives are
+deleted the next time the log file is full.
 
 **Only enter addresses you trust.** The services decide which server files are downloaded, and these programs run on
 your computer. Addresses must start with `https://`. Mod files always come from Modrinth's own file server.
@@ -787,10 +791,24 @@ the same server from both at once.
 
 ## Solve problems
 
-**Report a problem.** Spawnkeeper writes what it does and unexpected errors to `latest.log`. Older messages are in
-`latest.log.1`, which you can open with any text editor. [Where your data is](#where-your-data-is) shows the folder.
-Each file can grow to about 1 MB, and the oldest messages are then deleted. In version 1.2.0 and earlier, the files were
-called `spawnkeeper.0.log` and `spawnkeeper.1.log`. Add the part about the problem to your
+**Report a problem.** Spawnkeeper writes what it does and unexpected errors to `latest.log`, which you can open with any
+text editor. [Where your data is](#where-your-data-is) shows the folder. When the file reaches about 1 MB, Spawnkeeper
+compresses it into an archive, such as `spawnkeeper-2026-01-15-2.log.gz`, and starts a new one. It keeps the last 10
+archives. The name shows the day when the file was full, and a number that starts again at 1 each day. In version 1.2.0
+and earlier, the files were called `spawnkeeper.0.log` and `spawnkeeper.1.log`.
+
+To read an archive:
+
+- **Windows 11:** double-click it. Current versions open it like a folder. Copy the file inside to another folder, and
+  open it with a text editor.
+- **Windows 10, or if that does not work:** extract it with a program such as [7-Zip](https://www.7-zip.org/).
+- **Linux:** open it with the archive manager, or show it with `zless` in a terminal.
+
+A file such as `spawnkeeper-2026-01-15-2.log` is a full log file that could not be compressed, for example because
+Spawnkeeper was closed at that moment or the disk was full. It is a normal text file. Spawnkeeper does not delete it, so
+you can do that when you no longer need it.
+
+Add the part about the problem to your
 [report](https://github.com/justedlev/spawnkeeper/issues/new/choose), but check it for private data first, because
 reports are public. Spawnkeeper leaves out console commands, server output, player names, IP addresses, server names,
 and folders, but lines from older versions can contain folder names, which often include your user name.
