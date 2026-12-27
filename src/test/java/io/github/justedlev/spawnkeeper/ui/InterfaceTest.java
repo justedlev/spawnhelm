@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.justedlev.spawnkeeper.files.AppStorage;
+import io.github.justedlev.spawnkeeper.files.Backups;
+import io.github.justedlev.spawnkeeper.files.Backups.Backup;
 import io.github.justedlev.spawnkeeper.files.Eula;
 import io.github.justedlev.spawnkeeper.files.PropertiesFile;
 import io.github.justedlev.spawnkeeper.files.ServerArchive;
@@ -93,12 +95,14 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -3316,6 +3320,104 @@ class InterfaceTest {
             window.await("mode", ComboBox.class, box -> !box.isDisabled());
             choose(window, "mode", Mode.INTERVAL);
         }
+    }
+
+    @Test
+    void backupsFollowServerAndList() throws Exception {
+        Texts texts = new Texts("en");
+        prepare("en", "First");
+        Path directory = servers.resolve("First");
+        Files.writeString(Files.createDirectory(directory.resolve("world")).resolve("level.dat"), "world");
+        Path backup = Backups.create(directory);
+        Path selected = Files.copy(backup, backup.resolveSibling("mine.zip"));
+        try (TestWindow window = TestWindow.open(home)) {
+            window.selectTab("backupsTab");
+            window.await("backups", ListView.class, list -> list.getItems().size() == 2);
+            assertTrue(window.isDisabled("restoreButton") && window.isDisabled("deleteButton"));
+            window.read(
+                    "backups", ListView.class, list -> {
+                        list.getSelectionModel().select(backupIndex(list, selected));
+                        return null;
+                    }
+            );
+            assertFalse(window.isDisabled("restoreButton") || window.isDisabled("deleteButton"));
+
+            // A backup that cannot be restored, and is only shown after the list was read again.
+            Path replaced = Files.createDirectory(backup.resolveSibling("before-restore-2026-01-02_03-04-05"));
+            window.click("createButton");
+            window.await("backups", ListView.class, list -> list.getItems().size() == 4);
+            window.await(
+                    "backups", ListView.class,
+                    list -> ((Backup) list.getSelectionModel().getSelectedItem()).file().equals(selected)
+            );
+
+            window.click("startButton");
+            window.awaitText("stateLabel", texts.get("state.RUNNING"));
+            window.selectTab("backupsTab");
+            window.await("restoreButton", ButtonBase.class, Node::isDisabled);
+            assertFalse(window.isDisabled("createButton") || window.isDisabled("deleteButton"));
+            window.click("stopButton");
+            assertStopped(window, texts);
+            window.selectTab("backupsTab");
+            window.await("restoreButton", ButtonBase.class, button -> !button.isDisabled());
+            window.read(
+                    "backups", ListView.class, list -> {
+                        list.getSelectionModel().select(backupIndex(list, replaced));
+                        return null;
+                    }
+            );
+            assertTrue(window.isDisabled("restoreButton"));
+            assertFalse(window.isDisabled("deleteButton"));
+
+            CountDownLatch finish = new CountDownLatch(1);
+            Server server = window.read("serverList", ListView.class, list -> (Server) list.getItems().getFirst());
+            CompletableFuture<Void> work = CompletableFuture.runAsync(() -> assertDoesNotThrow(
+                    () -> server.whileStopped(() -> finish.await(60, TimeUnit.SECONDS))));
+            window.await("createButton", ButtonBase.class, Node::isDisabled);
+            assertTrue(window.isDisabled("restoreButton") && window.isDisabled("deleteButton"));
+            finish.countDown();
+            work.get(30, TimeUnit.SECONDS);
+            window.await("createButton", ButtonBase.class, button -> !button.isDisabled());
+        }
+    }
+
+    private static int backupIndex(ListView<?> list, Path file) {
+        return IntStream.range(0, list.getItems().size())
+                .filter(index -> ((Backup) list.getItems().get(index)).file().equals(file))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "ru"})
+    void showsOldScheduleIfNewOneWasNotSaved(String language) throws Exception {
+        Texts texts = new Texts(language);
+        try (TestWindow window = open(language, "First")) {
+            window.selectTab("backupsTab");
+            window.await("mode", ComboBox.class, box -> box.getValue() == Mode.OFF);
+            // A folder that is not empty cannot be replaced by a file.
+            Path file = home.resolve("Spawnkeeper").resolve("backups.json");
+            Files.createDirectories(file.resolve("folder"));
+            ComboBox<?> mode = window.read("mode", ComboBox.class, box -> box);
+            // It only returns when the message is closed.
+            Platform.runLater(() -> setValue(mode, Mode.INTERVAL));
+            TestWindow.answer(texts.get("error.title"), texts.get("action.close"));
+            TestWindow.awaitNoDialogs();
+            window.await("mode", ComboBox.class, box -> box.getValue() == Mode.OFF);
+            assertFalse(window.isShown("interval"));
+            assertTrue(window.isDisabled("keep"));
+            window.awaitText("next", "");
+
+            Files.delete(file.resolve("folder"));
+            Files.delete(file);
+            choose(window, "mode", Mode.INTERVAL);
+            assertEquals(new BackupSchedule(24, 10), savedSchedule());
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void setValue(ComboBox<?> box, Object value) {
+        ((ComboBox<Object>) box).setValue(value);
     }
 
     @ParameterizedTest

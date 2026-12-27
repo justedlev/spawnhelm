@@ -127,7 +127,7 @@ class ClientImportDialogTest {
             }
             );
             dialog = new ClientImportDialog(new UiContext(
-                    configuration, manager, temporary.resolve("servers"), service.catalog(), null,
+                    configuration, manager, null, temporary.resolve("servers"), service.catalog(), null,
                     new Background(workers), texts, new Dialogs(null, texts, themes), address -> {
             }, language -> {
             }, Map.of(), shortcuts -> {

@@ -133,7 +133,7 @@ class NewServerDialogTest {
             }
             );
             dialog = new NewServerDialog(new UiContext(
-                    configuration, manager, servers,
+                    configuration, manager, null, servers,
                     service.catalog(), null, new Background(workers), texts,
                     new Dialogs(null, texts, themes), address -> {
                     }, language -> {

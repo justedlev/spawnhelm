@@ -3,6 +3,7 @@ package io.github.justedlev.spawnkeeper.ui;
 import io.github.justedlev.spawnkeeper.Configuration;
 import io.github.justedlev.spawnkeeper.download.VersionCatalog;
 import io.github.justedlev.spawnkeeper.mods.catalog.ServerMods;
+import io.github.justedlev.spawnkeeper.server.ServerBackups;
 import io.github.justedlev.spawnkeeper.server.ServerManager;
 
 import java.nio.file.Path;
@@ -24,6 +25,7 @@ import java.util.function.Consumer;
 public record UiContext(
         Configuration configuration,
         ServerManager manager,
+        ServerBackups backups,
         Path serversDirectory,
         VersionCatalog catalog,
         ServerMods mods,

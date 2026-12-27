@@ -67,8 +67,8 @@ class ServerTypeTest {
                 defaults.backupRetryDelay(), defaults.usageInterval(), defaults.folderTimeout(), defaults.logging()
         );
         return new UiContext(
-                configuration, null, null, new VersionCatalog(addresses.mojang(), defaults.stallTimeout()), null, null,
-                null, null, null, null, Map.of(), null, true, null, true, null, true, null, null, null
+                configuration, null, null, null, new VersionCatalog(addresses.mojang(), defaults.stallTimeout()),
+                null, null, null, null, null, null, Map.of(), null, true, null, true, null, true, null, null, null
         );
     }
 }

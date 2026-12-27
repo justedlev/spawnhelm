@@ -85,7 +85,7 @@ class TransferDialogTest {
         }
         );
         return new UiContext(
-                Configuration.defaults(), manager, temporary.resolve("servers"), null, null,
+                Configuration.defaults(), manager, null, temporary.resolve("servers"), null, null,
                 background, texts, new Dialogs(null, texts, themes), address -> {
         }, language -> {
         }, Map.of(), shortcuts -> {
