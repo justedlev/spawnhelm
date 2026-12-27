@@ -322,6 +322,18 @@ messages, or players could fake them.
 - **Lock.** The lock of `ServerProcess` protects its state, and is held only for short steps in memory and messages to
   the log. Never read files of a server, create a process, or write to one inside it: the window reads the state five
   times a second, and the thread that reads the output and `kill` need the lock too.
+- **Who decides what.** `ServerProcess` supervises the process and holds the lock. `ServerState` knows which changes of
+  the state are possible, and whether an exit code is a crash. `RestartRule` decides whether a restart follows a crash,
+  and counts these restarts. Both only calculate: they have no threads, lock, clock, or log.
+- **Session.** Everything about one launch and its process is in a `Session`: the commands, the process, its address,
+  the players, and the state of a save. `begin` replaces it as a whole, so nothing has to be reset. What outlives a
+  process is in `ServerProcess` itself: the reservation, a restart that is waiting, the counters, and the console. The
+  last start, the hint about Java, and `savesOnRequest` stay there too, because they describe the last process until a
+  launch knows better.
+- **No late events.** The thread that reads the output of a process reports its end only after the last line. The next
+  launch cannot begin before, so no output reaches a later session. Other threads can be late: after a wait or in a
+  callback, compare or use the `Session` in which the work began, as `save` does. A crash and the beginning of its
+  restart are one step, so a thread that only checks `isActive` can miss the end of the process.
 - **Launch.** `begin` makes the server `STARTING` while it has no process yet. From then on, another start and the
   reservation of a stopped server are refused, and an exit, a deletion, and an update see an active server. The same
   thread then reads the files and creates the process without the lock. It is the one that called `start` or `release`,
@@ -336,6 +348,11 @@ messages, or players could fake them.
 - **Threads.** `start` and `release` can take long, so call them in the background. `stop`, `restart`, `kill`, and
   `send` only change the state or add a command. The window calls them directly, which also keeps the order of the
   clicks.
+- **New rules.** Add a rule for restarts to `RestartRule` and test it in `RestartRuleTest`, with the uptime as a value
+  instead of real waiting. A new change of the state belongs in `ServerState.canBecome` and `ServerStateTest`.
+  `changeState` checks it with an `assert`, which only runs in tests, so the tests with `FakeServer` fail after an
+  unknown change. Test in `ServerProcessTest` only that the rule gets the right values and that its decision is carried
+  out.
 
 Minecraft 1.6 and earlier use a different format, `2013-10-01 12:00:00 [INFO] `, and partly different messages. They do
 not log players who are kicked or banned before 1.6, so these stay in the list until they join and leave again.
