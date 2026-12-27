@@ -1,6 +1,7 @@
 package io.github.justedlev.spawnkeeper.ui;
 
 import io.github.justedlev.spawnkeeper.Configuration;
+import io.github.justedlev.spawnkeeper.UserException;
 import io.github.justedlev.spawnkeeper.files.AppStorage;
 import io.github.justedlev.spawnkeeper.files.Eula;
 import io.github.justedlev.spawnkeeper.model.ServerProfile;
@@ -25,11 +26,13 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @ExtendWith(JavaFxExtension.class)
@@ -143,6 +146,37 @@ class ExitStepsTest {
             return null;
         });
         assertEquals(1, ends.get());
+    }
+
+    @Test
+    void installsUpdateOnlyAfterOtherWorkHasEnded() throws Exception {
+        AtomicInteger updates = new AtomicInteger();
+        CountDownLatch begun = new CountDownLatch(1);
+        CountDownLatch finish = new CountDownLatch(1);
+        CompletableFuture<String> work = CompletableFuture.supplyAsync(() -> {
+            try {
+                return server.whileStopped(() -> {
+                    begun.countDown();
+                    finish.await();
+                    return "done";
+                });
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        begun.await();
+        TestWindow.onInterface(() -> {
+            exit.acceptUpdate(updates::incrementAndGet);
+            return null;
+        });
+        assertFalse(TestWindow.onInterface(exit::proceed));
+        assertEquals(0, updates.get());
+        finish.countDown();
+        assertEquals("done", work.get());
+        assertTrue(TestWindow.onInterface(exit::proceed));
+        assertEquals(1, updates.get());
+        // Nothing can begin while the new version is installed.
+        assertEquals("error.closing", assertThrows(UserException.class, server::start).key());
     }
 
     @Test

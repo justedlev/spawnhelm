@@ -35,6 +35,7 @@ public final class ServerProcess {
     private ServerAddress address;
     private boolean restartRequested;
     private boolean reserved;
+    private boolean refusing;
     private boolean saved;
     private boolean savesOnRequest = true;
     private boolean unsupportedJava;
@@ -112,6 +113,7 @@ public final class ServerProcess {
         if (state.isActive()) {
             throw new UserException("error.server.running");
         }
+        checkAcceptsWork();
         if (reserved) {
             throw new UserException("error.server.busy");
         }
@@ -137,6 +139,7 @@ public final class ServerProcess {
      * Reserves the server's files. Until {@link #release()}, no server process is launched.
      */
     synchronized void reserve(boolean onlyStopped) throws UserException {
+        checkAcceptsWork();
         if (reserved) {
             throw new UserException("error.server.busy");
         }
@@ -150,7 +153,7 @@ public final class ServerProcess {
      * Reserves the world files of a running server. Returns false if it is not running or already reserved.
      */
     synchronized boolean reserveRunning() {
-        if (reserved || state != ServerState.RUNNING) {
+        if (refusing || reserved || state != ServerState.RUNNING) {
             return false;
         }
         reserved = true;
@@ -166,10 +169,27 @@ public final class ServerProcess {
     }
 
     /**
-     * Stops the server and starts it again with the given profile.
+     * Refuses to start the server and to reserve its files, or allows this again. A restart that is waiting is given
+     * up. The process and the current reservation are not affected.
+     */
+    synchronized void refuseWork(boolean refuse) {
+        refusing = refuse;
+        if (refuse) {
+            restartRequested = false;
+        }
+    }
+
+    private void checkAcceptsWork() throws UserException {
+        if (refusing) {
+            throw new UserException("error.closing");
+        }
+    }
+
+    /**
+     * Stops the server and starts it again with the given profile. Does nothing while the application is closing.
      */
     public synchronized void restart(ServerProfile newProfile) {
-        if (state.isActive()) {
+        if (state.isActive() && !refusing) {
             profile = newProfile;
             restartRequested = true;
             requestStop();
@@ -338,7 +358,7 @@ public final class ServerProcess {
         }
         notifyAll();
 
-        if (crashed && profile.autoRestart() && !unsupportedJava) {
+        if (crashed && profile.autoRestart() && !unsupportedJava && !refusing) {
             restartsInRow = stable ? 1 : restartsInRow + 1;
             restartRequested = restartsInRow <= configuration.automaticRestarts();
             if (restartRequested) {

@@ -39,6 +39,8 @@ import java.time.Duration;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -53,6 +55,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ClientImportDialogTest {
 
     private static final String BOTH = "\"environment\": \"*\"";
+
+    private final ExecutorService workers = Executors.newCachedThreadPool();
 
     @TempDir
     Path temporary;
@@ -106,6 +110,7 @@ class ClientImportDialogTest {
             }
             return null;
         });
+        workers.shutdownNow();
         service.close();
     }
 
@@ -134,7 +139,7 @@ class ClientImportDialogTest {
             );
             dialog = new ClientImportDialog(new UiContext(
                     configuration, manager, temporary.resolve("servers"), new VersionCatalog(configuration), null,
-                    new Background(), texts, new Dialogs(null, texts, themes), address -> {
+                    new Background(workers), texts, new Dialogs(null, texts, themes), address -> {
             }, language -> {
             }, Map.of(), shortcuts -> {
             }, true, wrap -> {

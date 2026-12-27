@@ -6,6 +6,7 @@ import io.github.justedlev.spawnkeeper.model.ServerProfile;
 import io.github.justedlev.spawnkeeper.server.Server;
 import io.github.justedlev.spawnkeeper.server.ServerManager;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
@@ -18,6 +19,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -37,7 +40,13 @@ class LatestValueTest {
      * Stands in for the JavaFX thread, which the tests do not start.
      */
     private final BlockingQueue<Runnable> interfaceThread = new LinkedBlockingQueue<>();
-    private final Background background = new Background(interfaceThread::add);
+    private final ExecutorService workers = Executors.newCachedThreadPool();
+    private final Background background = new Background(workers, interfaceThread::add);
+
+    @AfterEach
+    void endThreads() {
+        workers.shutdownNow();
+    }
     private final AtomicInteger readings = new AtomicInteger();
     private Server first;
     private Server second;

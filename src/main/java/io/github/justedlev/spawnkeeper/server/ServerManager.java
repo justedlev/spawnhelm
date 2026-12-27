@@ -34,6 +34,8 @@ public final class ServerManager {
     private final AppStorage storage;
     private final Configuration configuration;
     private final List<Server> servers = new CopyOnWriteArrayList<>();
+    private volatile boolean closing;
+    private boolean closed;
 
     public ServerManager(AppStorage storage, Configuration configuration) throws IOException {
         this.storage = storage;
@@ -73,6 +75,7 @@ public final class ServerManager {
     }
 
     private synchronized void register(Server server, BackupSchedule schedule) throws IOException {
+        server.process().refuseWork(closing);
         servers.add(server);
         try {
             if (!schedule.equals(BackupSchedule.OFF)) {
@@ -306,10 +309,51 @@ public final class ServerManager {
     }
 
     /**
+     * Whether the files of any server are being backed up, restored, or deleted.
+     */
+    public boolean hasBusyServers() {
+        return servers.stream().anyMatch(Server::isBusy);
+    }
+
+    /**
      * Whether any server is running, or its files are being backed up, restored, or deleted.
      */
     public boolean hasUnfinishedWork() {
-        return hasActiveServers() || servers.stream().anyMatch(Server::isBusy);
+        return hasActiveServers() || hasBusyServers();
+    }
+
+    /**
+     * Whether servers are not started, backed up, or changed anymore.
+     */
+    public boolean isClosing() {
+        return closing;
+    }
+
+    /**
+     * From now on, no server starts, also not after a crash, and no work with the files of a server begins. Work that
+     * has already begun continues, and the servers keep running until they are stopped.
+     */
+    public synchronized void beginClosing() {
+        closing = true;
+        servers.forEach(server -> server.process().refuseWork(true));
+    }
+
+    /**
+     * Allows everything again, because the application stays open after all. Does nothing after {@link #close}.
+     */
+    public synchronized void cancelClosing() {
+        if (!closed) {
+            closing = false;
+            servers.forEach(server -> server.process().refuseWork(false));
+        }
+    }
+
+    /**
+     * Like {@link #beginClosing}, but it cannot be canceled.
+     */
+    public synchronized void close() {
+        closed = true;
+        beginClosing();
     }
 
     /**

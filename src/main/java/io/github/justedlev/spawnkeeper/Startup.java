@@ -12,8 +12,8 @@ import java.util.List;
  * The storage and the settings of one start of the application, and what that start owns: the lock of the data folder
  * and the log files. Another copy may be writing these files, so they are only opened after the lock is taken.
  *
- * <p>Close it if the start fails. After a successful start it stays open, and the operating system releases everything
- * when the process ends: servers are still stopped, and their messages logged, while Java shuts down.
+ * <p>{@link ApplicationRuntime} closes it after a failed start, and otherwise after everything else has ended: until
+ * then, servers are stopped, and their messages logged.
  */
 @Slf4j
 final class Startup implements AutoCloseable {

@@ -504,16 +504,31 @@ class InterfaceTest {
     @Test
     void changesLanguage() throws Exception {
         try (TestWindow window = open("en", "First")) {
-            window.awaitText("stateLabel", new Texts("en").get("state.STOPPED"));
+            window.click("startButton");
+            window.awaitText("stateLabel", new Texts("en").get("state.RUNNING"));
+            Server server = selected(window);
+            TestWindow.awaitTrue("Nothing was measured", () -> !server.usage().points().isEmpty());
+            var measured = server.usage().points().getFirst();
             var russian = window.menuItem(item -> Texts.languages().get("ru").equals(item.getText()));
             TestWindow.onInterface(() -> {
                 russian.fire();
                 return null;
             });
-            window.awaitText("stateLabel", new Texts("ru").get("state.STOPPED"));
+            window.awaitText("stateLabel", new Texts("ru").get("state.RUNNING"));
             window.awaitText("serverName", "First");
             assertEquals("ru", AppStorage.inHome(home).loadSettings().language());
+            // Only the window is new.
+            assertSame(server, selected(window));
+            assertSame(measured, server.usage().points().getFirst());
+            int count = server.usage().points().size();
+            TestWindow.awaitTrue("The measurements have ended", () -> server.usage().points().size() > count);
         }
+    }
+
+    private static Server selected(TestWindow window) throws Exception {
+        return (Server) window.read(
+                "serverList", ListView.class, list -> list.getSelectionModel().getSelectedItem()
+        );
     }
 
     @ParameterizedTest
