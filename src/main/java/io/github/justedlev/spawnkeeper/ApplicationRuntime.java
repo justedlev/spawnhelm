@@ -5,6 +5,7 @@ import io.github.justedlev.spawnkeeper.files.AppStorage;
 import io.github.justedlev.spawnkeeper.mods.catalog.ModCatalog;
 import io.github.justedlev.spawnkeeper.mods.catalog.ServerMods;
 import io.github.justedlev.spawnkeeper.server.BackupScheduler;
+import io.github.justedlev.spawnkeeper.server.Server;
 import io.github.justedlev.spawnkeeper.server.ServerManager;
 import io.github.justedlev.spawnkeeper.server.UsageMonitor;
 import lombok.Getter;
@@ -13,8 +14,10 @@ import lombok.extern.slf4j.Slf4j;
 import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -62,6 +65,11 @@ final class ApplicationRuntime implements AutoCloseable {
         thread.setDaemon(true);
         return thread;
     });
+    /**
+     * Only checks for automatic backups, and also makes them. Separate from the workers, so that they never wait for
+     * other work.
+     */
+    private final ScheduledExecutorService backups;
     private final Thread hook = new Thread(this::stop, "shutdown");
     /**
      * Null until the start, like all services below.
@@ -72,7 +80,6 @@ final class ApplicationRuntime implements AutoCloseable {
     private VersionCatalog catalog;
     @Getter
     private ServerMods mods;
-    private BackupScheduler scheduler;
     private UsageMonitor usage;
     private boolean stopped;
     /**
@@ -81,16 +88,30 @@ final class ApplicationRuntime implements AutoCloseable {
     private boolean unfinished;
 
     ApplicationRuntime(Startup startup) {
-        this(startup, Limits.DEFAULT, Runtime.getRuntime()::addShutdownHook);
+        this(startup, Limits.DEFAULT, Runtime.getRuntime()::addShutdownHook, createTimer());
     }
 
     /**
-     * @param hooks registers a thread that runs when the process is asked to end
+     * @param hooks   registers a thread that runs when the process is asked to end
+     * @param backups runs the regular checks for automatic backups, and is shut down by this object. Tests use it to
+     *                check at once.
      */
-    ApplicationRuntime(Startup startup, Limits limits, Consumer<Thread> hooks) {
+    ApplicationRuntime(Startup startup, Limits limits, Consumer<Thread> hooks, ScheduledExecutorService backups) {
         this.startup = startup;
         this.limits = limits;
         this.hooks = hooks;
+        this.backups = backups;
+    }
+
+    /**
+     * Its thread begins with the first task, and never keeps the process running.
+     */
+    static ScheduledExecutorService createTimer() {
+        return Executors.newSingleThreadScheduledExecutor(task -> {
+            Thread thread = new Thread(task, "backup-schedule");
+            thread.setDaemon(true);
+            return thread;
+        });
     }
 
     AppStorage storage() {
@@ -115,8 +136,9 @@ final class ApplicationRuntime implements AutoCloseable {
             manager = new ServerManager(storage(), configuration);
             catalog = new VersionCatalog(configuration);
             mods = new ServerMods(new ModCatalog(configuration));
-            scheduler = new BackupScheduler(Clock.systemDefaultZone(), configuration.backupRetryDelay());
             usage = new UsageMonitor(configuration.usageInterval(), manager::servers);
+            new BackupScheduler(Clock.systemDefaultZone(), configuration.backupRetryDelay())
+                    .start(backups, this::serversToBackUp);
             hooks.accept(hook);
             return settings;
         } catch (UserException e) {
@@ -140,13 +162,10 @@ final class ApplicationRuntime implements AutoCloseable {
     }
 
     /**
-     * Makes the automatic backups that are due, except while the application is closing. Call it regularly in the
-     * background.
+     * None while the application is closing. An update that was accepted can still be canceled, so the checks go on.
      */
-    void checkBackups() throws InterruptedException {
-        if (!manager.isClosing()) {
-            scheduler.check(manager.servers());
-        }
+    private List<Server> serversToBackUp() {
+        return manager.isClosing() ? List.of() : manager.servers();
     }
 
     /**
@@ -163,6 +182,8 @@ final class ApplicationRuntime implements AutoCloseable {
         unfinished = true;
         LOG.info("Spawnkeeper closes");
         workers.shutdown();
+        // Also cancels the next check. One that has begun continues, because it may be making a backup.
+        backups.shutdown();
         try {
             unfinished = !(stopServers() && endWorkers());
         } catch (InterruptedException e) {
@@ -201,13 +222,16 @@ final class ApplicationRuntime implements AutoCloseable {
      */
     private boolean endWorkers() throws InterruptedException {
         endThreads();
-        return workers.awaitTermination(limits.workers().toNanos(), TimeUnit.NANOSECONDS);
+        long end = System.nanoTime() + limits.workers().toNanos();
+        return workers.awaitTermination(limits.workers().toNanos(), TimeUnit.NANOSECONDS)
+                && backups.awaitTermination(end - System.nanoTime(), TimeUnit.NANOSECONDS);
     }
 
     private void endThreads() {
         if (usage != null) {
             usage.close();
         }
+        backups.shutdownNow();
         workers.shutdownNow();
     }
 

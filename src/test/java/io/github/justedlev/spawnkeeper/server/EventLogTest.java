@@ -253,6 +253,44 @@ class EventLogTest {
     }
 
     @Test
+    void logsUnexpectedErrorsOfChecksOnce() throws Exception {
+        BackupScheduler scheduler = new BackupScheduler(Clock.systemDefaultZone(), Duration.ofNanos(1));
+        ServerProfile valid = server.profile();
+        manager.updateBackups(server, new BackupSchedule(1, 1));
+        String message = "the check for automatic backups failed";
+        // No system accepts this folder, and the message of the exception contains it.
+        ServerProfile broken = valid.withPaths(folder + "\0", "");
+        server.setProfile(broken);
+        for (int i = 0; i < 3; i++) {
+            scheduler.check(List.of(server));
+        }
+        assertLogged("ERROR", "BackupScheduler", message);
+        assertEquals(1, count(message));
+        // It is new again after a check without it.
+        server.setProfile(valid);
+        scheduler.check(List.of(server));
+        server.setProfile(broken);
+        scheduler.check(List.of(server));
+        assertEquals(2, count(message));
+        server.setProfile(valid);
+
+        try (TestTimer timer = new TestTimer()) {
+            scheduler.start(timer, () -> {
+                throw new IllegalStateException("Server of Anna");
+            });
+            for (int i = 0; i < 3; i++) {
+                timer.check().get();
+            }
+            timer.shutdown();
+        }
+        assertEquals(1, count("The check for automatic backups failed"));
+    }
+
+    private long count(String message) throws IOException {
+        return log.read().lines().filter(line -> line.contains(message)).count();
+    }
+
+    @Test
     void logsRemovalFromList() throws Exception {
         manager.remove(server);
         assertLogged("INFO", "ServerManager", "removed from the list, its files stay");

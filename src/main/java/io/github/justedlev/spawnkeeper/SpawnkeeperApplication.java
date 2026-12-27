@@ -15,9 +15,6 @@ import io.github.justedlev.spawnkeeper.ui.UiContext;
 import io.github.justedlev.spawnkeeper.update.AppUpdater;
 import io.github.palexdev.materialfx.controls.MFXButton;
 import io.vavr.control.Try;
-import javafx.animation.Animation;
-import javafx.animation.KeyFrame;
-import javafx.animation.Timeline;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.fxml.FXMLLoader;
@@ -50,10 +47,6 @@ public class SpawnkeeperApplication extends Application {
     private final ApplicationRuntime runtime = Optional.ofNullable(prepared)
             .orElseGet(() -> new ApplicationRuntime(new Startup(AppStorage.create())));
     private final Background background = new Background(runtime.workers());
-    // Runs independently of the window content, which is replaced when the language changes.
-    private final Timeline backups = new Timeline(
-            new KeyFrame(javafx.util.Duration.seconds(10), event -> checkBackups())
-    );
     private MainController controller;
     private ReleaseNotice releaseNotice;
     private Themes themes;
@@ -102,8 +95,6 @@ public class SpawnkeeperApplication extends Application {
         });
         show(settings.language());
         stage.show();
-        backups.setCycleCount(Animation.INDEFINITE);
-        backups.play();
         finishUpdate();
         checkFolders();
     }
@@ -146,18 +137,6 @@ public class SpawnkeeperApplication extends Application {
         background.run(
                 runtime.manager()::findSharedFolders, shared -> controller.showSharedFolders(shared),
                 error -> LOG.error("The folders of the servers were not compared", error)
-        );
-    }
-
-    private void checkBackups() {
-        // Failures are kept in the servers, where the window finds them.
-        background.run(
-                () -> {
-                    runtime.checkBackups();
-                    return null;
-                }, result -> {
-                }, error -> {
-                }
         );
     }
 
@@ -235,7 +214,6 @@ public class SpawnkeeperApplication extends Application {
      */
     @Override
     public void stop() {
-        backups.stop();
         if (stage != null) {
             // The window does not react while the last work ends.
             stage.hide();
