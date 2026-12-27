@@ -389,7 +389,11 @@ repositories and artifacts.
 In tests, `FakeInstaller` imitates the installers.
 
 **Downloads.** All sources and `ModCatalog` share `Downloader`. It stops a download when no data arrives for 30
-seconds. It does not limit the total time, because slow connections are valid. Interrupting the thread cancels the download, and an unfinished file is deleted.
+seconds. It does not limit the total time, because slow connections are valid. Interrupting the thread cancels the
+download, and an unfinished file is deleted. `Downloader` uses the HTTP client of Java.
+[Decision 1](decisions/0001-http-transport.md) explains why, and compares it with Apache HttpClient. In tests,
+`FakeService` gives complete answers, and `SocketService` gives slow and incomplete ones. `DownloaderTest` uses it to
+check how downloads behave on a bad connection.
 
 **Backups of a running server.** `WorldBackup` turns automatic saving off, asks the server to save, and waits for its
 confirmation before it copies files. It turns saving on again even if the backup fails. If the server stops while files

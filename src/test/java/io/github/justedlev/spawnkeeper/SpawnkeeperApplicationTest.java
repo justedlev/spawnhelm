@@ -238,7 +238,11 @@ class SpawnkeeperApplicationTest {
             finish();
         }
         List<String> lines = Files.readAllLines(log);
-        List<String> last = lines.subList(lines.size() - 3, lines.size());
+        // After a signal, JavaFX ends at the same time and can log errors of its own.
+        List<String> steps = lines.stream()
+                .filter(line -> line.contains(" i.g.j.s.ApplicationRuntime ") || line.contains(".ServerProcess "))
+                .toList();
+        List<String> last = steps.subList(steps.size() - 3, steps.size());
         assertTrue(last.get(0).endsWith(": Spawnkeeper closes"), lines::toString);
         assertTrue(last.get(1).endsWith(": stopping"), lines::toString);
         assertTrue(last.get(2).endsWith(": stopped, exit code 0"), lines::toString);
