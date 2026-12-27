@@ -69,9 +69,17 @@ elif [ "$type" = exe ]; then
 else
     # JavaFX loads GTK at run time from inside its jar files, where jpackage does not look for dependencies.
     [ "$type" = rpm ] && gtk=gtk3 || gtk=libgtk-3-0
+    # jpackage uses the files in this folder instead of its own templates, if they have the right names.
+    resources=target/installer-resources
+    [ "$type" = rpm ] && template=template.spec changed=spawnhelm.spec || template=template.control changed=control
+    "$JAVA_HOME/bin/jimage" extract --dir "$resources/jdk" --include "**/$template" "$JAVA_HOME/lib/modules"
+    find "$resources/jdk" -name "$template" \
+        -exec packaging/change-package.sh "$type" {} "$resources/$changed" \;
+    test -s "$resources/$changed"
     options+=(
         --type "$type"
         --dest target/installer
+        --resource-dir "$resources"
         --license-file LICENSE
         --linux-package-name spawnhelm
         --linux-package-deps "$gtk"
