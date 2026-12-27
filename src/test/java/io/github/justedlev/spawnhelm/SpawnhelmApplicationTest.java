@@ -3,13 +3,18 @@ package io.github.justedlev.spawnhelm;
 import io.github.justedlev.spawnhelm.files.AppStorage;
 import io.github.justedlev.spawnhelm.files.LogFile;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -68,6 +73,27 @@ class SpawnhelmApplicationTest {
             }
             Files.delete(settings);
             Files.delete(settings.getParent());
+            assertEquals(Optional.empty(), SpawnhelmApplication.prepare(storage));
+            assertEquals("[]", Files.readString(home.resolve(".spawnhelm/servers.json")));
+        }
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void failedRenameCreatesNoNewFolder() throws Exception {
+        writeOldList();
+        AppStorage storage = AppStorage.inHome(home);
+        Set<PosixFilePermission> before = Files.getPosixFilePermissions(home);
+        try (LogFile ignored = new LogFile(storage.logDirectory())) {
+            Files.setPosixFilePermissions(home, PosixFilePermissions.fromString("r-xr-xr-x"));
+            try {
+                assertEquals(
+                        Optional.of("error.data.move"), SpawnhelmApplication.prepare(storage).map(UserException::key)
+                );
+            } finally {
+                Files.setPosixFilePermissions(home, before);
+            }
+            assertFalse(Files.exists(home.resolve(".spawnhelm")));
             assertEquals(Optional.empty(), SpawnhelmApplication.prepare(storage));
             assertEquals("[]", Files.readString(home.resolve(".spawnhelm/servers.json")));
         }

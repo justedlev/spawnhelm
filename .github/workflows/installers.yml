@@ -188,7 +188,7 @@ jobs:
           foreach ($name in 'data', 'cache') {
             if (-not (Test-Path "$folder\Spawnhelm\$name")) { throw "The folder $name was not created" }
           }
-          foreach ($name in '.spawnhelm', '.openjfx') {
+          foreach ($name in '.spawnhelm', '.spawnkeeper', '.openjfx') {
             if (Test-Path "$HOME\$name") { throw "The application created $name in the home folder" }
           }
 

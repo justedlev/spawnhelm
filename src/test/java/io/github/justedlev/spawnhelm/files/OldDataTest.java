@@ -4,6 +4,8 @@ import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.server.LaunchCommand;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.BufferedReader;
@@ -13,7 +15,10 @@ import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Stream;
 
@@ -130,6 +135,32 @@ class OldDataTest {
         assertEquals(
                 Map.of("data/spawnhelm.properties", "console.lines=300", ".spawnkeeper/servers.json", "[]"), content()
         );
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void namesFileThatCannotBeRenamed() throws Exception {
+        write("data/spawnkeeper.properties", "console.lines=300");
+        AppStorage portable = AppStorage.portable(home);
+        Set<PosixFilePermission> before = protect(home.resolve("data"));
+        try {
+            assertEquals(
+                    "error.data.move-file", assertThrows(UserException.class, portable::moveOldData).key()
+            );
+        } finally {
+            Files.setPosixFilePermissions(home.resolve("data"), before);
+        }
+        portable.moveOldData();
+        assertEquals(Map.of("data/spawnhelm.properties", "console.lines=300"), content());
+    }
+
+    /**
+     * Makes a folder read-only and returns its previous permissions.
+     */
+    private static Set<PosixFilePermission> protect(Path folder) throws IOException {
+        Set<PosixFilePermission> before = Files.getPosixFilePermissions(folder);
+        Files.setPosixFilePermissions(folder, PosixFilePermissions.fromString("r-xr-xr-x"));
+        return before;
     }
 
     private void move() throws UserException {

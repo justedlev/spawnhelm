@@ -89,7 +89,7 @@ final class OldData {
         try {
             Files.move(old, current, StandardCopyOption.ATOMIC_MOVE);
         } catch (IOException e) {
-            throw new UserException("error.data.move", old, current);
+            throw new UserException("error.data.move-file", old, current);
         }
     }
 }

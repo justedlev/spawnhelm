@@ -811,8 +811,11 @@ your servers again. Your worlds are not affected.
 Spawnkeeper uses it. Close Spawnkeeper, and wait until its servers have stopped.
 
 **"Spawnhelm could not take over the data of Spawnkeeper."** Nothing has changed. Close programs that have a file in the
-`.spawnkeeper` folder open, and check that your user account can create folders in your home folder. For the portable
-version, this is about the file `spawnkeeper.properties` in `data`.
+`.spawnkeeper` folder open, and check that your user account can create folders in your home folder.
+
+**"Spawnhelm could not rename the file."** Your servers are safe. Spawnhelm only has to rename the file with the
+[technical settings](#technical-settings), and tries again at every start. Check that your user account can change files
+in the folder that the message shows.
 
 **"There are two folders with data."** Your home folder contains `.spawnkeeper` with a list of servers, and `.spawnhelm`
 without one. Move `.spawnhelm` to another place. The next start then takes over `.spawnkeeper`.
