@@ -38,7 +38,7 @@ public final class AppStorage {
      * Set by {@code packaging/build-installer.sh} to the application folder, only in the portable version.
      */
     private static final String PORTABLE_PROPERTY = "spawnhelm.portable";
-    private static final String SERVERS = "servers.json";
+    static final String SERVERS = "servers.json";
     /**
      * Separate from the servers, so that an older version, which does not know these settings, keeps them.
      */
@@ -138,6 +138,20 @@ public final class AppStorage {
     }
 
     /**
+     * Takes over the data of Spawnkeeper, as the application was called up to version 1.2.0. Call it before all other
+     * methods, because they use or create the new data folder.
+     *
+     * @throws UserException if this is not possible. Do not create the data folder then, or the next start could not
+     *                       repeat the move
+     */
+    public void moveOldData() throws UserException {
+        if (portableRoot == null) {
+            OldData.moveFolder(directory.resolveSibling(OldData.DIRECTORY), directory);
+        }
+        OldData.renameConfiguration(directory);
+    }
+
+    /**
      * Where {@link LogSystem} writes its files.
      */
     public Path logDirectory() {
@@ -158,6 +172,8 @@ public final class AppStorage {
         Path home = portableRoot == null ? directory.getParent() : Path.of(System.getProperty("user.home"));
         return List.of(
                 directory, serversDirectory, portableRoot == null ? home : portableRoot, home,
+                // Servers that were created with Spawnkeeper stay there.
+                home.resolve(OldData.SERVERS_DIRECTORY),
                 home.resolve("Desktop"), home.resolve("Documents"), home.resolve("Downloads")
         );
     }

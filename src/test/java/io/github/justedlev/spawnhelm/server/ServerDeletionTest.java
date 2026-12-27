@@ -255,7 +255,7 @@ class ServerDeletionTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"home", "home/.spawnhelm", "home/Spawnhelm", "home/Downloads", "."})
+    @ValueSource(strings = {"home", "home/.spawnhelm", "home/Spawnhelm", "home/Spawnkeeper", "home/Downloads", "."})
     void refusesBroadFolders(String name) throws Exception {
         Server server = add(createFiles(name));
         assertRefused("error.delete.folder", server);
