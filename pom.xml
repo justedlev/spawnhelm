@@ -1,18 +1,18 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/maven-v4_0_0.xsd">
     <modelVersion>4.0.0</modelVersion>
     <groupId>io.github.justedlev</groupId>
-    <artifactId>spawnkeeper</artifactId>
+    <artifactId>spawnhelm</artifactId>
     <version>1.2.0</version>
     <packaging>jar</packaging>
-    <name>Spawnkeeper</name>
+    <name>Spawnhelm</name>
     <description>
         A friendly desktop manager for Minecraft servers: live console,
         player management, settings, and world backups in one place
     </description>
-    <url>https://github.com/justedlev/spawnkeeper</url>
+    <url>https://github.com/justedlev/spawnhelm</url>
 
     <properties>
-        <main.class>io.github.justedlev.spawnkeeper.SpawnkeeperLauncher</main.class>
+        <main.class>io.github.justedlev.spawnhelm.SpawnhelmLauncher</main.class>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.release>25</maven.compiler.release>
         <compiler.plugin.version>3.16.0</compiler.plugin.version>
@@ -240,9 +240,9 @@
     </build>
 
     <scm>
-        <connection>scm:git:https://github.com/justedlev/spawnkeeper.git</connection>
-        <developerConnection>scm:git:git@github.com:justedlev/spawnkeeper.git</developerConnection>
-        <url>https://github.com/justedlev/spawnkeeper</url>
+        <connection>scm:git:https://github.com/justedlev/spawnhelm.git</connection>
+        <developerConnection>scm:git:git@github.com:justedlev/spawnhelm.git</developerConnection>
+        <url>https://github.com/justedlev/spawnhelm</url>
     </scm>
 
     <developers>

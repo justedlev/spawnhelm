@@ -25,14 +25,14 @@
 <?import javafx.scene.layout.VBox?>
 
 <BorderPane xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
-            fx:controller="io.github.justedlev.spawnkeeper.ui.MainController" stylesheets="@style.css">
+            fx:controller="io.github.justedlev.spawnhelm.ui.MainController" stylesheets="@style.css">
     <top>
         <HeaderBar styleClass="title-bar">
             <!-- In the center part, so that a narrow window shortens the name and never moves the menu button away. -->
             <center>
                 <HBox id="brand" styleClass="brand" HeaderBar.alignment="CENTER_LEFT" HeaderBar.dragType="DRAGGABLE_SUBTREE">
                     <ImageView id="brandIcon" fitWidth="24" fitHeight="24"><Image url="@assets/icon.png" requestedWidth="48" requestedHeight="48" smooth="true"/></ImageView>
-                    <Label id="brandName" text="Spawnkeeper" minWidth="0"/>
+                    <Label id="brandName" text="Spawnhelm" minWidth="0"/>
                 </HBox>
             </center>
             <right>

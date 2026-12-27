@@ -83,7 +83,7 @@
  */
 .mfx-button, .mfx-button:hover, .mfx-button:armed, .mfx-button:focused, .button-bar .button,
 .console-options .toggle-button {
-    -fx-skin: "io.github.justedlev.spawnkeeper.ui.RaisedButtonSkin";
+    -fx-skin: "io.github.justedlev.spawnhelm.ui.RaisedButtonSkin";
     -fx-background-color: -sk-button-base;
     -fx-background-insets: 0.354em 0 0 0;
     -fx-background-radius: 0.75em;
@@ -94,7 +94,7 @@
     -fx-padding: 1em 1.15em 0.65em 1.15em;
     -fx-text-fill: -sk-button-text;
 }
-.console-options .toggle-button { -fx-skin: "io.github.justedlev.spawnkeeper.ui.RaisedToggleButtonSkin"; }
+.console-options .toggle-button { -fx-skin: "io.github.justedlev.spawnhelm.ui.RaisedToggleButtonSkin"; }
 .button-face {
     -face-color: -sk-button;
     -fx-background-color: -sk-button-outline, -face-color;

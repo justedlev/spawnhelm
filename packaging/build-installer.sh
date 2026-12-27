@@ -16,24 +16,24 @@ version="$(sed -n 's:^    <version>\(.*\)</version>.*:\1:p' pom.xml | head -n 1 
 
 input=target/installer-input
 mkdir -p "$input"
-cp "target/spawnkeeper-$version.jar" LICENSE NOTICE "$input"
+cp "target/spawnhelm-$version.jar" LICENSE NOTICE "$input"
 cp -r licenses "$input/licenses"
 cp -r target/lib "$input/lib"
 
-# The runtime also starts the Minecraft servers. It therefore contains more modules than Spawnkeeper needs, and
+# The runtime also starts the Minecraft servers. It therefore contains more modules than Spawnhelm needs, and
 # keeps the "java" program, which jpackage removes unless --jlink-options is set.
 modules=java.se,jdk.accessibility,jdk.attach,jdk.charsets,jdk.crypto.cryptoki,jdk.dynalink,jdk.httpserver
 modules+=,jdk.incubator.vector,jdk.jfr,jdk.localedata,jdk.management,jdk.management.agent,jdk.naming.dns,jdk.net
 modules+=,jdk.nio.mapmode,jdk.security.auth,jdk.unsupported,jdk.unsupported.desktop,jdk.xml.dom,jdk.zipfs
 
 options=(
-    --name Spawnkeeper
+    --name Spawnhelm
     --app-version "$version"
     --description "Minecraft server manager"
     --vendor justedlev
     --input "$input"
-    --main-jar "spawnkeeper-$version.jar"
-    --main-class io.github.justedlev.spawnkeeper.SpawnkeeperLauncher
+    --main-jar "spawnhelm-$version.jar"
+    --main-class io.github.justedlev.spawnhelm.SpawnhelmLauncher
     --java-options --enable-native-access=ALL-UNNAMED
     --add-modules "$modules"
     --jlink-options "--strip-java-debug-attributes --no-man-pages --no-header-files"
@@ -50,7 +50,7 @@ if [ "$type" = zip ] || [ "$type" = tar.gz ]; then
     options+=(
         --type app-image
         --dest target/portable
-        --java-options '-Dspawnkeeper.portable=$ROOTDIR'
+        --java-options '-Dspawnhelm.portable=$ROOTDIR'
         --java-options '-Djavafx.cachedir=$ROOTDIR/cache'
         --java-options '-Djna.tmpdir=$ROOTDIR/cache'
     )
@@ -69,11 +69,19 @@ elif [ "$type" = exe ]; then
 else
     # JavaFX loads GTK at run time from inside its jar files, where jpackage does not look for dependencies.
     [ "$type" = rpm ] && gtk=gtk3 || gtk=libgtk-3-0
+    # jpackage uses the files in this folder instead of its own templates, if they have the right names.
+    resources=target/installer-resources
+    [ "$type" = rpm ] && template=template.spec changed=spawnhelm.spec || template=template.control changed=control
+    "$JAVA_HOME/bin/jimage" extract --dir "$resources/jdk" --include "**/$template" "$JAVA_HOME/lib/modules"
+    find "$resources/jdk" -name "$template" \
+        -exec packaging/change-package.sh "$type" {} "$resources/$changed" \;
+    test -s "$resources/$changed"
     options+=(
         --type "$type"
         --dest target/installer
+        --resource-dir "$resources"
         --license-file LICENSE
-        --linux-package-name spawnkeeper
+        --linux-package-name spawnhelm
         --linux-package-deps "$gtk"
         --linux-menu-group Game
         --linux-shortcut
@@ -86,9 +94,9 @@ mkdir -p target/installer
 case "$type" in
     # The jar program creates zip files, and Git Bash has no zip program.
     zip) "$JAVA_HOME/bin/jar" --create --no-manifest \
-        --file "target/installer/Spawnkeeper-$version-portable-windows.zip" -C target/portable Spawnkeeper ;;
+        --file "target/installer/Spawnhelm-$version-portable-windows.zip" -C target/portable Spawnhelm ;;
     # USB drives often have a file system without links, so tar replaces the links in the runtime with copies.
-    tar.gz) tar -czhf "target/installer/Spawnkeeper-$version-portable-linux.tar.gz" --owner=0 --group=0 \
-        -C target/portable Spawnkeeper ;;
+    tar.gz) tar -czhf "target/installer/Spawnhelm-$version-portable-linux.tar.gz" --owner=0 --group=0 \
+        -C target/portable Spawnhelm ;;
 esac
 ls -l target/installer
