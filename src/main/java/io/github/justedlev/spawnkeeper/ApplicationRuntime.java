@@ -6,6 +6,7 @@ import io.github.justedlev.spawnkeeper.mods.catalog.ModCatalog;
 import io.github.justedlev.spawnkeeper.mods.catalog.ServerMods;
 import io.github.justedlev.spawnkeeper.server.BackupScheduler;
 import io.github.justedlev.spawnkeeper.server.Server;
+import io.github.justedlev.spawnkeeper.server.ServerBackups;
 import io.github.justedlev.spawnkeeper.server.ServerManager;
 import io.github.justedlev.spawnkeeper.server.UsageMonitor;
 import lombok.Getter;
@@ -76,6 +77,11 @@ final class ApplicationRuntime implements AutoCloseable {
      */
     @Getter
     private ServerManager manager;
+    /**
+     * For the user. The timer makes the automatic ones.
+     */
+    @Getter
+    private ServerBackups serverBackups;
     @Getter
     private VersionCatalog catalog;
     @Getter
@@ -133,11 +139,13 @@ final class ApplicationRuntime implements AutoCloseable {
             startup.reserve();
             AppStorage.Settings settings = storage().loadSettings();
             Configuration configuration = configuration();
+            Clock clock = Clock.systemDefaultZone();
             manager = new ServerManager(storage(), configuration.servers());
+            serverBackups = new ServerBackups(manager, clock);
             catalog = new VersionCatalog(configuration.services().mojang(), configuration.stallTimeout());
             mods = new ServerMods(new ModCatalog(configuration.services().modrinth(), configuration.stallTimeout()));
             usage = new UsageMonitor(configuration.usageInterval(), manager::servers);
-            new BackupScheduler(Clock.systemDefaultZone(), configuration.backupRetryDelay())
+            new BackupScheduler(clock, configuration.backupRetryDelay())
                     .start(backups, this::serversToBackUp);
             hooks.accept(hook);
             return settings;

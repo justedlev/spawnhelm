@@ -1,7 +1,5 @@
 package io.github.justedlev.spawnkeeper.ui;
 
-import io.github.justedlev.spawnkeeper.UserException;
-import io.github.justedlev.spawnkeeper.files.Backups;
 import io.github.justedlev.spawnkeeper.files.Backups.Backup;
 import io.github.justedlev.spawnkeeper.files.Backups.Kind;
 import io.github.justedlev.spawnkeeper.model.BackupSchedule;
@@ -9,8 +7,8 @@ import io.github.justedlev.spawnkeeper.model.BackupSchedule.Mode;
 import io.github.justedlev.spawnkeeper.server.AutomaticBackups;
 import io.github.justedlev.spawnkeeper.server.LogScope;
 import io.github.justedlev.spawnkeeper.server.Server;
+import io.github.justedlev.spawnkeeper.server.ServerBackups;
 import io.github.justedlev.spawnkeeper.server.ServerState;
-import io.github.justedlev.spawnkeeper.server.WorldBackup;
 import io.github.palexdev.materialfx.controls.MFXButton;
 import io.github.palexdev.mfxresources.fonts.MFXFontIcon;
 import javafx.beans.property.SimpleBooleanProperty;
@@ -32,7 +30,6 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.DayOfWeek;
-import java.time.Instant;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
@@ -65,7 +62,9 @@ public class BackupsController {
             .toList();
     private static final List<Integer> KEEP = List.of(3, 5, 10, 20, 50, 100);
 
-    private final UiContext context;
+    private final ServerBackups service;
+    private final Background background;
+    private final Dialogs dialogs;
     private final Texts texts;
     private final Locale locale;
     private final Clock clock = Clock.systemDefaultZone();
@@ -117,8 +116,10 @@ public class BackupsController {
     private ListView<Backup> backups;
 
     public BackupsController(UiContext context) {
-        this.context = context;
-        this.texts = context.texts();
+        service = context.backups();
+        background = context.background();
+        dialogs = context.dialogs();
+        texts = context.texts();
         locale = Locale.forLanguageTag(texts.language());
     }
 
@@ -157,12 +158,12 @@ public class BackupsController {
                 .forEach(property -> property.addListener((observable, old, value) -> save(this::chosenSchedule)));
         // The planned time stays the same, so a backup that was missed is still made.
         keep.valueProperty().addListener((observable, old, value) ->
-                save(() -> server.automaticBackups().schedule().withKeep(value)));
+                save(() -> service.snapshot(server).schedule().withKeep(value)));
         Stream.of(interval, time, days, problem).forEach(node -> node.managedProperty().bind(node.visibleProperty()));
     }
 
     private void showSchedule() {
-        BackupSchedule schedule = server.automaticBackups().schedule();
+        BackupSchedule schedule = service.snapshot(server).schedule();
         loading = true;
         mode.setValue(schedule.mode());
         select(interval, INTERVALS, schedule.mode() == Mode.INTERVAL ? schedule.intervalHours() : DEFAULT_INTERVAL);
@@ -216,11 +217,11 @@ public class BackupsController {
             return;
         }
         try {
-            context.manager().updateBackups(server, schedule.get());
+            service.changeSchedule(server, schedule.get());
             showMode();
         } catch (IOException e) {
             showSchedule();
-            context.dialogs().error(server.profile(), e);
+            dialogs.error(server.profile(), e);
         }
         refreshState();
     }
@@ -230,7 +231,7 @@ public class BackupsController {
         automaticPossible = true;
         message = "";
         showSchedule();
-        showResult(server.automaticBackups().result());
+        showResult(service.snapshot(server).result());
         // Measuring can take a while, and the backups of another server must not stay in the list meanwhile.
         showBackups(List.of(), "backups.loading");
         refresh();
@@ -243,11 +244,11 @@ public class BackupsController {
         }
         stopReading();
         Server target = server;
-        checking = context.background().run(
-                target::allowsBackupWhileRunning, possible -> {
+        checking = background.run(
+                () -> service.allowsAutomatic(target), possible -> {
                     automaticPossible = possible;
                     showMode();
-                    showResult(server.automaticBackups().result());
+                    showResult(service.snapshot(server).result());
                     refreshState();
                 }, error -> {
                     try (var _ = LogScope.of(target.profile())) {
@@ -255,9 +256,8 @@ public class BackupsController {
                     }
                 }
         );
-        Path directory = server.profile().directoryPath();
-        listing = context.background().run(
-                () -> Backups.list(directory), found -> showBackups(found, "backups.none"), error -> {
+        listing = background.run(
+                () -> service.list(target), found -> showBackups(found, "backups.none"), error -> {
                     showBackups(List.of(), "backups.none");
                     message = texts.describe(target.profile(), error);
                     refreshState();
@@ -326,47 +326,47 @@ public class BackupsController {
         ) : "");
     }
 
-    private String describeNext(AutomaticBackups automatic) {
+    private String describeNext(ServerBackups.Snapshot current) {
         if (!automaticPossible) {
             return "";
         }
-        if (automatic.isWorking()) {
+        if (current.working()) {
             return texts.get("backups.auto.running");
         }
-        return automatic.next(clock).map(planned -> {
-            if (planned.isAfter(clock.instant())) {
-                return texts.get("backups.auto.next", texts.dateAndTime(planned));
-            }
-            return texts.get(server.process().state() == ServerState.RUNNING
-                    ? "backups.auto.next.soon" : "backups.auto.next.start");
-        }).orElse("");
+        if (current.next() == null) {
+            return "";
+        }
+        if (current.next().isAfter(clock.instant())) {
+            return texts.get("backups.auto.next", texts.dateAndTime(current.next()));
+        }
+        return texts.get(current.state() == ServerState.RUNNING ? "backups.auto.next.soon" : "backups.auto.next.start");
     }
 
     void refreshState() {
         if (server == null) {
             return;
         }
-        AutomaticBackups automatic = server.automaticBackups();
-        AutomaticBackups.Result result = automatic.result();
-        if (result != shownResult) {
-            showResult(result);
+        // Possibly from before another server was selected or the language was changed. Read before the snapshot:
+        // otherwise, work that begins in between would seem neither to wait nor to make the server busy.
+        boolean waiting = waiting().isPresent();
+        ServerBackups.Snapshot current = service.snapshot(server);
+        if (current.result() != shownResult) {
+            showResult(current.result());
             refresh();
         }
-        next.setText(describeNext(automatic));
-        // Possibly from before another server was selected or the language was changed.
-        boolean waiting = waiting().isPresent();
+        next.setText(describeNext(current));
         cancelButton.setVisible(waiting);
         status.setText(waiting ? texts.get("work.waiting") : message);
-        boolean working = waiting || server.isBusy();
+        boolean working = waiting || current.busy();
         createButton.setDisable(working);
         Backup selected = backups.getSelectionModel().getSelectedItem();
-        restoreButton.setDisable(working || server.process().state().isActive()
+        restoreButton.setDisable(working || current.state().isActive()
                 || selected == null || selected.kind() == Kind.REPLACED_WORLD);
         deleteButton.setDisable(working || selected == null);
     }
 
     private Optional<Background.Task> waiting() {
-        return context.background().waiting(Background.Load.FILES, server);
+        return background.waiting(Background.Load.FILES, server);
     }
 
     /**
@@ -382,7 +382,7 @@ public class BackupsController {
     void create() {
         Server target = server;
         run(
-                target, Background.Load.FILES, "backups.running", () -> WorldBackup.create(target),
+                target, Background.Load.FILES, "backups.running", () -> service.create(target),
                 file -> texts.get("backups.done", file.getFileName())
         );
     }
@@ -400,7 +400,7 @@ public class BackupsController {
         question.setWrapText(true);
         VBox content = new VBox(12, question, keepCurrent, overwrite);
         content.setPrefWidth(440);
-        if (!context.dialogs().confirm(
+        if (!dialogs.confirm(
                 texts.get("backups.restore.title"), content, texts.get("backups.restore"),
                 new SimpleBooleanProperty(false)
         )) {
@@ -409,30 +409,14 @@ public class BackupsController {
         if (overwrite.isSelected()) {
             confirmOverwriting(target, backup);
         } else {
+            ServerBackups.Restore agreed = service.agreeToRestore(target, backup);
             run(
-                    target, Background.Load.FILES, "backups.restoring", unchanged(
-                            target, () -> {
-                                WorldBackup.restore(target, backup.file());
-                                return null;
-                            }
-                    ), result -> texts.get("backups.restored")
+                    target, Background.Load.FILES, "backups.restoring", () -> {
+                        agreed.keepCurrent();
+                        return null;
+                    }, result -> texts.get("backups.restored")
             );
         }
-    }
-
-    /**
-     * Refuses work that waited while the server was started or got another folder, because the user has agreed to
-     * replace an older world. A server that is still running refuses it by itself.
-     */
-    private static <T> Callable<T> unchanged(Server target, Callable<T> work) {
-        Optional<Instant> start = target.process().lastStart();
-        Path directory = target.profile().directoryPath();
-        return () -> {
-            if (!target.process().lastStart().equals(start) || !target.profile().directoryPath().equals(directory)) {
-                throw new UserException("error.backup.changed");
-            }
-            return work.call();
-        };
     }
 
     private RadioButton choice(String id, String key, ToggleGroup group) {
@@ -444,35 +428,34 @@ public class BackupsController {
     }
 
     private void confirmOverwriting(Server target, Backup backup) {
-        context.background().run(
-                () -> Backups.currentWorld(target.profile().directoryPath()), world -> {
+        background.run(
+                () -> service.currentWorld(target), world -> {
                     if (server == null) {
                         // The window has another language now.
                         return;
                     }
-                    if (context.dialogs().confirmIrreversible(
+                    if (dialogs.confirmIrreversible(
                             texts.get("backups.overwrite.confirm", world, backup.file().getFileName()),
                             texts.get("backups.overwrite")
                     )) {
+                        ServerBackups.Restore agreed = service.agreeToRestore(target, backup);
                         run(
                                 target,
                                 Background.Load.FILES,
                                 "backups.restoring",
-                                unchanged(
-                                        target, () -> WorldBackup.restoreAndDeleteCurrent(target, backup.file())
-                                ),
+                                agreed::deleteCurrent,
                                 left -> texts.get(
                                         left.isEmpty() ? "backups.overwritten" : "backups.overwritten.partly"
                                 ),
                                 left -> {
                                     if (!left.isEmpty()) {
-                                        context.dialogs().info(
+                                        dialogs.info(
                                                 texts.get("backups.overwritten.left", left.size(), left.get(0)));
                                     }
                                 }
                         );
                     }
-                }, error -> context.dialogs().error(target.profile(), error)
+                }, error -> dialogs.error(target.profile(), error)
         );
     }
 
@@ -483,13 +466,13 @@ public class BackupsController {
         String question = backup.kind() == Kind.REPLACED_WORLD
                 ? "backups.delete.confirm.replaced" : "backups.delete.confirm";
         Path name = backup.file().getFileName();
-        if (context.dialogs().confirmIrreversible(
+        if (dialogs.confirmIrreversible(
                 texts.get(question, name, megabytes(backup.size())),
                 texts.get("backups.delete")
         )) {
             run(
                     target, Background.Load.LIGHT, "backups.deleting", () -> {
-                        WorldBackup.delete(target, backup.file());
+                        service.delete(target, backup);
                         return null;
                     }, result -> texts.get("backups.deleted", name)
             );
@@ -515,7 +498,7 @@ public class BackupsController {
         if (server == target) {
             message = texts.get(progressKey);
         }
-        context.background().run(
+        background.run(
                 load, target, work,
                 result -> {
                     finish(target, done.apply(result));
@@ -523,7 +506,7 @@ public class BackupsController {
                 },
                 error -> {
                     finish(target, "");
-                    context.dialogs().error(target.profile(), error);
+                    dialogs.error(target.profile(), error);
                 }
         ).onCanceled(() -> finish(target, ""));
         refreshState();

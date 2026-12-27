@@ -166,8 +166,9 @@ public class SpawnkeeperApplication extends Application {
         }
         Texts texts = new Texts(language);
         UiContext context = new UiContext(
-                runtime.configuration(), runtime.manager(), runtime.storage().serversDirectory(), runtime.catalog(),
-                runtime.mods(), background, texts, new Dialogs(stage, texts, themes),
+                runtime.configuration(), runtime.manager(), runtime.serverBackups(),
+                runtime.storage().serversDirectory(), runtime.catalog(), runtime.mods(), background, texts,
+                new Dialogs(stage, texts, themes),
                 uri -> getHostServices().showDocument(uri), this::changeLanguage, settings.shortcuts(),
                 shortcuts -> saveOrShowError(settings.withShortcuts(shortcuts)), settings.wrapLines(),
                 wrap -> saveOrShowError(settings.withWrapLines(wrap)), settings.showPlayers(),

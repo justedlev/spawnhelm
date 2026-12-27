@@ -52,6 +52,31 @@ All packages are inside `io.github.justedlev.spawnkeeper`:
 Only `ui` and `SpawnkeeperApplication` use JavaFX. The layouts and styles are in `src/main/resources/gui`,
 and the texts are in `src/main/resources/i18n`.
 
+### Services for the interface
+
+Controllers should show values, ask questions, and choose texts. What a user can do with a server belongs in a service
+without JavaFX, so that rules that protect a world can be tested without a window and cannot be forgotten by a caller.
+`ServerBackups` is the first one. A new service is a normal class in the package of its data, is created once in
+`ApplicationRuntime`, and reaches the controllers through `UiContext`. A controller that has moved keeps only the parts
+of `UiContext` that it uses. `Background`, dialogs, and texts stay in `ui`. Do not add an interface for a single
+implementation.
+
+The rest still uses `Server`, `ServerManager`, and files directly. Move one part at a time, in this order:
+
+1. **Starting and restarting.** `MainController` checks the folder, the port, and the EULA, and decides after the
+   questions whether a server may start. As with backups, these rules protect the server and are only tested with a
+   window.
+2. **Adding, removing, and deleting servers.** `MainController` gives a new server its port, and `SettingsController`
+   removes servers and deletes their files. `ServerManager` already contains most rules, so less is gained.
+3. **Settings and properties.** `SettingsController` and `PropertiesController` read and write files of the server. This
+   is mostly work with forms, so move only the reading and saving.
+4. **Export, import, and servers from a client.** `ServerTransfer` and `ClientImport` already do the work without a
+   window. The dialogs only choose the folder and pass on `ServerManager`.
+5. **Details on the dashboard.** `DetailsController` reads backups, sizes, and versions itself. It changes nothing, so
+   nothing is at risk.
+6. **State of the window in `UiContext`.** The shortcuts and the visible parts of the window with their methods for
+   saving are not services. Group them last, when it is clear what the controllers still need.
+
 ## Technical settings
 
 `Configuration` contains the technical settings, such as time limits and the addresses of the services. The defaults and
@@ -330,7 +355,7 @@ to `ApplicationRuntime`. Choose the `Load` of new work:
 - **Waiting.** Work above a limit waits in `Background` without a thread and begins in its order. It must not look like
   it is running, so show `work.waiting` while `Task.isWaiting` is true, and let the user cancel it. The tabs of a server
   find its waiting work with `Background.waiting`, also after another server or language was chosen. A restore that has
-  waited is refused if its server was started meanwhile, because the user agreed to replace an older world.
+  waited can be refused, see "Backups from the window" below.
 - **No deadlocks.** Work must never wait for other work in `Background`. Begin the next step in the action for the result.
 - **Exit.** Work with `FILES` that can run without an open dialog must reserve its server. Then something is reserved
   whenever such work waits, and `ExitSteps` asks before the window closes. If the user agrees, waiting work is canceled.
@@ -409,6 +434,20 @@ download, and an unfinished file is deleted. `Downloader` uses the HTTP client o
 [Decision 1](decisions/0001-http-transport.md) explains why, and compares it with Apache HttpClient. In tests,
 `FakeService` gives complete answers, and `SocketService` gives slow and incomplete ones. `DownloaderTest` uses it to
 check how downloads behave on a bad connection.
+
+**Backups from the window.** `ServerBackups` in `server` is everything that a user can do with the backups of a server:
+list, create, restore, and delete them, and change the schedule. It needs no window, and `ApplicationRuntime` creates it
+once.
+
+- **Who calls what.** `BackupsController` shows its values, asks the questions, and chooses the texts. It runs the
+  methods that block through `Background`, and uses neither `WorldBackup`, `ServerManager`, nor the methods of `Backups`.
+  `WorldBackup` stays the only way to back up and restore, and `BackupScheduler` uses it directly.
+- **State.** `ServerBackups.snapshot` reads no files, so the window can call it at every refresh. All its values belong to
+  the same server.
+- **Restoring.** The only way is `agreeToRestore`, which remembers the last start and the folder of the server. Call it
+  on the interface thread right after the user has answered the last question. Its result restores the backup later, and
+  refuses that if the server was started or got another folder meanwhile, because the user agreed to replace an older
+  world.
 
 **Backups of a running server.** `WorldBackup` turns automatic saving off, asks the server to save, and waits for its
 confirmation before it copies files. It turns saving on again even if the backup fails. If the server stops while files
