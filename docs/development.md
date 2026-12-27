@@ -350,9 +350,13 @@ error stream. Logback has no shutdown hook here, so that stopping the servers at
 libraries only go to the standard error stream.
 
 The user can change the name of the file with `logging.file-name`. `LogFileName` accepts only names that work on Windows
-and Linux and that nothing else uses. When Spawnkeeper begins to use another file in the data folder, add it to
-`AppStorage.isDataFile`, or the log could be written into it. `spawnkeeper.0.log` and `spawnkeeper.1.log` from version
-1.2.0 and earlier stay untouched.
+and Linux and that nothing else uses.
+
+**Folder of the log.** The log continues existing files and deletes old ones by their names, and Minecraft uses similar
+names. `LogFolder` therefore accepts `logs` only if it is new or empty, and then marks it with the empty file
+`.spawnkeeper-logs`. A folder without this mark, or with a server from the list, belongs to the user, and the log goes to
+`spawnkeeper-logs`. Do not guess from the names of the files whose folder it is. If neither can be used, there is no log
+file, and Spawnkeeper starts anyway. This does not depend on the logging library.
 
 When a file is full, or with the first message of a new day, it becomes an archive with a name such as
 `spawnkeeper-2026-01-15-0.log.gz`. The number starts at 0 each day. Logback renames the file and compresses it in the
@@ -416,12 +420,12 @@ in the list are only changed on the JavaFX thread.
 |---|---|---|
 | `servers.json`, `backups.json`, `spawnkeeper.lock` | `~/Spawnkeeper` | `data` |
 | `settings.json`, `spawnkeeper.properties` | The installation folder if it is writable, otherwise `~/Spawnkeeper` | `data` |
-| Log files | `~/.spawnkeeper` | `data` |
+| Log files | `~/Spawnkeeper/logs` | `data/logs` |
 
 The installation folder comes from `jpackage.app-path`. A development build has none. Whether it is writable is tested
 at every start by creating a file, because `Files.isWritable` is not reliable for folders on Windows. New servers are
-created in `~/Spawnkeeper` too, so `AppStorage.isReserved` refuses the names of these files and `logs`. If you add a file
-there, add it to `AppStorage.FILES`.
+created in `~/Spawnkeeper` too, so `AppStorage.isReserved` refuses the names of these files and of the log folders. If you
+add a file there, add it to `AppStorage.FILES`.
 
 **Moving files.** `DataMove` brings the files from `~/.spawnkeeper`, where version 1.2.0 and earlier kept them, and moves
 the settings when the installation folder becomes writable or read-only. `Startup` runs it after taking the lock and before
@@ -437,6 +441,10 @@ anything is loaded or logged. Losing the list of servers is the worst that can h
   If the installation folder is read-only, its settings can be those of an administrator and count last. A replaced file
   stays as `.old`, and unused settings of an older version stay where they are, with a note in the log.
 - **Lock of the old folder.** Older versions only know the lock there, so it is held during the move and then deleted.
+- **Old log files.** `LogFolder` deletes them by their exact names while their folder is locked, also in `data` of the
+  portable version. Version 1.2.0 could write `spawnkeeper.0.log` to `spawnkeeper.19.log`, and `spawnkeeper.0.log.lck`
+  stays after a crash. A failure is only noted in the log, and the next start tries again.
+- **Old folder.** It is deleted after the lock is released, and only if it is empty and not a link.
 - **Links.** The old folder can be a link to the new one. The same file is never "moved", because deleting the original
   would delete the only one.
 

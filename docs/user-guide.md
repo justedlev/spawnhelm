@@ -706,7 +706,7 @@ with the language. **Help** > **About Spawnkeeper** shows the version you have.
 | Settings of automatic backups | `Spawnkeeper` in your home folder | `data` in the Spawnkeeper folder |
 | Language, theme, and shortcuts | The installation folder, or `Spawnkeeper` in your home folder | `data` in the Spawnkeeper folder |
 | Technical settings, if you create the file | The installation folder, or `Spawnkeeper` in your home folder | `data` in the Spawnkeeper folder |
-| Log files of Spawnkeeper | `.spawnkeeper` in your home folder | `data` in the Spawnkeeper folder |
+| Log files of Spawnkeeper | `Spawnkeeper/logs` in your home folder | `data/logs` in the Spawnkeeper folder |
 | New servers, unless you choose another place | `Spawnkeeper` in your home folder | `servers` in the Spawnkeeper folder |
 | Backups | `backups` in the folder of each server | `backups` in the folder of each server |
 
@@ -725,12 +725,21 @@ folder if it can create files there, and otherwise in `Spawnkeeper` in your home
   then also delete your list of servers and the servers in it.
 
 **Names that servers cannot use.** Because new servers are created in the same folder as the list of servers, no server
-can have a folder there with the name `logs` or the name of one of these files.
+can have a folder there with the name `logs` or `spawnkeeper-logs`, or the name of one of these files.
+
+**If you already have a folder with the name `logs`.** Spawnkeeper never writes its log to a folder that already has other
+files, or that belongs to a server in the list. It then uses `spawnkeeper-logs` next to it. An empty file with the name
+`.spawnkeeper-logs` marks the folder of the log, so do not delete it while other files are there. If neither folder can be
+used, Spawnkeeper starts without a log file.
 
 ### Update from version 1.2.0 or earlier
 
 Until version 1.2.0, the installed version kept all of this in `.spawnkeeper` in your home folder. The first start of a
 newer version moves the files. You do not have to do anything, but close the old version first.
+
+The log files of the old version, `spawnkeeper.0.log`, `spawnkeeper.1.log`, and so on, are not moved but deleted, also in
+the portable version. If you need them for a report, copy them before the update. Afterwards, `.spawnkeeper` is deleted if
+it is empty. Your own files in it stay, and then the folder does too.
 
 **Do not open the old version again afterwards.** It starts with an empty list of servers, because it does not know the
 new folder. Your servers are still there, and the new version shows them. If you add servers in the old version, there
@@ -827,7 +836,8 @@ begins, Spawnkeeper compresses it into an archive, such as `spawnkeeper-2026-01-
 name shows the day of the messages, and a number that starts at 0 each day. Archives are deleted after 30 days, or
 earlier if all of them together are larger than 20 MB. This happens each time a new archive is created. If you do not
 use Spawnkeeper for more than a month, some old archives can stay, and you can delete them. In version 1.2.0 and
-earlier, the files were called `spawnkeeper.0.log` and `spawnkeeper.1.log`.
+earlier, the files were called `spawnkeeper.0.log` and `spawnkeeper.1.log`, and a newer version
+[deletes them](#update-from-version-120-or-earlier).
 
 To read an archive:
 

@@ -126,23 +126,26 @@ class SpawnkeeperApplicationTest {
     }
 
     /**
-     * The configuration is read from the old folder too, and the log continues in the same file.
+     * The configuration is read from the old folder too.
      */
     @Test
     void movesFilesOfOlderVersion() throws Exception {
         Path old = prepareOldFiles("console.lines=wrong\n");
         Files.writeString(old.resolve("servers.json"), "[]");
-        Files.writeString(old.resolve(LOG), "older line\n");
+        Files.writeString(old.resolve("spawnkeeper.0.log"), "older line\n");
         start(false);
         assertEquals(ObservedCopy.WINDOW, shown());
         finish();
-        assertEquals(Set.of(LOG), files(old).keySet());
+        assertFalse(Files.exists(old));
+        Path data = directory.resolve("home/Spawnkeeper");
         assertEquals(
-                Set.of("servers.json", "settings.json", "spawnkeeper.properties", "spawnkeeper.lock"),
-                files(directory.resolve("home/Spawnkeeper")).keySet()
+                Set.of(
+                        "servers.json", "settings.json", "spawnkeeper.properties", "spawnkeeper.lock",
+                        Path.of("logs", ".spawnkeeper-logs").toString(), Path.of("logs", LOG).toString()
+                ), files(data).keySet()
         );
-        String log = Files.readString(old.resolve(LOG));
-        assertTrue(log.startsWith("older line") && log.contains("console.lines must be"), log);
+        String log = Files.readString(data.resolve("logs").resolve(LOG));
+        assertTrue(log.contains("console.lines must be"), log);
     }
 
     @Test
@@ -161,7 +164,26 @@ class SpawnkeeperApplicationTest {
         finish();
         assertEquals("[]", Files.readString(old.resolve("servers.json")));
         assertEquals("[ ]", Files.readString(data.resolve("servers.json")));
-        assertFalse(Files.exists(old.resolve(LOG)));
+        assertFalse(Files.exists(data.resolve("logs")));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void startsWithoutFolderForLog(boolean portable) throws Exception {
+        AppStorage storage = storage(portable);
+        Path data = directory.resolve(portable ? "portable/data" : "home/Spawnkeeper");
+        Files.createDirectories(data);
+        // Files in place of the folders fail on every system, also for administrators.
+        Files.writeString(data.resolve("logs"), "file");
+        Files.writeString(data.resolve("spawnkeeper-logs"), "file");
+        Files.writeString(data.resolve("settings.json"), "{\"language\": \"en\", \"checkReleases\": false}");
+        start(portable);
+        assertEquals(ObservedCopy.WINDOW, shown());
+        finish();
+        assertTrue(errors().contains("The log file cannot be written"), errors());
+        assertEquals("file", Files.readString(data.resolve("logs")));
+        assertEquals("file", Files.readString(data.resolve("spawnkeeper-logs")));
+        assertDoesNotReserve(storage);
     }
 
     /**

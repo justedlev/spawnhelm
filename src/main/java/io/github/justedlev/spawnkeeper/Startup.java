@@ -5,6 +5,7 @@ import io.github.justedlev.spawnkeeper.files.LogSystem;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 
+import java.io.IOException;
 import java.util.List;
 
 /**
@@ -85,7 +86,13 @@ final class Startup implements AutoCloseable {
 
     private void startLog() {
         logging = true;
-        LogSystem.start(storage.logDirectory(), configuration());
+        try {
+            LogSystem.start(storage.logDirectory(), configuration());
+        } catch (IOException e) {
+            LogSystem.startConsole();
+            // The application works without the file, and the messages still go to the standard error stream.
+            LOG.warn("The log file cannot be written", e);
+        }
         // Only the packaged jar file knows its version.
         String version = Startup.class.getPackage().getImplementationVersion();
         LOG.info("Spawnkeeper " + (version == null ? "(development version)" : version) + " started, Java "
