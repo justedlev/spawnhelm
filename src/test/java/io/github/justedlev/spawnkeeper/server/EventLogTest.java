@@ -127,6 +127,38 @@ class EventLogTest {
         assertLogged("INFO", "ServerManager", "deleted with its files");
     }
 
+    @Test
+    void logsWhyServerIsNotRestarted() throws Exception {
+        server.start();
+        for (int crash = 1; crash <= 4; crash++) {
+            int restarts = crash - 1;
+            await(() -> server.process().automaticRestarts() == restarts);
+            awaitRunning();
+            server.process().send("crash");
+            int crashes = crash;
+            await(() -> server.process().crashes() == crashes);
+        }
+        assertEquals(ServerState.CRASHED, server.process().state());
+        assertLogged("INFO", "ServerProcess", "automatic restart 3 of 3");
+        assertLogged("INFO", "ServerProcess", "no automatic restart, too many crashes in a row");
+
+        server.start();
+        awaitRunning();
+        server.process().send("java.lang.UnsupportedClassVersionError");
+        server.process().send("ignore saves");
+        assertFalse(server.process().save(Duration.ofMillis(100)));
+        assertLogged("DEBUG", "ServerProcess", "did not confirm that its world is saved");
+        server.process().send("crash");
+        await(() -> server.process().state() == ServerState.CRASHED);
+        assertLogged("WARN", "ServerProcess", "crashed, exit code 3, needs a newer Java");
+        assertEquals(1, count("too many crashes in a row"));
+
+        server.start();
+        awaitRunning();
+        server.process().kill();
+        assertLogged("INFO", "ServerProcess", "forced to stop");
+    }
+
     /**
      * Their work runs on the same thread of a pool and, for the output, on threads of their own.
      */

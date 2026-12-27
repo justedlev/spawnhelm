@@ -5,6 +5,7 @@ import io.github.justedlev.spawnkeeper.UserException;
 import io.github.justedlev.spawnkeeper.files.Backups;
 import io.github.justedlev.spawnkeeper.files.Eula;
 import io.github.justedlev.spawnkeeper.model.ServerProfile;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -13,10 +14,13 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.io.ByteArrayInputStream;
 import java.io.FilterOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.SequenceInputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -30,6 +34,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -522,7 +527,19 @@ class ServerProcessTest {
     @Test
     void reportsFailedWriteAndGoesOn() throws Exception {
         AtomicBoolean broken = new AtomicBoolean(true);
-        server.process().setLauncher(builder -> new BrokenInput(builder.start(), broken));
+        server.process().setLauncher(builder -> {
+            Process process = builder.start();
+            OutputStream output = new FilterOutputStream(process.getOutputStream()) {
+                @Override
+                public void write(byte[] bytes) throws IOException {
+                    if (broken.get()) {
+                        throw new IOException("Broken for the test");
+                    }
+                    out.write(bytes);
+                }
+            };
+            return new ChangedProcess(process, process.getInputStream(), output);
+        });
         server.start();
         awaitState(ServerState.RUNNING);
         assertFalse(server.process().save(Duration.ofMillis(200)));
@@ -766,6 +783,214 @@ class ServerProcessTest {
         await(() -> launches() == 2 && server.process().state() == ServerState.RUNNING);
     }
 
+    @Test
+    void countsRestartsFromBeginningAfterStableTime() throws Exception {
+        ServerSettings defaults = Configuration.defaults().servers();
+        // Every uptime is longer than this.
+        server = new Server(
+                profile(true),
+                new ServerSettings(defaults.saveTimeout(), 1, Duration.ZERO, defaults.consoleLines())
+        );
+        server.start();
+        for (int launch = 1; launch <= 3; launch++) {
+            int expected = launch;
+            await(() -> launches() == expected && server.process().state() == ServerState.RUNNING);
+            server.process().send("crash");
+        }
+        await(() -> launches() == 4 && server.process().state() == ServerState.RUNNING);
+        assertEquals(3, server.process().crashes());
+        assertEquals(3, server.process().automaticRestarts());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"end", "stop", "kill"})
+    void restartsAutomaticallyOnlyAfterCrash(String action) throws Exception {
+        server = new Server(profile(true), Configuration.defaults().servers());
+        server.start();
+        awaitState(ServerState.RUNNING);
+        switch (action) {
+            // The server ends itself with the exit code 0.
+            case "end" -> server.process().send("stop");
+            case "stop" -> {
+                server.process().send("ignore stop");
+                server.process().stop();
+                // An error while stopping is not a crash.
+                server.process().send("crash");
+            }
+            default -> server.process().kill();
+        }
+        // It would be STARTING at once if a restart followed.
+        await(() -> server.process().state() != ServerState.RUNNING
+                && server.process().state() != ServerState.STOPPING);
+        assertEquals(ServerState.STOPPED, server.process().state());
+        assertEquals(action.equals("stop"), log().contains("[Spawnkeeper] Exit code: 3"));
+        assertEquals(1, launches());
+        assertEquals(0, server.process().crashes());
+        assertEquals(0, server.process().automaticRestarts());
+    }
+
+    @Test
+    void doesNotRestartWithOldJava() throws Exception {
+        server = new Server(profile(true), Configuration.defaults().servers());
+        server.start();
+        awaitState(ServerState.RUNNING);
+        server.process().send("java.lang.UnsupportedClassVersionError");
+        server.process().send("crash");
+        await(() -> server.process().crashes() == 1);
+        assertEquals(ServerState.CRASHED, server.process().state());
+        assertTrue(server.process().needsNewerJava());
+        Instant first = server.process().lastStart().orElseThrow();
+
+        try (BlockedLaunch launch = new BlockedLaunch(server)) {
+            var start = startInBackground();
+            launch.awaitReached();
+            // Both are still about the last process, because there is no new one yet.
+            assertTrue(server.process().needsNewerJava());
+            assertEquals(Optional.of(first), server.process().lastStart());
+            assertEquals(Duration.ZERO, server.process().uptime());
+            launch.close();
+            start.get();
+        }
+        assertFalse(server.process().needsNewerJava());
+        assertTrue(server.process().lastStart().orElseThrow().isAfter(first));
+        awaitState(ServerState.RUNNING);
+    }
+
+    @Test
+    void restartAfterKillUsesNewProfile() throws Exception {
+        server.start();
+        awaitState(ServerState.RUNNING);
+        ServerProfile old = server.profile();
+        synchronized (server.process()) {
+            server.process().kill();
+            server.process().restart(new ServerProfile(
+                    old.id(), old.name(), old.directory(), old.jarName(),
+                    512, 600, "", "", "", false, false, false
+            ));
+        }
+        await(() -> launches() == 2 && server.process().state() == ServerState.RUNNING);
+        assertEquals(1, log().stream().filter(line -> line.contains("-Xmx600M")).count());
+    }
+
+    @Test
+    void failedLaunchReturnsToCrashedState() throws Exception {
+        server.start();
+        awaitState(ServerState.RUNNING);
+        server.process().send("crash");
+        awaitState(ServerState.CRASHED);
+        try (BlockedLaunch launch = new BlockedLaunch(server)) {
+            var start = startInBackground();
+            launch.awaitReached();
+            server.process().stop();
+            launch.fail();
+            assertThrows(ExecutionException.class, start::get);
+        }
+        assertEquals(ServerState.CRASHED, server.process().state());
+        server.process().setLauncher(ProcessBuilder::start);
+        server.start();
+        awaitState(ServerState.RUNNING);
+        assertEquals(1, server.process().crashes());
+    }
+
+    @Test
+    void saveEndsWithItsProcess() throws Exception {
+        server.start();
+        awaitState(ServerState.RUNNING);
+        var save = saveInBackground();
+        server.process().send("crash");
+        assertFalse(save.get(15, TimeUnit.SECONDS));
+        assertEquals(ServerState.CRASHED, server.process().state());
+    }
+
+    /**
+     * The end of the process and the beginning of the restart are one step, so the save never sees a stopped server.
+     */
+    @Test
+    void saveEndsWithItsProcessBeforeRestart() throws Exception {
+        server = new Server(profile(true), Configuration.defaults().servers());
+        server.start();
+        awaitState(ServerState.RUNNING);
+        var save = saveInBackground();
+        try (BlockedLaunch launch = new BlockedLaunch(server)) {
+            server.process().send("crash");
+            launch.awaitReached();
+            assertFalse(save.get(15, TimeUnit.SECONDS));
+            assertEquals(ServerState.STARTING, server.process().state());
+        }
+    }
+
+    @Test
+    void nextProcessDoesNotConfirmEarlierSave() throws Exception {
+        server = new Server(profile(true), Configuration.defaults().servers());
+        server.start();
+        awaitState(ServerState.RUNNING);
+        var save = saveInBackground();
+        server.process().send("crash");
+        await(() -> launches() == 2 && server.process().state() == ServerState.RUNNING);
+        server.process().send("save-all flush");
+        await(() -> log().stream().anyMatch(LogEvents::isSaved));
+        assertFalse(save.get(15, TimeUnit.SECONDS));
+        assertTrue(server.process().save(Duration.ofSeconds(20)));
+    }
+
+    /**
+     * Begins a save that the server does not confirm.
+     */
+    private CompletableFuture<Boolean> saveInBackground() throws InterruptedException {
+        server.process().send("ignore saves");
+        var save = CompletableFuture.supplyAsync(() -> {
+            try {
+                return server.process().save(Duration.ofMinutes(1));
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+        }, task -> new Thread(task).start());
+        await(() -> log().contains("> save-all flush"));
+        return save;
+    }
+
+    /**
+     * The output of a process can be read later than its end. Until then, there is no next process that it could change.
+     */
+    @Test
+    void lateOutputNeverReachesNextProcess() throws Exception {
+        CountDownLatch finish = new CountDownLatch(1);
+        AtomicReference<Process> process = new AtomicReference<>();
+        InputStream late = new ByteArrayInputStream("""
+                [12:00:03] [Server thread/INFO]: Steve joined the game
+                java.lang.UnsupportedClassVersionError
+                """.getBytes(StandardCharsets.UTF_8)) {
+            @Override
+            public synchronized int read(byte[] bytes, int offset, int length) {
+                await(finish);
+                return super.read(bytes, offset, length);
+            }
+        };
+        server.process().setLauncher(builder -> {
+            process.set(builder.start());
+            return new ChangedProcess(
+                    process.get(), new SequenceInputStream(process.get().getInputStream(), late),
+                    process.get().getOutputStream()
+            );
+        });
+        server.start();
+        awaitState(ServerState.RUNNING);
+        server.process().kill();
+        process.get().waitFor();
+        assertEquals(ServerState.STOPPING, server.process().state());
+        assertEquals("error.server.running", assertThrows(UserException.class, server::start).key());
+
+        server.process().setLauncher(ProcessBuilder::start);
+        finish.countDown();
+        awaitState(ServerState.STOPPED);
+        assertTrue(server.process().needsNewerJava());
+        assertEquals(List.of(), server.process().players());
+        server.start();
+        awaitState(ServerState.RUNNING);
+        assertFalse(server.process().needsNewerJava());
+        assertEquals(List.of(), server.process().players());
+    }
+
     private CompletableFuture<Void> startInBackground() {
         return CompletableFuture.runAsync(() -> {
             try {
@@ -790,25 +1015,14 @@ class ServerProcessTest {
     }
 
     /**
-     * A process whose input can be broken, although it runs.
+     * A process with other streams.
      */
-    private static final class BrokenInput extends Process {
+    @RequiredArgsConstructor
+    private static final class ChangedProcess extends Process {
 
         private final Process process;
+        private final InputStream input;
         private final OutputStream output;
-
-        private BrokenInput(Process process, AtomicBoolean broken) {
-            this.process = process;
-            output = new FilterOutputStream(process.getOutputStream()) {
-                @Override
-                public void write(byte[] bytes) throws IOException {
-                    if (broken.get()) {
-                        throw new IOException("Broken for the test");
-                    }
-                    out.write(bytes);
-                }
-            };
-        }
 
         @Override
         public OutputStream getOutputStream() {
@@ -817,7 +1031,7 @@ class ServerProcessTest {
 
         @Override
         public InputStream getInputStream() {
-            return process.getInputStream();
+            return input;
         }
 
         @Override
