@@ -110,6 +110,13 @@ class ServerArchiveTest {
     }
 
     @Test
+    void importsArchiveOfSpawnkeeper() throws Exception {
+        zip(Map.of("spawnkeeper-server.json", SETTINGS, "server/server.jar", "jar"));
+        ServerArchive.read(target).unpack(imported, IGNORED);
+        assertEquals("jar", Files.readString(imported.resolve("server.jar")));
+    }
+
+    @Test
     void leavesOutPathsOfThisComputer() throws Exception {
         export(NOTHING_ELSE);
         ServerArchive archive = ServerArchive.read(target);
@@ -455,7 +462,7 @@ class ServerArchiveTest {
      */
     private void zip(Map<String, String> files) throws IOException {
         List<String> names = files.keySet().stream()
-                .sorted((a, b) -> Boolean.compare(b.equals(ServerArchive.SETTINGS), a.equals(ServerArchive.SETTINGS)))
+                .sorted((a, b) -> Boolean.compare(b.endsWith("-server.json"), a.endsWith("-server.json")))
                 .toList();
         try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(target))) {
             for (String name : names) {

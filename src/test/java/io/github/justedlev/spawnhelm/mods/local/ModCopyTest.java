@@ -50,6 +50,7 @@ class ModCopyTest {
         List<ModFile> mods = List.of(mod("a"), mod("b"));
         Map<String, String> before = content(client);
         write(directory.resolve("server/mods/.spawnhelm-0.part"), "left by a power failure");
+        write(directory.resolve("server/mods/.spawnkeeper-1.part"), "left by a power failure");
 
         ModCopy.Result result = ModCopy.copy(server, mods);
         assertEquals(mods, result.copied());

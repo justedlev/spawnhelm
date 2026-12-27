@@ -29,6 +29,10 @@ public final class ModCopy {
      * Mod loaders only read files that end with .jar, so an unfinished copy is never loaded.
      */
     private static final String PREFIX = ".spawnhelm-";
+    /**
+     * From version 1.2.0 and earlier, when the application was called Spawnkeeper.
+     */
+    private static final String OLD_PREFIX = ".spawnkeeper-";
     private static final String SUFFIX = ".part";
 
     /**
@@ -119,7 +123,9 @@ public final class ModCopy {
      * Deletes parts of a copy that was cut off, for example by a power failure.
      */
     private static void deleteLeftovers(Path directory) throws IOException {
-        try (DirectoryStream<Path> parts = Files.newDirectoryStream(directory, PREFIX + "*" + SUFFIX)) {
+        try (DirectoryStream<Path> parts = Files.newDirectoryStream(
+                directory, "{" + PREFIX + "," + OLD_PREFIX + "}*" + SUFFIX
+        )) {
             for (Path part : parts) {
                 Files.deleteIfExists(part);
             }

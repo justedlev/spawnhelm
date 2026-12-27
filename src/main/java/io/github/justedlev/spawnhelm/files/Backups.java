@@ -63,6 +63,10 @@ public final class Backups {
     private static final Pattern GENERATED = Pattern.compile("(?:" + MANUAL_PREFIX + "|" + AUTOMATIC_PREFIX + "|"
             + REPLACED_PREFIX + ")\\d{4}-\\d\\d-\\d\\d_\\d\\d-\\d\\d-\\d\\d(?:-\\d+)?(?:\\.zip)?");
     private static final String EXTRACTED_PREFIX = ".spawnhelm-restore-";
+    /**
+     * From version 1.2.0 and earlier, when the application was called Spawnkeeper.
+     */
+    private static final String OLD_EXTRACTED_PREFIX = ".spawnkeeper-restore-";
     private static final Pattern UNFINISHED_BACKUP =
             Pattern.compile("(world|auto)-\\d{4}-\\d\\d-\\d\\d_\\d\\d-\\d\\d-\\d\\d(-\\d+)?\\.zip\\.tmp");
 
@@ -544,7 +548,8 @@ public final class Backups {
         try (Stream<Path> files = Files.list(directory)) {
             leftovers = files.filter(file -> {
                 String name = file.getFileName().toString();
-                return name.startsWith(EXTRACTED_PREFIX) || UNFINISHED_BACKUP.matcher(name).matches();
+                return name.startsWith(EXTRACTED_PREFIX) || name.startsWith(OLD_EXTRACTED_PREFIX)
+                        || UNFINISHED_BACKUP.matcher(name).matches();
             }).toList();
         }
         for (Path leftover : leftovers) {

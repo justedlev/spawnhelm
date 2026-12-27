@@ -50,6 +50,10 @@ public record ServerArchive(Path file, Settings settings, int entries, long size
      */
     static final int FORMAT = 1;
     static final String SETTINGS = "spawnhelm-server.json";
+    /**
+     * The name in files from version 1.2.0 and earlier, when the application was called Spawnkeeper.
+     */
+    private static final String OLD_SETTINGS = "spawnkeeper-server.json";
     static final String FILES = "server/";
     private static final String LOGS = "logs";
     private static final int MAX_SETTINGS_SIZE = 1024 * 1024;
@@ -231,7 +235,7 @@ public record ServerArchive(Path file, Settings settings, int entries, long size
     }
 
     private static boolean isSettings(ZipEntry entry) {
-        return entry != null && entry.getName().equals(SETTINGS);
+        return entry != null && List.of(SETTINGS, OLD_SETTINGS).contains(entry.getName());
     }
 
     /**
