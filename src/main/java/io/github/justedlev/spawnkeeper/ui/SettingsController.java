@@ -238,12 +238,24 @@ public class SettingsController {
             chooser.setInitialFileName(onWindows ? "start.cmd" : "start.sh");
             File file = chooser.showSaveDialog(context.dialogs().owner());
             if (file != null) {
-                StartScript.write(profile, file.toPath());
-                status.setText(texts.get("settings.script.saved", file.getName()));
+                writeScript(server, profile, file);
             }
-        } catch (UserException | IOException e) {
+        } catch (UserException e) {
             context.dialogs().error(server.profile(), e);
         }
+    }
+
+    private void writeScript(Server target, ServerProfile profile, File file) {
+        context.background().run(
+                () -> {
+                    StartScript.write(profile, file.toPath());
+                    return null;
+                }, result -> {
+                    if (server == target) {
+                        status.setText(texts.get("settings.script.saved", file.getName()));
+                    }
+                }, error -> context.dialogs().error(profile, error)
+        );
     }
 
     @FXML

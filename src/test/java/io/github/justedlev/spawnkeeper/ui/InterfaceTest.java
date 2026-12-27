@@ -11,6 +11,7 @@ import io.github.justedlev.spawnkeeper.model.BackupSchedule;
 import io.github.justedlev.spawnkeeper.model.BackupSchedule.Mode;
 import io.github.justedlev.spawnkeeper.model.ServerProfile;
 import io.github.justedlev.spawnkeeper.model.Theme;
+import io.github.justedlev.spawnkeeper.server.BlockedLaunch;
 import io.github.justedlev.spawnkeeper.server.FakeServer;
 import io.github.justedlev.spawnkeeper.server.PlayerAddress;
 import io.github.justedlev.spawnkeeper.server.Server;
@@ -907,6 +908,168 @@ class InterfaceTest {
 
             window.click("stopButton");
             assertStopped(window, texts);
+        }
+    }
+
+    /**
+     * Every call of the window waits for the interface thread, so this fails if a launch blocks it.
+     */
+    @Test
+    void windowStaysUsableDuringLaunch() throws Exception {
+        Texts texts = new Texts("en");
+        try (TestWindow window = open("en", "First", "Second")) {
+            Server first = selected(window);
+            try (BlockedLaunch launch = new BlockedLaunch(first)) {
+                window.click("dashboardButton");
+                // Both clicks before anything else can happen.
+                TestWindow.onInterface(() -> {
+                    window.main().start();
+                    window.main().start();
+                    return null;
+                });
+                launch.awaitReached();
+                window.awaitText("stateLabel", texts.get("state.STARTING"));
+                window.awaitHidden("startButton");
+                assertTrue(window.isMenuItemDisabled("start"));
+                assertTrue(window.isDisabled("restartButton"));
+                assertTrue(window.isMenuItemDisabled("restart"));
+                assertFalse(window.isDisabled("stopButton"));
+                assertTrue(window.isDisabled("deleteServerButton"));
+
+                window.selectServer("Second");
+                window.awaitText("serverName", "Second");
+                window.awaitText("stateLabel", texts.get("state.STOPPED"));
+                launch.close();
+                TestWindow.awaitTrue(
+                        "The server does not run", () -> first.process().state() == ServerState.RUNNING);
+                // Its window has seen the end of the launch when another restart is possible.
+                window.rightClickServer("First");
+                TestWindow.awaitTrue(
+                        "The start has not ended", () -> !TestWindow.isServerMenuItemDisabled("restart"));
+                hideServerMenu();
+            }
+            // The console of another server must not open.
+            assertTrue(window.isShown("overview"));
+            window.awaitText("serverName", "Second");
+            window.selectServer("First");
+            window.awaitText("stateLabel", texts.get("state.RUNNING"));
+            assertFalse(window.isDisabled("restartButton"));
+        }
+    }
+
+    @Test
+    void stopsServerDuringLaunch() throws Exception {
+        Texts texts = new Texts("en");
+        try (TestWindow window = open("en", "First")) {
+            Server server = selected(window);
+            try (BlockedLaunch launch = new BlockedLaunch(server)) {
+                window.click("startButton");
+                launch.awaitReached();
+                window.click("stopButton");
+                window.awaitText("stateLabel", texts.get("state.STOPPING"));
+                window.await("killButton", Node.class, button -> true);
+                window.fireMenuItem("kill");
+                TestWindow.answer("Spawnkeeper", texts.get("action.kill"));
+                assertEquals(ServerState.STOPPING, server.process().state());
+                launch.close();
+                assertStopped(window, texts);
+            }
+        }
+    }
+
+    @Test
+    void windowStaysUsableWhileServerIgnoresInput() throws Exception {
+        Texts texts = new Texts("en");
+        try (TestWindow window = open("en", "First", "Second")) {
+            window.click("startButton");
+            window.awaitText("stateLabel", texts.get("state.RUNNING"));
+            window.type("command", "ignore input");
+            window.click("sendButton");
+            selected(window).process().send(FakeServer.LARGE_COMMAND);
+            window.type("command", "say hello");
+            window.click("sendButton");
+            awaitLine(window, "> say hello");
+            window.selectServer("Second");
+            window.awaitText("serverName", "Second");
+            window.selectServer("First");
+            window.awaitText("stateLabel", texts.get("state.RUNNING"));
+
+            window.click("stopButton");
+            window.awaitText("stateLabel", texts.get("state.STOPPING"));
+            window.await("killButton", Node.class, button -> true);
+            window.fireMenuItem("kill");
+            TestWindow.answer("Spawnkeeper", texts.get("action.kill"));
+            assertStopped(window, texts);
+        }
+    }
+
+    /**
+     * The error comes after the window was replaced, and still tells to which server it belongs.
+     */
+    @Test
+    void launchGoesOnAfterChangeOfLanguage() throws Exception {
+        Texts texts = new Texts("en");
+        Texts russian = new Texts("ru");
+        try (TestWindow window = open("en", "First")) {
+            Server server = selected(window);
+            try (BlockedLaunch launch = new BlockedLaunch(server)) {
+                window.click("startButton");
+                launch.awaitReached();
+                var language = window.menuItem(item -> Texts.languages().get("ru").equals(item.getText()));
+                TestWindow.onInterface(() -> {
+                    language.fire();
+                    return null;
+                });
+                window.awaitText("stateLabel", russian.get("state.STARTING"));
+                launch.fail();
+                String message = TestWindow.readAndAnswer(texts.get("error.title"), texts.get("action.close"));
+                assertTrue(message.startsWith("\"First\": "), message);
+                assertStopped(window, russian);
+            }
+        }
+    }
+
+    @Test
+    void asksOnceForPortAndAgreement() throws Exception {
+        Texts texts = new Texts("en");
+        try (TestWindow window = open("en", "First", "Second")) {
+            window.click("startButton");
+            window.awaitText("stateLabel", texts.get("state.RUNNING"));
+            Path second = servers.resolve("Second");
+            Eula.setAccepted(second, false);
+            window.selectServer("Second");
+            window.awaitText("serverName", "Second");
+
+            // Both servers have the default port.
+            window.click("startButton");
+            TestWindow.answer("Spawnkeeper", texts.get("action.cancel"));
+            window.await("startButton", Node.class, button -> !button.isDisabled());
+            window.click("startButton");
+            TestWindow.answer("Spawnkeeper", texts.get("port.start"));
+            TestWindow.answer(texts.get("eula.title"), texts.get("action.cancel"));
+            window.await("startButton", Node.class, button -> !button.isDisabled());
+            assertFalse(Eula.isAccepted(second));
+            window.awaitText("stateLabel", texts.get("state.STOPPED"));
+
+            window.click("startButton");
+            TestWindow.answer("Spawnkeeper", texts.get("port.start"));
+            TestWindow.answer(texts.get("eula.title"), texts.get("eula.accept"));
+            window.awaitText("stateLabel", texts.get("state.RUNNING"));
+            assertTrue(Eula.isAccepted(second));
+
+            window.click("restartButton");
+            TestWindow.answer("Spawnkeeper", texts.get("action.cancel"));
+            window.await("restartButton", Node.class, button -> !button.isDisabled());
+            assertEquals(ServerState.RUNNING, selected(window).process().state());
+
+            // The answer about the port comes after the server was asked to stop.
+            TestWindow.onInterface(() -> {
+                window.main().restart();
+                window.main().stop();
+                return null;
+            });
+            assertStopped(window, texts);
+            assertFalse(selected(window).process().state().isActive());
         }
     }
 
@@ -3471,11 +3634,12 @@ class InterfaceTest {
 
     private static void assertStopped(TestWindow window, Texts texts) throws Exception {
         window.awaitText("stateLabel", texts.get("state.STOPPED"));
+        // The menu can have read the state shortly before the label, and follows with the next refresh.
+        TestWindow.awaitTrue("The server cannot be started", () -> !window.isMenuItemDisabled("start"));
         assertFalse(window.isDisabled("startButton"));
         for (String button : List.of("stopButton", "restartButton", "killButton")) {
             assertFalse(window.isShown(button), button);
         }
-        assertFalse(window.isMenuItemDisabled("start"));
         assertTrue(window.isMenuItemDisabled("stop"));
         assertTrue(window.isMenuItemDisabled("restart"));
         assertFalse(window.isMenuItemDisabled("removeServer"));

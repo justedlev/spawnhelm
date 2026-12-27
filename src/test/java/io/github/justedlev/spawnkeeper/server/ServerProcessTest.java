@@ -10,19 +10,33 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
+import java.io.FilterOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -425,5 +439,410 @@ class ServerProcessTest {
         assertEquals("error.backup.interrupted", backup.get().key());
         assertEquals(List.of(), Backups.list(directory));
         assertFalse(server.isBusy());
+    }
+
+    /**
+     * The window calls these methods, so they must return although nothing reads the input of the server. The output is
+     * still read, or the server could block as well and never read its input again.
+     */
+    @Test
+    void blockedWriteBlocksNothingElse() throws Exception {
+        server.start();
+        awaitState(ServerState.RUNNING);
+        server.process().send("only write");
+        server.process().send(FakeServer.LARGE_COMMAND);
+        await(() -> log().stream().anyMatch(LogEvents::isSaved));
+        long position = server.process().log().position();
+        await(() -> server.process().log().position() > position + 100);
+        assertEquals(ServerState.RUNNING, server.process().state());
+        server.process().send("list");
+        // The server confirms a save all the time, but has not read this command.
+        assertFalse(server.process().save(Duration.ofMillis(200)));
+        server.process().stop();
+        assertEquals(ServerState.STOPPING, server.process().state());
+        server.process().kill();
+        awaitState(ServerState.STOPPED);
+        awaitInputThreadsEnd();
+    }
+
+    @Test
+    void writesCommandsInOrder() throws Exception {
+        Path end = directory.resolve("end");
+        server.start();
+        awaitState(ServerState.RUNNING);
+        server.process().send("pause " + end);
+        await(() -> log().contains("Paused"));
+        server.process().send(FakeServer.LARGE_COMMAND);
+        List<String> commands = IntStream.range(0, 50).mapToObj(i -> "say " + i).toList();
+        commands.forEach(server.process()::send);
+        server.process().stop();
+        // Too late, because the server ends before it reads this.
+        server.process().send("say late");
+        assertFalse(log().stream().anyMatch(line -> line.endsWith("INFO]: say 0")));
+
+        Files.createFile(end);
+        awaitState(ServerState.STOPPED);
+        List<String> lines = log();
+        assertTrue(lines.contains("Large command: " + FakeServer.LARGE_COMMAND.length()));
+        assertEquals(
+                commands, lines.stream()
+                        .filter(line -> line.contains("INFO]: say "))
+                        .map(line -> line.substring(line.indexOf("say ")))
+                        .toList()
+        );
+        List<String> expected = new ArrayList<>(commands);
+        expected.add("stop");
+        expected.add("say late");
+        assertEquals(
+                expected, lines.stream()
+                        .filter(line -> line.startsWith("> say") || line.equals("> stop"))
+                        .map(line -> line.substring(2))
+                        .toList()
+        );
+        assertTrue(lines.contains("[Spawnkeeper] Exit code: 0"));
+    }
+
+    @Test
+    void commandsNeverReachNextProcess() throws Exception {
+        server.start();
+        awaitState(ServerState.RUNNING);
+        server.process().send("ignore input");
+        await(() -> log().contains("Ignoring input"));
+        server.process().send(FakeServer.LARGE_COMMAND);
+        server.process().send("say old");
+        server.process().kill();
+        awaitState(ServerState.STOPPED);
+        server.start();
+        awaitState(ServerState.RUNNING);
+        server.process().send("say new");
+        await(() -> log().stream().anyMatch(line -> line.endsWith("INFO]: say new")));
+        assertFalse(log().stream().anyMatch(line -> line.endsWith("INFO]: say old")));
+    }
+
+    @Test
+    void reportsFailedWriteAndGoesOn() throws Exception {
+        AtomicBoolean broken = new AtomicBoolean(true);
+        server.process().setLauncher(builder -> new BrokenInput(builder.start(), broken));
+        server.start();
+        awaitState(ServerState.RUNNING);
+        assertFalse(server.process().save(Duration.ofMillis(200)));
+        await(() -> log().contains("[Spawnkeeper] Broken for the test"));
+        assertEquals(ServerState.RUNNING, server.process().state());
+        broken.set(false);
+        assertTrue(server.process().save(Duration.ofSeconds(20)));
+        server.process().stop();
+        awaitState(ServerState.STOPPED);
+    }
+
+    @Test
+    void startsOnlyOneProcess() throws Exception {
+        AtomicInteger processes = new AtomicInteger();
+        server.process().setLauncher(builder -> {
+            processes.incrementAndGet();
+            return builder.start();
+        });
+        CountDownLatch begin = new CountDownLatch(1);
+        List<CompletableFuture<String>> starts = Stream.generate(() -> CompletableFuture.supplyAsync(() -> {
+            try {
+                begin.await();
+                server.start();
+                return "started";
+            } catch (UserException e) {
+                return e.key();
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        }, task -> new Thread(task).start())).limit(8).toList();
+        begin.countDown();
+        List<String> results = new ArrayList<>();
+        for (CompletableFuture<String> start : starts) {
+            results.add(start.get());
+        }
+        assertEquals(1, results.stream().filter("started"::equals).count());
+        assertEquals(7, results.stream().filter("error.server.running"::equals).count());
+        assertEquals(1, processes.get());
+    }
+
+    @Test
+    void launchInProgressCountsAsActive() throws Exception {
+        try (BlockedLaunch launch = new BlockedLaunch(server)) {
+            var start = startInBackground();
+            launch.awaitReached();
+            assertEquals(ServerState.STARTING, server.process().state());
+            assertEquals(Duration.ZERO, server.process().uptime());
+            assertEquals(Optional.empty(), server.process().lastStart());
+            // Another server that is about to start must find it.
+            assertEquals(Optional.of(ServerAddress.of(directory)), server.process().address());
+            assertEquals("error.server.running", assertThrows(UserException.class, server::start).key());
+            assertEquals(
+                    "error.server.running",
+                    assertThrows(UserException.class, () -> server.whileStopped(() -> null)).key()
+            );
+            assertEquals(
+                    "error.backup.running",
+                    assertThrows(UserException.class, () -> server.process().reserve(true)).key()
+            );
+            assertEquals(
+                    "error.backup.busy", assertThrows(UserException.class, () -> WorldBackup.create(server)).key()
+            );
+            assertFalse(server.process().reserveRunning());
+            assertFalse(server.isBusy());
+            server.process().send("say early");
+            launch.close();
+            start.get();
+        }
+        await(() -> log().stream().anyMatch(line -> line.endsWith("INFO]: say early")));
+        assertEquals(ServerState.RUNNING, server.process().state());
+    }
+
+    @Test
+    void stopDuringLaunchIsDelivered() throws Exception {
+        try (BlockedLaunch launch = new BlockedLaunch(server)) {
+            var start = startInBackground();
+            launch.awaitReached();
+            server.process().stop();
+            assertEquals(ServerState.STOPPING, server.process().state());
+            launch.close();
+            start.get();
+        }
+        awaitState(ServerState.STOPPED);
+        assertTrue(log().contains("[Spawnkeeper] Exit code: 0"));
+        assertEquals(1, launches());
+    }
+
+    @Test
+    void killDuringLaunchEndsNewProcess() throws Exception {
+        AtomicReference<Process> process = new AtomicReference<>();
+        CountDownLatch reached = new CountDownLatch(1);
+        CountDownLatch finish = new CountDownLatch(1);
+        server.process().setLauncher(builder -> {
+            process.set(builder.start());
+            reached.countDown();
+            await(finish);
+            return process.get();
+        });
+        var start = startInBackground();
+        reached.await();
+        server.process().kill();
+        // Another start could otherwise create a second process.
+        assertEquals("error.server.running", assertThrows(UserException.class, server::start).key());
+        finish.countDown();
+        start.get();
+        awaitState(ServerState.STOPPED);
+        assertFalse(process.get().isAlive());
+        assertEquals(0, server.process().crashes());
+    }
+
+    @Test
+    void restartDuringLaunchLaunchesAgain() throws Exception {
+        try (BlockedLaunch launch = new BlockedLaunch(server)) {
+            var start = startInBackground();
+            launch.awaitReached();
+            server.restart();
+            launch.close();
+            start.get();
+        }
+        await(() -> launches() == 2 && server.process().state() == ServerState.RUNNING);
+    }
+
+    /**
+     * The process is not created anymore if the server was asked to stop before. A launch that was faster than this
+     * thread is ended and tried again.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"stop", "kill", "restart"})
+    void cancelsLaunchBeforeProcessExists(String action) throws Exception {
+        AtomicInteger processes = new AtomicInteger();
+        server.process().setLauncher(builder -> {
+            processes.incrementAndGet();
+            return builder.start();
+        });
+        while (!log().contains("[Spawnkeeper] Start canceled")) {
+            server.process().kill();
+            awaitState(ServerState.STOPPED);
+            processes.set(0);
+            var start = startInBackground();
+            while (server.process().state() == ServerState.STOPPED && !start.isDone()) {
+                Thread.onSpinWait();
+            }
+            switch (action) {
+                case "stop" -> server.process().stop();
+                case "kill" -> server.process().kill();
+                default -> server.restart();
+            }
+            start.get();
+        }
+        if (action.equals("restart")) {
+            awaitState(ServerState.RUNNING);
+            assertEquals(1, processes.get());
+        } else {
+            assertEquals(ServerState.STOPPED, server.process().state());
+            assertEquals(0, processes.get());
+        }
+    }
+
+    @Test
+    void restartDuringStopStartsAgain() throws Exception {
+        Path end = directory.resolve("end");
+        server.start();
+        awaitState(ServerState.RUNNING);
+        server.process().send("pause " + end);
+        await(() -> log().contains("Paused"));
+        server.process().stop();
+        server.restart();
+        server.restart();
+        Files.createFile(end);
+        await(() -> launches() == 2 && server.process().state() == ServerState.RUNNING);
+        assertEquals(1, log().stream().filter("> stop"::equals).count());
+    }
+
+    @Test
+    void failedLaunchLeavesServerUsable() throws Exception {
+        server.process().setLauncher(builder -> {
+            throw new IOException("No process for the test");
+        });
+        assertEquals("No process for the test", assertThrows(IOException.class, server::start).getMessage());
+        assertEquals(ServerState.STOPPED, server.process().state());
+        server.process().setLauncher(builder -> {
+            throw new IllegalStateException("Unexpected");
+        });
+        assertThrows(IllegalStateException.class, server::start);
+        assertEquals(ServerState.STOPPED, server.process().state());
+        assertEquals("done", server.whileStopped(() -> "done"));
+
+        server.process().setLauncher(ProcessBuilder::start);
+        server.start();
+        awaitState(ServerState.RUNNING);
+        server.process().setLauncher(builder -> {
+            throw new IllegalStateException("Unexpected");
+        });
+        server.restart();
+        awaitState(ServerState.CRASHED);
+        assertTrue(log().contains("[Spawnkeeper] Restart failed: Unexpected"));
+        assertEquals(0, server.process().crashes());
+    }
+
+    @Test
+    void failedLaunchGivesUpRequestedRestart() throws Exception {
+        CountDownLatch reached = new CountDownLatch(1);
+        CountDownLatch finish = new CountDownLatch(1);
+        server.process().setLauncher(builder -> {
+            reached.countDown();
+            await(finish);
+            throw new IOException("No process for the test");
+        });
+        var start = startInBackground();
+        reached.await();
+        server.restart();
+        finish.countDown();
+        assertThrows(ExecutionException.class, start::get);
+        assertEquals(ServerState.STOPPED, server.process().state());
+        server.process().reserve(true);
+        server.process().release();
+        assertEquals(ServerState.STOPPED, server.process().state());
+    }
+
+    /**
+     * A backup of a server that is just starting is refused, but it can reserve the server for a moment.
+     */
+    @Test
+    void restartAfterCanceledLaunchWaitsForReservation() throws Exception {
+        CountDownLatch reached = new CountDownLatch(1);
+        CountDownLatch finish = new CountDownLatch(1);
+        server.process().setLauncher(builder -> {
+            reached.countDown();
+            await(finish);
+            return builder.start();
+        });
+        var start = startInBackground();
+        reached.await();
+        server.process().reserve(false);
+        server.restart();
+        finish.countDown();
+        start.get();
+        awaitState(ServerState.STOPPED);
+        assertEquals(1, launches());
+        server.process().release();
+        await(() -> launches() == 2 && server.process().state() == ServerState.RUNNING);
+    }
+
+    private CompletableFuture<Void> startInBackground() {
+        return CompletableFuture.runAsync(() -> {
+            try {
+                server.start();
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        }, task -> new Thread(task).start());
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            latch.await();
+        } catch (InterruptedException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static void awaitInputThreadsEnd() throws InterruptedException {
+        await(() -> Thread.getAllStackTraces().keySet().stream()
+                .noneMatch(thread -> thread.getName().equals("server-input")));
+    }
+
+    /**
+     * A process whose input can be broken, although it runs.
+     */
+    private static final class BrokenInput extends Process {
+
+        private final Process process;
+        private final OutputStream output;
+
+        private BrokenInput(Process process, AtomicBoolean broken) {
+            this.process = process;
+            output = new FilterOutputStream(process.getOutputStream()) {
+                @Override
+                public void write(byte[] bytes) throws IOException {
+                    if (broken.get()) {
+                        throw new IOException("Broken for the test");
+                    }
+                    out.write(bytes);
+                }
+            };
+        }
+
+        @Override
+        public OutputStream getOutputStream() {
+            return output;
+        }
+
+        @Override
+        public InputStream getInputStream() {
+            return process.getInputStream();
+        }
+
+        @Override
+        public InputStream getErrorStream() {
+            return process.getErrorStream();
+        }
+
+        @Override
+        public int waitFor() throws InterruptedException {
+            return process.waitFor();
+        }
+
+        @Override
+        public int exitValue() {
+            return process.exitValue();
+        }
+
+        @Override
+        public void destroy() {
+            process.destroy();
+        }
+
+        @Override
+        public ProcessHandle toHandle() {
+            return process.toHandle();
+        }
     }
 }

@@ -1,6 +1,5 @@
 package io.github.justedlev.spawnkeeper.ui;
 
-import io.github.justedlev.spawnkeeper.UserException;
 import io.github.justedlev.spawnkeeper.download.Release;
 import io.github.justedlev.spawnkeeper.files.Eula;
 import io.github.justedlev.spawnkeeper.files.FolderOpener;
@@ -44,11 +43,12 @@ import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import javafx.util.Duration;
 
-import java.io.IOException;
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -58,6 +58,14 @@ public class MainController {
 
     private static final String PROJECT = "https://github.com/justedlev/spawnkeeper";
     private static final PseudoClass COLLAPSED = PseudoClass.getPseudoClass("collapsed");
+
+    /**
+     * What has to be known before a server is started.
+     *
+     * @param conflict the running server with the same port, or null
+     */
+    private record StartCheck(ServerPorts.Conflict conflict, boolean eulaAccepted) {
+    }
 
     private final UiContext context;
     private final Texts texts;
@@ -80,6 +88,11 @@ public class MainController {
     private Map<MenuItem, Predicate<Server>> rules;
     private ServerContextMenu contextMenu;
     private boolean serversShown;
+    /**
+     * Servers that the user wants to start or restart, until this has begun or was canceled. Another click does nothing
+     * meanwhile.
+     */
+    private final Set<Server> preparing = new HashSet<>();
     /**
      * Whether another window has replaced this one.
      */
@@ -238,9 +251,9 @@ public class MainController {
         Stream.of(Theme.values()).forEach(theme -> addTheme(theme, themes));
         shortcuts = new Shortcuts(appMenu.getItems(), context.shortcuts());
         rules = Map.of(
-                startItem, server -> isIdle(server) && !exit.isAccepted(),
+                startItem, server -> isIdle(server) && !exit.isAccepted() && !preparing.contains(server),
                 stopItem, MainController::canStop,
-                restartItem, MainController::canStop,
+                restartItem, server -> canStop(server) && !preparing.contains(server),
                 killItem, server -> server.process().state() == ServerState.STOPPING,
                 backupItem, server -> !server.isBusy()
                         && context.background().waiting(Background.Load.FILES, server).isEmpty(),
@@ -455,61 +468,105 @@ public class MainController {
     @FXML
     void start() {
         Server server = selected();
-        if (server.folderChecked()) {
-            start(server);
+        if (!preparing.add(server)) {
             return;
         }
         // Before any question, and in the background, because this can read the folders of all servers.
         context.background().run(
                 () -> {
                     server.checkFolder();
-                    return null;
-                }, done -> start(server), error -> context.dialogs().error(server.profile(), error)
+                    return new StartCheck(findConflict(server), Eula.isAccepted(server.profile().directoryPath()));
+                }, check -> confirmStart(server, check), error -> showFailedStart(server, error)
         );
     }
 
-    private void start(Server server) {
-        if (!confirmPort(server, "port.start")) {
-            return;
+    private void confirmStart(Server server, StartCheck check) {
+        if (confirmPort(server, check.conflict(), "port.start") && (check.eulaAccepted()
+                || context.dialogs().acceptEula(() -> context.openDocument().accept(Eula.URL)))) {
+            launch(server, !check.eulaAccepted());
+        } else {
+            endPreparing(server);
         }
-        Path directory = server.profile().directoryPath();
-        try {
-            if (!Eula.isAccepted(directory)) {
-                if (!context.dialogs().acceptEula(() -> context.openDocument().accept(Eula.URL))) {
-                    return;
-                }
-                Eula.setAccepted(directory, true);
-            }
-            server.start();
-            if (!disposed) {
-                openTab(consoleTab);
-                refresh();
-            }
-        } catch (UserException | IOException e) {
-            context.dialogs().error(server.profile(), e);
+    }
+
+    /**
+     * @param acceptEula whether the user has just agreed to it
+     */
+    private void launch(Server server, boolean acceptEula) {
+        context.background().run(
+                () -> {
+                    if (acceptEula) {
+                        Eula.setAccepted(server.profile().directoryPath(), true);
+                    }
+                    server.start();
+                    return null;
+                }, done -> {
+                    if (isShown(server)) {
+                        openTab(consoleTab);
+                    }
+                    endPreparing(server);
+                }, error -> showFailedStart(server, error)
+        );
+    }
+
+    private void showFailedStart(Server server, Throwable error) {
+        // Without a refresh, which could end the application before the error is shown.
+        preparing.remove(server);
+        if (isShown(server)) {
+            context.dialogs().error(server.profile(), error);
+        } else {
+            context.dialogs().errorOfOther(server.profile(), error);
         }
+    }
+
+    private void endPreparing(Server server) {
+        preparing.remove(server);
+        if (!disposed) {
+            refresh();
+        }
+    }
+
+    /**
+     * Whether results for the server still belong in this window. The user can have chosen another server or language
+     * while something ran in the background.
+     */
+    private boolean isShown(Server server) {
+        return !disposed && server == shown;
     }
 
     @FXML
     void stop() {
-        selected().process().stop();
+        Server server = selected();
+        // A restart that is not confirmed yet must not start the server again.
+        preparing.remove(server);
+        server.process().stop();
         refresh();
     }
 
     @FXML
     void restart() {
         Server server = selected();
-        // Asked before stopping, so the server keeps running if the user cancels.
-        if (confirmPort(server, "port.restart")) {
-            server.restart();
-            refresh();
+        if (!preparing.add(server)) {
+            return;
         }
+        // Asked before stopping, so the server keeps running if the user cancels.
+        context.background().run(
+                () -> findConflict(server), conflict -> {
+                    // The server can have been stopped meanwhile, also in the window that has replaced this one.
+                    if (preparing.contains(server) && confirmPort(server, conflict, "port.restart")
+                            && canStop(server)) {
+                        server.restart();
+                    }
+                    endPreparing(server);
+                }, error -> showFailedStart(server, error)
+        );
     }
 
     @FXML
     void kill() {
         Server server = selected();
         if (context.dialogs().confirm(texts.get("kill.confirm", server.profile().name()), texts.get("action.kill"))) {
+            preparing.remove(server);
             server.process().kill();
             refresh();
         }
@@ -837,16 +894,23 @@ public class MainController {
 
     /**
      * Asks before a start that is likely to fail. It may still work: some programs do not use server.properties.
+     *
+     * @param conflict null if there is nothing to ask
      */
-    private boolean confirmPort(Server server, String action) {
-        return ServerPorts.findConflict(server, context.manager().servers())
-                .map(conflict -> context.dialogs().confirm(
-                        texts.get(
-                                "port.confirm", conflict.server().profile().name(),
-                                conflict.port(), server.profile().name()
-                        ), texts.get(action)
-                ))
-                .orElse(true);
+    private boolean confirmPort(Server server, ServerPorts.Conflict conflict, String action) {
+        return conflict == null || context.dialogs().confirm(
+                texts.get(
+                        "port.confirm", conflict.server().profile().name(),
+                        conflict.port(), server.profile().name()
+                ), texts.get(action)
+        );
+    }
+
+    /**
+     * Reads a file of the server, so it belongs in the background. Returns null if there is no conflict.
+     */
+    private ServerPorts.Conflict findConflict(Server server) {
+        return ServerPorts.findConflict(server, context.manager().servers()).orElse(null);
     }
 
     /**
@@ -858,19 +922,29 @@ public class MainController {
 
     private void add(ServerProfile profile, boolean created) {
         context.background().run(
-                () -> context.manager().add(profile), server -> showAdded(server, created),
-                error -> context.dialogs().error(profile, error)
+                () -> context.manager().add(profile), server -> {
+                    if (created) {
+                        assignPort(server);
+                    } else {
+                        showAdded(server);
+                    }
+                }, error -> context.dialogs().error(profile, error)
         );
     }
 
-    private void showAdded(Server server, boolean created) {
-        try {
-            if (created) {
-                ServerPorts.assignFree(server, context.manager().servers());
-            }
-        } catch (IOException e) {
-            context.dialogs().error(server.profile(), e);
-        }
+    private void assignPort(Server server) {
+        context.background().run(
+                () -> {
+                    ServerPorts.assignFree(server, context.manager().servers());
+                    return null;
+                }, done -> showAdded(server), error -> {
+                    context.dialogs().error(server.profile(), error);
+                    showAdded(server);
+                }
+        );
+    }
+
+    private void showAdded(Server server) {
         if (disposed) {
             return;
         }
@@ -1086,7 +1160,8 @@ public class MainController {
         setShown(stopButton, canStop);
         setShown(restartButton, canStop);
         setShown(killButton, state == ServerState.STOPPING);
-        startButton.setDisable(exit.isAccepted() || server.isBusy());
+        startButton.setDisable(exit.isAccepted() || server.isBusy() || preparing.contains(server));
+        restartButton.setDisable(preparing.contains(server));
         consoleController.refresh();
         settingsController.refresh();
         backupsController.refreshState();
