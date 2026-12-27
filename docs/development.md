@@ -10,17 +10,17 @@ The project includes the Maven Wrapper, which downloads the right Maven version 
 <!-- x-release-please-start-version -->
 ```bash
 ./mvnw package
-java -jar target/spawnkeeper-1.2.0.jar
+java -jar target/spawnhelm-1.2.0.jar
 ```
 <!-- x-release-please-end -->
 
 `./mvnw package` also copies the dependencies to `target/lib`. JavaFX libraries contain native code, so a build only runs
 on the operating system it was made on.
 
-To start the application from an IDE, run `SpawnkeeperLauncher`, not `SpawnkeeperApplication`. JavaFX refuses to start
+To start the application from an IDE, run `SpawnhelmLauncher`, not `SpawnhelmApplication`. JavaFX refuses to start
 an `Application` class from the class path.
 
-IntelliJ IDEA finds the shared run configuration `Spawnkeeper` in `.idea/runConfigurations`. It uses `target/test-home`
+IntelliJ IDEA finds the shared run configuration `Spawnhelm` in `.idea/runConfigurations`. It uses `target/test-home`
 as the home folder, so it does not touch your own servers. `./mvnw clean` deletes that folder, including the servers in
 it.
 
@@ -28,13 +28,13 @@ To keep test data away from your own servers, use another home folder:
 
 <!-- x-release-please-start-version -->
 ```bash
-java -Duser.home=/tmp/spawnkeeper-test -jar target/spawnkeeper-1.2.0.jar
+java -Duser.home=/tmp/spawnhelm-test -jar target/spawnhelm-1.2.0.jar
 ```
 <!-- x-release-please-end -->
 
 ## Structure
 
-All packages are inside `io.github.justedlev.spawnkeeper`:
+All packages are inside `io.github.justedlev.spawnhelm`:
 
 | Package | Responsibility |
 |---|---|
@@ -48,13 +48,13 @@ All packages are inside `io.github.justedlev.spawnkeeper`:
 | `worlds` | Reading single-player worlds of a client |
 | `ui` | JavaFX controllers and dialogs |
 
-Only `ui` and `SpawnkeeperApplication` use JavaFX. The layouts and styles are in `src/main/resources/gui`,
+Only `ui` and `SpawnhelmApplication` use JavaFX. The layouts and styles are in `src/main/resources/gui`,
 and the texts are in `src/main/resources/i18n`.
 
 ## Technical settings
 
 `Configuration` contains the technical settings, such as time limits and the addresses of the services. The defaults and
-the explanation of each value are in `src/main/resources/spawnkeeper.properties`. A file with the same name in the data
+the explanation of each value are in `src/main/resources/spawnhelm.properties`. A file with the same name in the data
 folder can change single values. It is only read, never written.
 
 Classes receive `Configuration`, or the values they need, through their constructor. A wrong value or an unknown name
@@ -191,7 +191,7 @@ with `isOpen` instead of using the selection of the `TabPane` directly.
 
 **Resource usage.** `UsageMonitor` measures all running servers regularly, by default once a second, on its own thread,
 so the charts have no gaps after switching to another server. The results are in the `UsageHistory` of each server, which
-keeps one hour in memory, and the window only reads them. The monitor belongs to `SpawnkeeperApplication`, not to the
+keeps one hour in memory, and the window only reads them. The monitor belongs to `SpawnhelmApplication`, not to the
 window, so the history survives a change of the language. `UsageReader` gets the counters from
 [OSHI](https://github.com/oshi/oshi), and
 `UsageSample` calculates usage from two samples. Java can read the processor time of another process but not its memory,
@@ -296,7 +296,7 @@ folders directly in the server's `backups` folder. It never follows links, inclu
 reports as directories. It refuses a folder that contains the current world. `WorldBackup.delete` reserves the server
 meanwhile. Listing measures whole folders, so it also runs through `Background`.
 
-**Automatic backups.** Every 10 seconds, `SpawnkeeperApplication` lets `BackupScheduler` check in the background which
+**Automatic backups.** Every 10 seconds, `SpawnhelmApplication` lets `BackupScheduler` check in the background which
 running servers are due. The time of the last backup comes from the file names, so it survives a restart of the
 application. The name is also the mark: only names that match `auto-<date>_<time>.zip` exactly may be deleted
 automatically, so never give such a name to anything else. `AutomaticBackups` holds the settings and the last result of
@@ -326,13 +326,13 @@ meanwhile, as during a backup.
 their technical message.
 
 **Application log.** It is set up as in Spring Boot. Classes with `@Slf4j` get the field `LOG` from Lombok. SLF4J passes
-the messages to [Log4j](https://logging.apache.org/log4j/2.x/), which writes them to `spawnkeeper.0.log` in the data
-folder and keeps one older file. `log4j2-spawnkeeper.xml` contains the pattern of the lines and the files. `LogSystem`
-passes it the values of `spawnkeeper.properties` as system properties, and starts it. The shutdown hook of Log4j is
+the messages to [Log4j](https://logging.apache.org/log4j/2.x/), which writes them to `spawnhelm.0.log` in the data
+folder and keeps one older file. `log4j2-spawnhelm.xml` contains the pattern of the lines and the files. `LogSystem`
+passes it the values of `spawnhelm.properties` as system properties, and starts it. The shutdown hook of Log4j is
 turned off in `log4j2.component.properties`, so that stopping the servers at the end is still logged. Messages of
 libraries only go to the standard error stream.
 
-- **Events.** Log the main events with `info`, and failures that Spawnkeeper handles with `warn`. Use `debug` for
+- **Events.** Log the main events with `info`, and failures that Spawnhelm handles with `warn`. Use `debug` for
   details that only help to find an error. The setting `logging.level` decides what is written.
 - **Errors.** `LogSystem` logs uncaught exceptions, and `Texts.describe` logs every error it describes, so do not log
   the stack trace of an error that you also show. An error that is not shown needs `error`, or `warn` with a message. A
@@ -343,7 +343,7 @@ libraries only go to the standard error stream.
   `SafeThrowableConverter` leaves out the messages of exceptions, except for a few that are known to be harmless.
 
 **Export and import.** `ServerTransfer` exports a stopped server and imports it. `ServerArchive` contains the format: a
-zip file with `spawnkeeper-server.json`, always first, and the folder of the server as `server/`.
+zip file with `spawnhelm-server.json`, always first, and the folder of the server as `server/`.
 
 - **Format.** The JSON file has the number of the format. If older versions cannot import new files correctly, increase
   `ServerArchive.FORMAT` and keep reading the older ones. The name of the JSON file, its place, and the field `format`
@@ -365,15 +365,15 @@ Backups use `ZipFolders` too, so check them when you change it.
 **Files.** `SafeFiles` writes to a temporary file and then replaces the original, so an interrupted write does not
 damage it.
 
-**One copy per data folder.** `AppStorage.lock` locks `spawnkeeper.lock` in the data folder before any data is read, and
+**One copy per data folder.** `AppStorage.lock` locks `spawnhelm.lock` in the data folder before any data is read, and
 holds it until the process ends. A second copy with the same folder shows a message and exits. The operating system
 releases the lock after a crash, so the file is never deleted. If the file system does not support locks, the
 application starts without this protection.
 
-**Portable version.** The launcher of the portable version sets `spawnkeeper.portable` to the application folder.
+**Portable version.** The launcher of the portable version sets `spawnhelm.portable` to the application folder.
 `AppStorage` then saves data there instead of the home folder, and saves paths inside that folder as relative paths. The
 rest of the application only sees absolute paths. To try it from source, add
-`-Dspawnkeeper.portable=/tmp/spawnkeeper-portable` to the `java` command.
+`-Dspawnhelm.portable=/tmp/spawnhelm-portable` to the `java` command.
 
 **Opening folders.** `FolderOpener` starts the file manager: `explorer.exe` on Windows, and `xdg-open` or `gio` on
 Linux. Use `UiContext.openDocument` only for web links, because on Windows JavaFX opens every address in the browser.
@@ -510,7 +510,7 @@ downloads to a temporary folder and reserves the server only for the final chang
 the file names, and restores the previous files if a step fails.
 
 There is no list of installed mods. They are recognized by their checksums, so files that the user adds or removes by
-hand cannot get out of step. Modrinth requires a `User-Agent` that identifies the application, so ours is `Spawnkeeper`.
+hand cannot get out of step. Modrinth requires a `User-Agent` that identifies the application, so ours is `Spawnhelm`.
 It contains nothing about the user. In tests, `FakeModrinth` imitates Modrinth on a local web server.
 
 **Client sync.** `ClientSync` compares the mods of a server with a client folder and makes a plan. The interface lets

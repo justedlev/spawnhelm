@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<?import io.github.justedlev.spawnkeeper.ui.RangeSlider?>
+<?import io.github.justedlev.spawnhelm.ui.RangeSlider?>
 <?import io.github.palexdev.materialfx.controls.MFXButton?>
 <?import io.github.palexdev.materialfx.controls.MFXScrollPane?>
 <?import io.github.palexdev.materialfx.controls.MFXTextField?>
@@ -16,7 +16,7 @@
 <?import javafx.scene.layout.VBox?>
 
 <MFXScrollPane xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
-            fx:controller="io.github.justedlev.spawnkeeper.ui.SettingsController" fitToWidth="true">
+            fx:controller="io.github.justedlev.spawnhelm.ui.SettingsController" fitToWidth="true">
     <VBox styleClass="page" spacing="16">
         <VBox styleClass="card" maxWidth="820">
             <GridPane hgap="16" vgap="12">

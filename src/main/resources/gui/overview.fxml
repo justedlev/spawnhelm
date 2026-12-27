@@ -3,7 +3,7 @@
 <?import io.github.palexdev.materialfx.controls.MFXButton?>
 <?import io.github.palexdev.materialfx.controls.MFXScrollPane?>
 <?import io.github.palexdev.mfxresources.fonts.MFXFontIcon?>
-<?import io.github.justedlev.spawnkeeper.ui.UsageChart?>
+<?import io.github.justedlev.spawnhelm.ui.UsageChart?>
 <?import javafx.scene.control.ComboBox?>
 <?import javafx.scene.control.Hyperlink?>
 <?import javafx.scene.control.Label?>
@@ -16,7 +16,7 @@
 <?import javafx.scene.shape.Line?>
 
 <MFXScrollPane xmlns="http://javafx.com/javafx/27" xmlns:fx="http://javafx.com/fxml/1"
-               fx:controller="io.github.justedlev.spawnkeeper.ui.OverviewController" fitToWidth="true">
+               fx:controller="io.github.justedlev.spawnhelm.ui.OverviewController" fitToWidth="true">
     <VBox styleClass="dashboard">
         <HBox spacing="12">
             <HBox styleClass="card, stat" HBox.hgrow="ALWAYS" alignment="CENTER_LEFT" spacing="12">

@@ -61,7 +61,7 @@
   ],
   "packages": {
     ".": {
-      "component": "spawnkeeper"
+      "component": "spawnhelm"
     }
   }
 }

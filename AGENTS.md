@@ -1,6 +1,6 @@
-# Spawnkeeper: agent instructions
+# Spawnhelm: agent instructions
 
-Spawnkeeper is a JavaFX desktop application for Windows and Linux that manages Minecraft servers. It is a single-module
+Spawnhelm is a JavaFX desktop application for Windows and Linux that manages Minecraft servers. It is a single-module
 Maven project.
 
 Read these before larger changes, and update them when the behavior they describe changes:
@@ -19,19 +19,19 @@ Use the Maven Wrapper (`mvnw.cmd` on Windows). There is no separate linter or fo
 ```
 
 To run the application, use a separate home folder. Otherwise it reads and changes the user's real server list in
-`~/.spawnkeeper`:
+`~/.spawnhelm`:
 
 ```bash
-./mvnw clean package && java -Duser.home=/tmp/spawnkeeper-test -jar target/spawnkeeper-*.jar
+./mvnw clean package && java -Duser.home=/tmp/spawnhelm-test -jar target/spawnhelm-*.jar
 ```
 
-The entry point is `SpawnkeeperLauncher`. JavaFX refuses to start `SpawnkeeperApplication` from the class path.
+The entry point is `SpawnhelmLauncher`. JavaFX refuses to start `SpawnhelmApplication` from the class path.
 
 ## Code rules
 
 - **Java 25.** Do not use newer language features or APIs, even if your JDK is newer. CI builds with JDK 25.
 - **Windows and Linux.** Code and tests must work on both, including paths, line endings, and file locking.
-- **JavaFX stays in the interface.** Only the package `ui` and `SpawnkeeperApplication` may use it.
+- **JavaFX stays in the interface.** Only the package `ui` and `SpawnhelmApplication` may use it.
 - **Threads.** Run slow work through `Background`. Server threads never touch the interface; `MainController` polls
   their state instead. `ServerProcess` must stay thread-safe.
 - **Errors.** Throw `UserException` with a text key for problems the user can solve. Let other exceptions reach the
