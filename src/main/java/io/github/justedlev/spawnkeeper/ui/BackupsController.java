@@ -6,6 +6,7 @@ import io.github.justedlev.spawnkeeper.files.Backups.Kind;
 import io.github.justedlev.spawnkeeper.model.BackupSchedule;
 import io.github.justedlev.spawnkeeper.model.BackupSchedule.Mode;
 import io.github.justedlev.spawnkeeper.server.AutomaticBackups;
+import io.github.justedlev.spawnkeeper.server.LogScope;
 import io.github.justedlev.spawnkeeper.server.Server;
 import io.github.justedlev.spawnkeeper.server.ServerState;
 import io.github.justedlev.spawnkeeper.server.WorldBackup;
@@ -227,15 +228,20 @@ public class BackupsController {
         }
         // An older refresh can finish later, and would bring back what has been deleted since.
         int current = ++refreshes;
+        Server target = server;
         context.background().run(
-                server::allowsBackupWhileRunning, possible -> {
+                target::allowsBackupWhileRunning, possible -> {
                     if (current == refreshes) {
                         automaticPossible = possible;
                         showMode();
                         showResult(server.automaticBackups().result());
                         refreshState();
                     }
-                }, error -> LOG.error("The backups were not read", error)
+                }, error -> {
+                    try (var _ = LogScope.of(target.profile())) {
+                        LOG.error("The backups were not read", error);
+                    }
+                }
         );
         Path directory = server.profile().directoryPath();
         context.background().run(

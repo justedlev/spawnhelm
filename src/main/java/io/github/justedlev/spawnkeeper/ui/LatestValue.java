@@ -1,5 +1,6 @@
 package io.github.justedlev.spawnkeeper.ui;
 
+import io.github.justedlev.spawnkeeper.server.LogScope;
 import io.github.justedlev.spawnkeeper.server.Server;
 import lombok.extern.slf4j.Slf4j;
 
@@ -96,7 +97,9 @@ final class LatestValue<T> {
         started.task = background.run(
                 () -> reader.read(target), result -> finish(started, result), error -> {
                     if (reading == started) {
-                        LOG.error("The value of the server was not read", error);
+                        try (var _ = LogScope.of(target.profile())) {
+                            LOG.error("The value of the server was not read", error);
+                        }
                     }
                     finish(started, null);
                 }

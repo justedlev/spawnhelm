@@ -5,14 +5,22 @@
     <!-- Do not use %ex, which writes private data. -->
     <conversionRule conversionWord="safeEx" class="io.github.justedlev.spawnkeeper.files.SafeThrowableConverter"/>
 
-    <!-- The message stays in one line, so that no text can look like an entry of its own. -->
-    <property name="pattern"
-              value="%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %5level ${spawnkeeper.logging.pid:-} --- [%15.15thread] %-40.40logger{1} : %replace(%replace(%replace(%msg){'\r', '\\r'}){'\n', '\\n'}){'[\x00-\x1F\x7F]', ''}%safeEx%n"/>
+    <!-- LogScope sets the server. It and the message stay in one line, so that no text can look like an entry of its own
+         or control the terminal. -->
+    <property name="message"
+              value="%replace(%replace(%replace(%replace(%X{server}){'(?s)(.+)', '$1: '}%msg){'\r', '\\r'}){'\n', '\\n'}){'[\x00-\x1F\x7F-\x9F]', ''}%safeEx%n"/>
+
+    <!-- They differ only in the colors, which must never reach a file. -->
+    <property name="plain"
+              value="%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %5level ${spawnkeeper.logging.pid:-} --- [%15.15thread] %-40.40logger{1} : ${message}"/>
+    <property name="colored"
+              value="%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %highlight(%5level) ${spawnkeeper.logging.pid:-} --- [%15.15thread] %cyan(%-40.40logger{1}) : ${message}"/>
 
     <appender name="console" class="ch.qos.logback.core.ConsoleAppender">
         <target>System.err</target>
         <encoder>
-            <pattern>${pattern}</pattern>
+            <!-- LogSystem chooses "colored" if the terminal supports it. -->
+            <pattern>${${spawnkeeper.logging.console:-plain}}</pattern>
         </encoder>
     </appender>
 

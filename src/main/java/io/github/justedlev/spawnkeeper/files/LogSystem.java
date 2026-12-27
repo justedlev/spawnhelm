@@ -7,6 +7,7 @@ import ch.qos.logback.core.spi.ScanException;
 import ch.qos.logback.core.util.OptionHelper;
 import ch.qos.logback.core.util.StatusPrinter2;
 import io.github.justedlev.spawnkeeper.Configuration;
+import io.vavr.control.Try;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -96,6 +97,25 @@ public final class LogSystem {
         Thread.setDefaultUncaughtExceptionHandler((thread, error) -> LOG.error("Uncaught exception", error));
     }
 
+    /**
+     * Whether the standard error stream is a terminal that shows colors. Java only tells whether the input and the
+     * output are one, and says nothing about this stream, which can still go to a file. Linux names its target.
+     *
+     * <p>Windows has no such name, so there are no colors.
+     */
+    private static boolean supportsColors() {
+        // See https://no-color.org
+        String noColor = System.getenv("NO_COLOR");
+        String terminal = System.getenv("TERM");
+        if (noColor != null && !noColor.isEmpty() || terminal == null || terminal.equals("dumb")) {
+            return false;
+        }
+        return Try.of(() -> Path.of("/proc/self/fd/2").toRealPath())
+                .map(target -> target.toString().matches("/dev/(pts/\\d+|tty\\w*|console)"))
+                .recover(IOException.class, e -> false)
+                .get();
+    }
+
     private static void set(String name, Object value) {
         System.setProperty(PREFIX + name, value.toString());
     }
@@ -105,6 +125,7 @@ public final class LogSystem {
      */
     private static void configure(String resource) {
         set("pid", ProcessHandle.current().pid());
+        set("console", supportsColors() ? "colored" : "plain");
         long start = System.currentTimeMillis();
         LoggerContext context = (LoggerContext) LoggerFactory.getILoggerFactory();
         context.reset();

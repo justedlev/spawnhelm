@@ -28,7 +28,9 @@ public final class ServerTransfer {
     ) throws Exception {
         return server.whileStopped(() -> {
             ServerArchive.write(server.profile(), server.automaticBackups().schedule(), parts, target, progress);
-            LOG.info(server.profile().logName() + ": exported to a file");
+            try (var _ = LogScope.of(server.profile())) {
+                LOG.info("exported to a file");
+            }
             return target;
         });
     }
@@ -55,7 +57,9 @@ public final class ServerTransfer {
                     // Backups that were due before the import have not been missed.
                     Server server = manager.add(
                             settings.profile(name, directory), settings.backups().withSince(Instant.now()));
-                    LOG.info(server.profile().logName() + ": imported from a file");
+                    try (var _ = LogScope.of(server.profile())) {
+                        LOG.info("imported from a file");
+                    }
                     return server;
                 }
         );

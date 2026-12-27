@@ -84,7 +84,9 @@ public final class ServerManager {
             servers.remove(server);
             throw e;
         }
-        LOG.info(server.profile().logName() + ": added to the list");
+        try (var _ = LogScope.of(server.profile())) {
+            LOG.info("added to the list");
+        }
     }
 
     /**
@@ -220,9 +222,9 @@ public final class ServerManager {
         }
         // Never released after a successful removal, so a backup that is about to begin cannot use the folder.
         server.process().reserve(true);
-        try {
+        try (var _ = LogScope.of(server.profile())) {
             forget(server);
-            LOG.info(server.profile().logName() + ": removed from the list, its files stay");
+            LOG.info("removed from the list, its files stay");
         } catch (IOException e) {
             server.process().release();
             throw e;
@@ -263,16 +265,18 @@ public final class ServerManager {
         }
         server.process().reserve(true);
         boolean deleted = false;
-        try {
+        try (var _ = LogScope.of(server.profile())) {
             if (!inspectFiles(server).equals(confirmed)) {
                 throw new UserException("error.delete.changed");
             }
             ServerFiles.delete(confirmed);
             forget(server);
             deleted = true;
-            LOG.info(server.profile().logName() + ": deleted with its files");
+            LOG.info("deleted with its files");
         } catch (IOException | UserException | RuntimeException e) {
-            LOG.warn(server.profile().logName() + ": not deleted: " + SafeThrowableConverter.describe(e));
+            try (var _ = LogScope.of(server.profile())) {
+                LOG.warn("not deleted: {}", SafeThrowableConverter.describe(e));
+            }
             throw e;
         } finally {
             // As in remove, nothing may use the server afterwards.

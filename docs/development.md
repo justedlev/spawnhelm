@@ -343,7 +343,7 @@ their technical message.
 
 **Application log.** It is set up as in Spring Boot. Classes with `@Slf4j` get the field `LOG` from Lombok. SLF4J passes
 the messages to [Logback](https://logback.qos.ch/), which writes them to `latest.log` in the log folder and compresses
-older files into archives. `logback-spawnkeeper.xml` contains the files, and `logback-spawnkeeper-base.xml` the pattern
+older files into archives. `logback-spawnkeeper.xml` contains the files, and `logback-spawnkeeper-base.xml` the patterns
 of the lines. `LogSystem` passes them the values of `spawnkeeper.properties` as system properties, and starts them.
 Until the data folder is locked, `logback.xml`, which Logback loads by itself, sends the messages only to the standard
 error stream. Logback has no shutdown hook here, so that stopping the servers at the end is still logged. Messages of
@@ -375,15 +375,26 @@ background.
 - **Paths.** Logback uses `$`, `%`, and braces for its own purposes. `LogSystem` handles the first two. In a folder with
   only one brace of a pair in its path, there is no log file.
 
+- **Colors.** The standard error stream and the files have separate patterns with the same content. Only the first one
+  can color the level and the logger, and only if `LogSystem` finds out that the stream is a terminal. This works on
+  Linux. Java cannot tell it for this stream on Windows, so there are no colors. They also stay off if `NO_COLOR` is set
+  or `TERM` is missing or `dumb`. Both patterns keep a message in one line and remove control characters, so that no text
+  can look like another entry or control the terminal.
+- **Servers.** Do not write the server into a message. Open a `LogScope` for the work instead, with
+  `try (var _ = LogScope.of(server.profile()))`. Both patterns then put `Server 3f2a9c1e: ` before every message of
+  this thread. The scope sets the MDC of SLF4J, and its end brings back the previous value, because threads of
+  `Background` are used again. New threads and tasks on another thread do not inherit it, so open one there too. Java
+  closes the scope before `catch` and `finally` of the same `try`, so messages in these need their own.
 - **Events.** Log the main events with `info`, and failures that Spawnkeeper handles with `warn`. Use `debug` for
   details that only help to find an error. The setting `logging.level` decides what is written.
 - **Errors.** `LogSystem` logs uncaught exceptions, and `Texts.describe` logs every error it describes, so do not log
   the stack trace of an error that you also show. An error that is not shown needs `error`, or `warn` with a message. A
   `UserException` is logged as its text key, without a stack trace.
 - **Private data.** Users attach this file to public reports. Never log passwords, console commands, server output,
-  player names, IP addresses, server names, or paths. Use `ServerProfile.logName` for a server and `Backups.logName` for
-  a backup, and only names from Modrinth for mods. The names of threads are in the file too.
-  `SafeThrowableConverter` leaves out the messages of exceptions, except for a few that are known to be harmless.
+  player names, IP addresses, server names, or paths. Use `LogScope` for a server, or `ServerProfile.logName` if a message
+  is about several, and `Backups.logName` for a backup, and only names from Modrinth for mods. The names of threads are
+  in the file too. `SafeThrowableConverter` leaves out the messages of exceptions, except for a few that are known to be
+  harmless.
 
 **Export and import.** `ServerTransfer` exports a stopped server and imports it. `ServerArchive` contains the format: a
 zip file with `spawnkeeper-server.json`, always first, and the folder of the server as `server/`.

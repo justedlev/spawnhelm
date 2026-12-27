@@ -43,7 +43,9 @@ public final class BackupScheduler {
         }
         try {
             for (Server server : servers) {
-                check(server);
+                try (var _ = LogScope.of(server.profile())) {
+                    check(server);
+                }
             }
         } finally {
             checking.set(false);
@@ -87,7 +89,7 @@ public final class BackupScheduler {
             // Also errors such as OutOfMemoryError: without a record, the next check would try again at once.
             automatic.setLastAttempt(new Attempt(now, retryDelay));
             automatic.setResult(new AutomaticBackups.Result(now, null, e));
-            LOG.warn(server.profile().logName() + ": the automatic backup failed", e);
+            LOG.warn("the automatic backup failed", e);
         }
     }
 
