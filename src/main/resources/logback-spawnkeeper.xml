@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- LogSystem sets the system properties from spawnkeeper.properties and then loads this file. -->
+<configuration>
+
+    <include resource="logback-spawnkeeper-base.xml"/>
+
+    <!-- LogFileName refuses the names of the archives for the current file. -->
+    <appender name="file" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${spawnkeeper.logging.directory}/${spawnkeeper.logging.file-name}</file>
+        <encoder>
+            <pattern>${pattern}</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+        <rollingPolicy class="io.github.justedlev.spawnkeeper.files.LogRollingPolicy">
+            <fileNamePattern>${spawnkeeper.logging.archive-directory}/spawnkeeper-%d{yyyy-MM-dd}-%i.log.gz</fileNamePattern>
+            <maxFileSize>${spawnkeeper.logging.file-size}</maxFileSize>
+            <!-- Do not use maxHistory and totalSizeCap. LogRollingPolicy explains why. -->
+            <historyDays>${spawnkeeper.logging.history-days}</historyDays>
+            <archivesSize>${spawnkeeper.logging.total-size}</archivesSize>
+        </rollingPolicy>
+    </appender>
+
+    <logger name="io.github.justedlev.spawnkeeper" level="${spawnkeeper.logging.level}">
+        <appender-ref ref="file"/>
+    </logger>
+
+</configuration>

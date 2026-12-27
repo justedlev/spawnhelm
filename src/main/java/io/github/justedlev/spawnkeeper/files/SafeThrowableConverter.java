@@ -1,11 +1,9 @@
 package io.github.justedlev.spawnkeeper.files;
 
+import ch.qos.logback.classic.pattern.ThrowableHandlingConverter;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.spi.ThrowableProxy;
 import io.github.justedlev.spawnkeeper.UserException;
-import org.apache.logging.log4j.core.LogEvent;
-import org.apache.logging.log4j.core.config.plugins.Plugin;
-import org.apache.logging.log4j.core.pattern.ConverterKeys;
-import org.apache.logging.log4j.core.pattern.LogEventPatternConverter;
-import org.apache.logging.log4j.core.pattern.PatternConverter;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
@@ -19,16 +17,14 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Writes the error of a log entry, as {@code %safeEx} in {@code log4j2-spawnkeeper.xml}. Unlike {@code %ex} of Log4j,
- * it leaves out the messages of errors, because users attach the log to public reports, and a message can contain
- * private data, such as a path or a line of a file. Only messages that are known to be harmless stay.
+ * Writes the error of a log entry, as {@code %safeEx} in {@code logback-spawnkeeper-base.xml}. Unlike {@code %ex} of
+ * Logback, it leaves out the messages of errors, because users attach the log to public reports, and a message can
+ * contain private data, such as a path or a line of a file. Only messages that are known to be harmless stay.
  *
  * <p>A problem that the user can solve needs no stack trace. Its text key and the place that found it are added to the
  * message.
  */
-@Plugin(name = "SafeThrowableConverter", category = PatternConverter.CATEGORY)
-@ConverterKeys("safeEx")
-public final class SafeThrowableConverter extends LogEventPatternConverter {
+public final class SafeThrowableConverter extends ThrowableHandlingConverter {
 
     /**
      * The status of a service, or the number that the system gives when a program cannot be started.
@@ -45,43 +41,21 @@ public final class SafeThrowableConverter extends LogEventPatternConverter {
             "Too many open files", "Connection reset", "Broken pipe"
     );
 
-    private SafeThrowableConverter() {
-        super("SafeThrowable", "throwable");
-    }
-
-    /**
-     * Log4j calls this for each use in a pattern.
-     */
-    public static SafeThrowableConverter newInstance(String[] options) {
-        return new SafeThrowableConverter();
-    }
-
-    /**
-     * Otherwise Log4j would add the complete error itself.
-     */
     @Override
-    public boolean handlesThrowable() {
-        return true;
-    }
-
-    @Override
-    public void format(LogEvent event, StringBuilder output) {
-        Throwable error = event.getThrown();
-        if (error instanceof UserException user) {
-            output.append(": ").append(user.key());
-            StackTraceElement[] trace = user.getStackTrace();
-            if (trace.length > 0) {
-                output.append(" (")
-                        .append(trace[0].getFileName())
-                        .append(':')
-                        .append(trace[0].getLineNumber())
-                        .append(')');
-            }
-        } else if (error != null) {
-            StringWriter text = new StringWriter();
-            copy(error, new IdentityHashMap<>()).printStackTrace(new PrintWriter(text));
-            output.append(System.lineSeparator()).append(text.toString().stripTrailing());
+    public String convert(ILoggingEvent event) {
+        // Logback only has another type for errors that come from another process.
+        if (!(event.getThrowableProxy() instanceof ThrowableProxy proxy)) {
+            return "";
         }
+        Throwable error = proxy.getThrowable();
+        if (error instanceof UserException user) {
+            StackTraceElement[] trace = user.getStackTrace();
+            return ": " + user.key()
+                    + (trace.length > 0 ? " (" + trace[0].getFileName() + ":" + trace[0].getLineNumber() + ")" : "");
+        }
+        StringWriter text = new StringWriter();
+        copy(error, new IdentityHashMap<>()).printStackTrace(new PrintWriter(text));
+        return System.lineSeparator() + text.toString().stripTrailing();
     }
 
     private static Trace copy(Throwable error, Map<Throwable, Trace> known) {

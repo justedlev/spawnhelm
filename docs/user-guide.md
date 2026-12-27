@@ -746,20 +746,20 @@ Some values that rarely need a change are not in the window. To change them:
 | `folder.open-timeout-seconds` | 10 | How long to wait on Linux for the program that opens a folder |
 | `logging.file-name` | `latest.log` | Name of the current log file |
 | `logging.file-size-kb` | 1024 | Size that the current log file can reach before it is compressed into an archive |
-| `logging.files` | 10 | Number of archives with older messages, from 1 to 100. The current log file is not included |
+| `logging.history-days` | 30 | How many days the archives with older messages are kept, from 1 to 365 |
+| `logging.total-size-mb` | 20 | Size that all archives can have together, from 10 to 10000. The oldest ones are deleted first |
 | `logging.level` | `INFO` | The lowest level that is written to the log file: `ERROR`, `WARN`, `INFO`, or `DEBUG`. `DEBUG` writes the most |
 
 If a name is wrong or a value cannot be used, Spawnkeeper uses the default and writes a warning to its log file. The
-[default file](../src/main/resources/spawnkeeper.properties) shows which values are allowed. The names `log.level`,
-`log.files`, and `log.file-size-kb` from version 1.1.0 and earlier still work.
+[default file](../src/main/resources/spawnkeeper.properties) shows which values are allowed. The names `log.level`
+and `log.file-size-kb` from version 1.1.0 and earlier still work.
 
-The name of the log file must work on Windows and Linux. It cannot contain a folder or be the name of another file of
-Spawnkeeper, such as `servers.json` or an archive. After you change it, the file with the previous name stays, and you
-can delete it.
+The name of the log file must work on Windows and Linux. It cannot contain a folder or braces, or be the name of
+another file of Spawnkeeper, such as `servers.json` or an archive. After you change it, the file with the previous name
+stays, and you can delete it.
 
-In version 1.2.0 and earlier, `logging.files` also counted the current log file. It now counts only the archives, so if
-you already set it, Spawnkeeper keeps one file more than before. If you choose a lower number, the oldest archives are
-deleted the next time the log file is full.
+Version 1.2.0 and earlier had the setting `logging.files`, or `log.files`, for the number of log files. It no longer has
+an effect. Use `logging.history-days` and `logging.total-size-mb` instead.
 
 **Only enter addresses you trust.** The services decide which server files are downloaded, and these programs run on
 your computer. Addresses must start with `https://`. Mod files always come from Modrinth's own file server.
@@ -792,10 +792,12 @@ the same server from both at once.
 ## Solve problems
 
 **Report a problem.** Spawnkeeper writes what it does and unexpected errors to `latest.log`, which you can open with any
-text editor. [Where your data is](#where-your-data-is) shows the folder. When the file reaches about 1 MB, Spawnkeeper
-compresses it into an archive, such as `spawnkeeper-2026-01-15-2.log.gz`, and starts a new one. It keeps the last 10
-archives. The name shows the day when the file was full, and a number that starts again at 1 each day. In version 1.2.0
-and earlier, the files were called `spawnkeeper.0.log` and `spawnkeeper.1.log`.
+text editor. [Where your data is](#where-your-data-is) shows the folder. When the file reaches about 1 MB, or a new day
+begins, Spawnkeeper compresses it into an archive, such as `spawnkeeper-2026-01-15-0.log.gz`, and starts a new one. The
+name shows the day of the messages, and a number that starts at 0 each day. Archives are deleted after 30 days, or
+earlier if all of them together are larger than 20 MB. If you do not use Spawnkeeper for more than a month, some old
+archives can stay, and you can delete them. In version 1.2.0 and earlier, the files were called `spawnkeeper.0.log` and
+`spawnkeeper.1.log`.
 
 To read an archive:
 
@@ -804,9 +806,10 @@ To read an archive:
 - **Windows 10, or if that does not work:** extract it with a program such as [7-Zip](https://www.7-zip.org/).
 - **Linux:** open it with the archive manager, or show it with `zless` in a terminal.
 
-A file such as `spawnkeeper-2026-01-15-2.log` is a full log file that could not be compressed, for example because
-Spawnkeeper was closed at that moment or the disk was full. It is a normal text file. Spawnkeeper does not delete it, so
-you can do that when you no longer need it.
+A file such as `spawnkeeper-2026-01-15-0.log` is a full log file that could not be compressed, for example because
+Spawnkeeper was closed at that moment or the disk was full. It is a normal text file. If there is an archive with the
+same name, it is incomplete, so use the text file. Spawnkeeper deletes both when they are too old. This also applies to
+archives that you extract into the same folder.
 
 Add the part about the problem to your
 [report](https://github.com/justedlev/spawnkeeper/issues/new/choose), but check it for private data first, because

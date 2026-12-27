@@ -31,7 +31,8 @@ import java.util.function.Function;
  * @param stableUptime after this time without a crash, the automatic restarts are counted from the beginning
  * @param logFileName  the current log file, see {@link LogFileName}
  * @param logFileSize  in bytes, before the current log file is compressed into an archive
- * @param logFiles     how many archives are kept in addition to the current log file
+ * @param logHistory   how many days the archives are kept
+ * @param logTotalSize how many bytes all archives can have together
  * @param logLevel     the lowest level that is written to the log file
  */
 public record Configuration(
@@ -56,14 +57,15 @@ public record Configuration(
         Duration folderTimeout,
         String logFileName,
         int logFileSize,
-        int logFiles,
+        int logHistory,
+        long logTotalSize,
         LogLevel logLevel
 ) {
 
     public static final String FILE = "spawnkeeper.properties";
 
     /**
-     * The levels of the log file. Log4j has levels with the same names.
+     * The levels of the log file. Logback has levels with the same names.
      */
     public enum LogLevel {
         ERROR, WARN, INFO, DEBUG
@@ -114,7 +116,7 @@ public record Configuration(
      * Until version 1.1.0, the settings of the log started with "log".
      */
     private static void renameOldKeys(Properties custom) {
-        for (String name : List.of("file-size-kb", "files", "level")) {
+        for (String name : List.of("file-size-kb", "level")) {
             Object value = custom.remove("log." + name);
             if (value != null) {
                 custom.putIfAbsent("logging." + name, value);
@@ -176,7 +178,8 @@ public record Configuration(
                             LogFileName::parse
                     ),
                     number("logging.file-size-kb", 64, 102_400) * 1024,
-                    number("logging.files", 1, 100),
+                    number("logging.history-days", 1, 365),
+                    number("logging.total-size-mb", 10, 10_000) * 1024L * 1024,
                     value(
                             "logging.level", "ERROR, WARN, INFO, or DEBUG",
                             text -> Optional.of(LogLevel.valueOf(text.toUpperCase(Locale.ROOT)))
