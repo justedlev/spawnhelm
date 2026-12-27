@@ -9,7 +9,7 @@ target/
 # Shared run configuration. The others are personal.
 !.idea/runConfigurations/
 .idea/runConfigurations/*
-!.idea/runConfigurations/Spawnkeeper.xml
+!.idea/runConfigurations/Spawnhelm.xml
 *.iws
 *.iml
 *.ipr

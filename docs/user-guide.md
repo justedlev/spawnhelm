@@ -16,6 +16,7 @@
 - [Add mods from your client](#add-mods-from-your-client)
 - [Application menu](#application-menu)
 - [New versions](#new-versions)
+- [If you used Spawnkeeper](#if-you-used-spawnkeeper)
 - [Where your data is](#where-your-data-is)
 - [Portable version](#portable-version)
 - [Solve problems](#solve-problems)
@@ -40,30 +41,30 @@
      released. Experimental builds can damage worlds, so make a backup first.
    - For Purpur, it adds versions that are newer than the one Purpur currently recommends. They are experimental too, so
      make a backup first.
-   - For Forge, it adds versions without a recommended build. Spawnkeeper then installs the latest build.
+   - For Forge, it adds versions without a recommended build. Spawnhelm then installs the latest build.
    - For NeoForge, it adds versions that only have beta builds. Beta builds can have more errors, so make a
      backup first.
-4. Choose where to create it. Spawnkeeper makes a new folder there with the name of the server.
+4. Choose where to create it. Spawnhelm makes a new folder there with the name of the server.
 5. Click **Download and create**.
 
-Spawnkeeper downloads the server directly from Mojang, PaperMC, PurpurMC, FabricMC, QuiltMC, Forge, or NeoForged. It
+Spawnhelm downloads the server directly from Mojang, PaperMC, PurpurMC, FabricMC, QuiltMC, Forge, or NeoForged. It
 compares all files except those of Fabric with the checksum that their authors publish. For Paper, Folia, and NeoForge,
 it chooses the newest stable build of the version. For Purpur, it chooses the newest successful build.
 
 Fabric servers are different in two ways:
 
-- Fabric does not publish a checksum for the server file. Spawnkeeper only checks that the file is complete and is for
+- Fabric does not publish a checksum for the server file. Spawnhelm only checks that the file is complete and is for
   the version you chose.
 - The file is a small launcher. When you start the server for the first time, it downloads Minecraft from Mojang and the
   Fabric libraries, so you need an internet connection. The first start can take longer.
 
 Quilt, Forge, and NeoForge servers need an installation, which can take several minutes for Forge and NeoForge:
 
-- Spawnkeeper downloads the official installer and runs it. The installer downloads the libraries of the mod loader, so
+- Spawnhelm downloads the official installer and runs it. The installer downloads the libraries of the mod loader, so
   you need an internet connection. Minecraft comes from Mojang.
-- To stop the installation, click **Cancel**. If you cancel or the installation fails, Spawnkeeper deletes the files of
+- To stop the installation, click **Cancel**. If you cancel or the installation fails, Spawnhelm deletes the files of
   the unfinished server and does not add it to the list.
-- For Quilt, you can choose Minecraft 1.14.4 and later. Spawnkeeper installs the newest stable version of the Quilt
+- For Quilt, you can choose Minecraft 1.14.4 and later. Spawnhelm installs the newest stable version of the Quilt
   loader.
 - For Forge, you can choose Minecraft 1.17.1 and later. For NeoForge, you can choose 1.20.2 and later. NeoForge for
   1.20.1 runs the same mods as Forge, so create a Forge server instead. For other versions, run the installer
@@ -72,13 +73,13 @@ Quilt, Forge, and NeoForge servers need an installation, which can take several 
 <a id="folia"></a>Folia servers have two limits:
 
 - Folia runs parts of the world at the same time, so it only loads plugins whose authors marked them as compatible.
-- Folia does not have the command that saves the world on request. Therefore, Spawnkeeper cannot back up a Folia server
+- Folia does not have the command that saves the world on request. Therefore, Spawnhelm cannot back up a Folia server
   while it is running, and [automatic backups](#automatic-backups) do not work. Stop the server, then
   [make a backup](#backups).
 
 If there is no connection or the download stops, click **Try again**.
 
-If the version needs a newer Java than the one Spawnkeeper uses, a message tells you which one to install. Then choose
+If the version needs a newer Java than the one Spawnhelm uses, a message tells you which one to install. Then choose
 it in **Launch settings**.
 
 The new server gets the first free port, starting from 25565, that no other server in the list uses. Players add a port
@@ -87,25 +88,25 @@ other than 25565 to the address, for example `192.168.1.5:25566`. The dashboard 
 
 ## Import from a Minecraft client
 
-Spawnkeeper can create a server that fits the Minecraft client you play with: with the same version and mod loader, the
+Spawnhelm can create a server that fits the Minecraft client you play with: with the same version and mod loader, the
 mods that the server needs, and a copy of one of your single-player worlds.
 
 1. If you want to copy a world, close it in Minecraft.
 2. Click **Import from client**.
-3. Choose the folder of your client. Spawnkeeper suggests the usual places of the official launcher, Prism Launcher,
+3. Choose the folder of your client. Spawnhelm suggests the usual places of the official launcher, Prism Launcher,
    MultiMC, the Modrinth App, and CurseForge. For others, click **Browse** and choose the game folder.
 4. Choose a world, or **New world**. The one you played last is selected at first. Below it, you see when you played it,
    its game mode, and its folder.
-5. Check the server type and the version, which Spawnkeeper suggests. You can choose Vanilla, Fabric, Quilt, Forge, or
+5. Check the server type and the version, which Spawnhelm suggests. You can choose Vanilla, Fabric, Quilt, Forge, or
    NeoForge.
-6. Check the mods. Spawnkeeper copies those that say that the server needs them, together with the mods they need. To
+6. Check the mods. Spawnhelm copies those that say that the server needs them, together with the mods they need. To
    create the server without mods, turn off the switch.
 7. Check the name and the location, and click **Create server**.
 
 Some mods do not clearly say whether the server needs them, which is common for Forge and NeoForge. When the server is
-ready, Spawnkeeper asks whether you want to [choose them](#add-mods-from-your-client).
+ready, Spawnhelm asks whether you want to [choose them](#add-mods-from-your-client).
 
-Spawnkeeper never changes the client, does not start the new server, and does not accept the Minecraft EULA for you. If
+Spawnhelm never changes the client, does not start the new server, and does not accept the Minecraft EULA for you. If
 you cancel or something fails, it deletes the unfinished server.
 
 **The version.** An older version of Minecraft can damage a world, so the list only has the version that saved the world
@@ -113,9 +114,9 @@ and later ones. A later version upgrades the copy when the server starts for the
 is. Minecraft 1.8 and earlier do not save their version in the world. In this case, choose it yourself, and do not choose
 one that is older than the version you played with.
 
-**The world.** The server gets the seed, difficulty, game mode, and hardcore mode of the world. Spawnkeeper refuses a
+**The world.** The server gets the seed, difficulty, game mode, and hardcore mode of the world. Spawnhelm refuses a
 world that is open in Minecraft. Versions before 1.16 do not show that a world is open, so close it yourself. If a file
-changes during the copy, Spawnkeeper stops and creates nothing.
+changes during the copy, Spawnhelm stops and creates nothing.
 
 **Your inventory.** Minecraft can keep your inventory, position, and other progress in a part of the world that servers
 do not read. The window tells you before the copy if this is the case. You then start on the server like a new player, but
@@ -133,21 +134,21 @@ Quilt, choose `quilt-server-launch.jar`, not `server.jar`, which is Minecraft wi
 
 ### Forge and NeoForge
 
-Spawnkeeper can [create a Forge or NeoForge server](#create-a-server) for you. To add another one,
+Spawnhelm can [create a Forge or NeoForge server](#create-a-server) for you. To add another one,
 install it with the official installer first, and choose the file it creates:
 
 - **Minecraft 1.17 and later:** choose `run.sh` or `run.bat`. Both work the same on Windows and Linux.
 - **Older versions of Forge:** choose the `.jar` file whose name starts with `forge-`, but not the installer.
 
-Spawnkeeper does not run the script. It only reads which version is installed and starts Java itself, so changes that you
+Spawnhelm does not run the script. It only reads which version is installed and starts Java itself, so changes that you
 made to the script, such as another Java, do not apply. Set them in **Launch settings**.
 
-Options for Java in `user_jvm_args.txt` still apply, except the memory: Spawnkeeper takes it over when you add the server,
+Options for Java in `user_jvm_args.txt` still apply, except the memory: Spawnhelm takes it over when you add the server,
 and then only **Launch settings** counts. If an option is in both places, **Launch settings** wins.
 
 ## Move a server to another computer
 
-Spawnkeeper can save a whole server as one `.zip` file and import it on another computer.
+Spawnhelm can save a whole server as one `.zip` file and import it on another computer.
 
 ### Export a server
 
@@ -173,36 +174,36 @@ do.
 
 1. Open the application menu and choose **File** > **Import server**. This is not the same as
    [**Add existing**](#add-a-server-you-already-have), which adds a server from a folder on this computer.
-2. Choose the file. Spawnkeeper shows its server file, memory, and arguments. Nothing has been written yet.
-3. Check the name and the place, and click **Import**. Spawnkeeper creates a new folder with the name of the server.
+2. Choose the file. Spawnhelm shows its server file, memory, and arguments. Nothing has been written yet.
+3. Check the name and the place, and click **Import**. Spawnhelm creates a new folder with the name of the server.
 
-The server is added to the list, but not started. Some settings only fit the old computer, so Spawnkeeper changes them:
+The server is added to the list, but not started. Some settings only fit the old computer, so Spawnhelm changes them:
 
-- **Java program:** the server uses the same Java as Spawnkeeper. If it needs another one, choose it in **Launch
+- **Java program:** the server uses the same Java as Spawnhelm. If it needs another one, choose it in **Launch
   settings**.
 - **Memory:** the limit is lowered if it would leave less than 2 GB for your system.
 - **Port:** the server gets another port if a server in the list already uses its port.
 - **Address:** `server-ip` is cleared if this computer does not have the address.
-- **Minecraft EULA:** Spawnkeeper asks you to accept it at the first start, even if it was accepted before.
+- **Minecraft EULA:** Spawnhelm asks you to accept it at the first start, even if it was accepted before.
 
 Start scripts in the folder still contain the paths of the old computer, so create them again.
 
-If you cancel an export or import, or if it fails, Spawnkeeper deletes the unfinished file or folder. A file from a
-newer version of Spawnkeeper may need that version.
+If you cancel an export or import, or if it fails, Spawnhelm deletes the unfinished file or folder. A file from a
+newer version of Spawnhelm may need that version.
 
 ## Start and stop
 
 The buttons next to the server name show only icons. Point to a button to see its name.
 
 - **Start** asks you to accept the [Minecraft EULA](https://aka.ms/MinecraftEULA) the first time.
-  If a server that is already running uses the same port, Spawnkeeper names it and asks before starting. **Restart**
+  If a server that is already running uses the same port, Spawnhelm names it and asks before starting. **Restart**
   checks this too.
 - **Stop** lets the server save the world and close.
 - **Force stop** appears while the server is stopping. Use it only if the server hangs: world changes since the last
   save are lost.
 
-If you close Spawnkeeper while servers are running, it offers to stop them first. Servers do not keep running without
-it. If a world is being backed up or restored, or a server is being deleted, Spawnkeeper finishes that before it closes.
+If you close Spawnhelm while servers are running, it offers to stop them first. Servers do not keep running without
+it. If a world is being backed up or restored, or a server is being deleted, Spawnhelm finishes that before it closes.
 
 ### Menu of a server
 
@@ -211,7 +212,7 @@ Shift+F10 to open the menu of the selected server. The menu contains the actions
 which shows the dashboard or a tab of the server. Actions that are not possible now are gray.
 
 An action always applies to the server you clicked, and selects it. If the server you were working on has unsaved
-changes, Spawnkeeper asks about them first. If you then choose **Keep editing**, nothing happens to either server.
+changes, Spawnhelm asks about them first. If you then choose **Keep editing**, nothing happens to either server.
 
 ### Collapse the list of servers
 
@@ -259,25 +260,25 @@ The groups below the cards show details. Most of them are also known while the s
 
 | Group | What it shows |
 |---|---|
-| Status | When the server was last started, how often it has crashed, and how often it was restarted automatically. Spawnkeeper counts from its own start, so these values are a dash until you start the server. |
-| Server | The type, the Minecraft version, and the version of the Java program from **Launch settings**. Spawnkeeper reads them from the files of the server and of Java. Not every file contains them: for example, Paper and Purpur cannot be told apart before Minecraft 1.18. |
+| Status | When the server was last started, how often it has crashed, and how often it was restarted automatically. Spawnhelm counts from its own start, so these values are a dash until you start the server. |
+| Server | The type, the Minecraft version, and the version of the Java program from **Launch settings**. Spawnhelm reads them from the files of the server and of Java. Not every file contains them: for example, Paper and Purpur cannot be told apart before Minecraft 1.18. |
 | Storage | The size of all worlds, of the `backups` folder, and of the whole folder of the server, which includes both. **Free disk space** is what is left on the disk with that folder. |
 | Backups | The time of the last backup, whether it was successful, and when the next automatic one is planned. If an automatic backup has failed, the **Backups** tab shows the reason. |
 
 The groups **Server**, **Storage**, and **Backups** read the files again when you open the dashboard, after a backup, and
-then about once a minute. Large worlds can take a while, and until then the sizes are a dash. Spawnkeeper does not follow
+then about once a minute. Large worlds can take a while, and until then the sizes are a dash. Spawnhelm does not follow
 links to other folders: if a world or the `backups` folder is a link, its size stays unknown.
 
 The charts below the groups show the values of the cards over time:
 
-- They begin when the server starts, and go back up to one hour. Spawnkeeper records all running servers, not only the
+- They begin when the server starts, and go back up to one hour. Spawnhelm records all running servers, not only the
   selected one.
 - Point to a chart to see the value at that time.
 - A gap means that the server was stopped or that the value was not available.
 - The dashed line in the memory chart is the **Maximum memory** from **Launch settings**.
 - **Highest since the start** is the highest value since the server last started. It stays until the next start.
 
-The charts are not saved, so they start again when you close Spawnkeeper.
+The charts are not saved, so they start again when you close Spawnhelm.
 
 ## Invite players
 
@@ -298,7 +299,7 @@ If your computer has several network addresses, the first one is most likely the
 virtual machines come after it. If players use the same VPN as you, choose its address.
 
 If `server-ip` is set in **World & rules**, the server only accepts players at that address, so the list shows no
-others. A changed address or port counts after a restart, so the dashboard shows the previous one until then. Spawnkeeper
+others. A changed address or port counts after a restart, so the dashboard shows the previous one until then. Spawnhelm
 does not see a port that is set in **Server arguments**.
 
 ### Play over the internet
@@ -310,7 +311,7 @@ An address from the list only works in the same network. For players in other pl
 3. Find out the public address of your internet connection, for example on the status page of your router. Send it to
    the players, and add the port if it is not 25565, for example `203.0.113.5:25566`.
 
-Spawnkeeper does not do this for you and does not ask any service for your public address. Some internet providers
+Spawnhelm does not do this for you and does not ask any service for your public address. Some internet providers
 share one public address between several customers, and then port forwarding does not work.
 
 Anyone who knows a public address can try to join. Keep `online-mode` on and use a whitelist.
@@ -356,7 +357,7 @@ The buttons on the left side of the console, and the menu that opens when you ri
 - **Go to end** appears when you have scrolled up. It returns to the newest line.
 
 To see only new lines, for example before you test a mod, select **Clear console** (the eraser button on the left side
-of the console), or right-click the console and choose it there. This removes the lines from Spawnkeeper only. The log
+of the console), or right-click the console and choose it there. This removes the lines from Spawnhelm only. The log
 files of the server are kept.
 
 Long lines continue on the next row. To show each line in one row and scroll sideways instead, turn off **Wrap lines**
@@ -383,7 +384,7 @@ Right-click a player to kick or ban them, or to make them an operator.
 This tab edits the `server.properties` file. The main settings are at the top, and all others are below. Use
 **Find a setting** to search.
 
-Spawnkeeper checks these settings when you change them and save:
+Spawnhelm checks these settings when you change them and save:
 
 | Setting | Allowed values |
 |---|---|
@@ -392,11 +393,11 @@ Spawnkeeper checks these settings when you change them and save:
 | View distance (`view-distance`) | 2 to 32 chunks |
 
 If you select or add another server, change the language, remove the server, or close the window before you save,
-Spawnkeeper asks whether to save the changes, discard them, or keep editing. This also applies to **Launch settings**.
+Spawnhelm asks whether to save the changes, discard them, or keep editing. This also applies to **Launch settings**.
 If the changes cannot be saved, the form stays open. Switching between the tabs or to the dashboard
 keeps your changes.
 
-If a value is wrong, Spawnkeeper marks it, explains what is allowed, and saves nothing until you correct it. Other
+If a value is wrong, Spawnhelm marks it, explains what is allowed, and saves nothing until you correct it. Other
 settings are saved without a check.
 
 Changes apply when the server starts, so restart it if it is running. A new server shows only the main settings until
@@ -409,8 +410,8 @@ its first start, because the server creates the rest itself.
 | Setting | What it does |
 |---|---|
 | Memory | How much memory the server gets. Drag the left handle for the starting memory and the right one for the maximum, or select a handle and use the arrow keys. For an exact value, type it next to the slider, for example `3000 MB` or `2.5 GB`. A number without a unit is in megabytes. The marked part at the end leaves less than 2 GB for your system. If you also play on this computer, leave more. |
-| Server file | The `.jar` file to run. To update a server, back up the world, put the new file in the server's folder, and choose it here. For Forge and NeoForge, this is `run.sh` or `run.bat`: run the new installer in the same folder, and Spawnkeeper starts the new version. |
-| Java program | The Java that runs this server. Leave it empty to use the same one as Spawnkeeper. |
+| Server file | The `.jar` file to run. To update a server, back up the world, put the new file in the server's folder, and choose it here. For Forge and NeoForge, this is `run.sh` or `run.bat`: run the new installer in the same folder, and Spawnhelm starts the new version. |
+| Java program | The Java that runs this server. Leave it empty to use the same one as Spawnhelm. |
 | Java arguments | Additional options for Java, for example `-XX:+UseZGC` or `-Dname=value`. Set the memory with the slider above, not here. |
 | Server arguments | Additional options for the server, for example `--port 25566`. |
 | Restart automatically after a crash | Restarts up to 3 times in a row. The count starts again after 10 minutes without a crash. You can [change both numbers](#technical-settings). |
@@ -421,21 +422,21 @@ Separate arguments with spaces. If an argument contains spaces, put double quote
 quotes and backslashes have no special meaning, and an argument cannot contain a double quote. No shell is involved, so
 variables such as `%PATH%` or `$HOME` are not replaced.
 
-**Create start script** saves a `.cmd` or `.sh` file that starts the server without Spawnkeeper. The script contains
+**Create start script** saves a `.cmd` or `.sh` file that starts the server without Spawnhelm. The script contains
 the current settings and folder, so create it again if you change them.
 
 ## Remove or delete a server
 
 **Remove from list** in **Launch settings** or in the [menu of the server](#menu-of-a-server) only removes the server
-from Spawnkeeper. Its files stay on your computer.
+from Spawnhelm. Its files stay on your computer.
 
 To delete a server completely, stop it and click **Delete with files**, the red trash can at the end of the buttons next
 to the server name. You can also choose **Delete with files** in the [menu of the server](#menu-of-a-server), or
-**Server** > **Delete with files** in the application menu. Spawnkeeper shows the full path of the folder and asks
+**Server** > **Delete with files** in the application menu. Spawnhelm shows the full path of the folder and asks
 first. This deletes the worlds and the backups in the folder permanently: they do not go to the recycle bin or trash.
 Copy the backups you need to another place before.
 
-- **Other files stay.** Spawnkeeper deletes only what it recognizes as server files, such as worlds, plugins, mods, and
+- **Other files stay.** Spawnhelm deletes only what it recognizes as server files, such as worlds, plugins, mods, and
   logs. If the folder contains anything else, the confirmation lists what will be deleted and what will stay. If it
   does not, the folder is deleted too.
 - **Start scripts:** `run.sh` and `run.bat` are only deleted if they start Forge or NeoForge. Scripts you wrote yourself
@@ -477,7 +478,7 @@ The world folder can be a link, for example to another disk, and can contain lin
   link back. A link with a relative path does not work until then. If you overwrite the world, only the link is deleted.
 
 The tab shows the size of each backup and of all of them together. It also lists the `before-restore-...` folders, which
-can take up as much space as the world itself. Spawnkeeper cannot restore them. To return to a previous world, stop the
+can take up as much space as the world itself. Spawnhelm cannot restore them. To return to a previous world, stop the
 server and move the world folders back in the file manager.
 
 To free up space, select a backup or a `before-restore-...` folder and click **Delete**. This also works while the server
@@ -503,10 +504,10 @@ Automatic backups are off until you choose under **Automatic backups** when they
 **Automatic backups to keep** sets how many of them stay. All settings apply at once, and the tab shows when the next
 backup is planned.
 
-- **When they are made.** Spawnkeeper must be open and the server must be running. If the server is starting, stopping,
+- **When they are made.** Spawnhelm must be open and the server must be running. If the server is starting, stopping,
   or busy with other backup work, the backup waits.
 - **Stopped servers are skipped,** because their world does not change. If a backup became due while the server was
-  stopped or Spawnkeeper was closed, one backup is made soon after the server runs again, however many were missed. This
+  stopped or Spawnhelm was closed, one backup is made soon after the server runs again, however many were missed. This
   is the same for set times, so a backup planned for the night can be made during the day. After that, the set times
   apply again.
 - **Set times use the clock of your computer.** When daylight saving time begins or ends, there is still exactly one
@@ -520,28 +521,28 @@ backup is planned.
   **Backups** tab says so. A schedule that was already set does nothing and causes no errors. You can turn it off,
   or keep it for another type of server in the same folder.
 - **If a backup fails,** the list of servers shows "backup problem", and the **Backups** tab shows the reason until a
-  backup succeeds. Spawnkeeper tries again after an hour, unless you [change this time](#technical-settings).
+  backup succeeds. Spawnhelm tries again after an hour, unless you [change this time](#technical-settings).
 
 ## Mods
 
 The **Mods** tab installs, updates, and removes mods from [Modrinth](https://modrinth.com). It works with Fabric,
-Quilt, Forge, and NeoForge servers, both those that you create in Spawnkeeper and those that you add with **Add
+Quilt, Forge, and NeoForge servers, both those that you create in Spawnhelm and those that you add with **Add
 existing**.
 
-On a Quilt server, Spawnkeeper offers mods for Quilt and for Fabric, because Quilt can load both:
+On a Quilt server, Spawnhelm offers mods for Quilt and for Fabric, because Quilt can load both:
 
 - Most mods for Fabric work with Quilt, but not all. If the server does not start after you add one, remove it again.
-- If a mod has a release for Quilt, Spawnkeeper installs that one, even if there is a newer one only for Fabric.
+- If a mod has a release for Quilt, Spawnhelm installs that one, even if there is a newer one only for Fabric.
 - Many mods need **Fabric API**, which also works with Quilt. For older versions of Minecraft, Quilt has a replacement,
-  **Quilted Fabric API**, and a few mods need exactly that one. The server does not start with both, so Spawnkeeper
+  **Quilted Fabric API**, and a few mods need exactly that one. The server does not start with both, so Spawnhelm
   never installs them together. If a mod needs the replacement, the plan shows that it replaces Fabric API. The same
   applies to **Fabric Language Kotlin** and **Quilt Kotlin Libraries**.
 
-On a NeoForge server, Spawnkeeper only offers mods that their authors marked for NeoForge, not those for Forge. NeoForge
-for Minecraft 1.20.1 is different: it runs mods for Forge, so Spawnkeeper offers those. For test versions of NeoForge
+On a NeoForge server, Spawnhelm only offers mods that their authors marked for NeoForge, not those for Forge. NeoForge
+for Minecraft 1.20.1 is different: it runs mods for Forge, so Spawnhelm offers those. For test versions of NeoForge
 that are made for snapshots of Minecraft, it cannot determine the Minecraft version and does not install mods.
 
-Spawnkeeper reads the mod loader and the Minecraft version from the server file that is chosen in **Launch settings**.
+Spawnhelm reads the mod loader and the Minecraft version from the server file that is chosen in **Launch settings**.
 If it cannot determine them for certain, it says so and does not install anything. The server file must be the one that
 the installer created. For Quilt, this is `quilt-server-launch.jar`. For Forge and NeoForge, it is `run.sh` or
 `run.bat`, or for older versions of Forge the `.jar` file whose name starts with `forge-`.
@@ -550,15 +551,15 @@ the installer created. For Quilt, this is `quilt-server-launch.jar`. For Forge a
 2. Click **Add mods**, search, and select one or more mods. The list contains only mods that have a version for your
    server.
 3. Click **Continue** and check the changes. Mods that the chosen ones require are added.
-4. Click **Install**. Spawnkeeper downloads all files and checks that they are not damaged before it changes the server.
+4. Click **Install**. Spawnhelm downloads all files and checks that they are not damaged before it changes the server.
 
-Spawnkeeper prefers releases over test versions. If an update is available, the mod shows it, and the button with the
+Spawnhelm prefers releases over test versions. If an update is available, the mod shows it, and the button with the
 arrow installs it. **Update all** installs all of them. The previous file is deleted.
 
-Spawnkeeper finds required mods in the information on Modrinth, which authors sometimes leave incomplete. If the server
+Spawnhelm finds required mods in the information on Modrinth, which authors sometimes leave incomplete. If the server
 does not start and its console names a missing mod, install that one too. Many mods for Fabric need **Fabric API**.
 
-You can also copy files to the `mods` folder yourself. To recognize them, Spawnkeeper sends their checksums to
+You can also copy files to the `mods` folder yourself. To recognize them, Spawnhelm sends their checksums to
 Modrinth, but not the files or their names. Mods that Modrinth does not know are shown with their file name, and are not
 updated.
 
@@ -567,8 +568,8 @@ updated.
 To join a server with mods, your own game usually needs some of them too, in the same versions.
 
 1. Install the mod loader of the server, Fabric, Quilt, Forge, or NeoForge, for the same Minecraft version in your
-   launcher, and close the game. Spawnkeeper does not do this for you and does not check it.
-2. In the **Mods** tab, click **Copy to client** and choose the client. Spawnkeeper suggests clients with mods in the
+   launcher, and close the game. Spawnhelm does not do this for you and does not check it.
+2. In the **Mods** tab, click **Copy to client** and choose the client. Spawnhelm suggests clients with mods in the
    usual places. For others, click **Browse** and choose the game folder.
 3. Check the list. Nothing changes until you click **Apply**.
 
@@ -580,17 +581,17 @@ To join a server with mods, your own game usually needs some of them too, in the
 | Skipped | Only the server needs them |
 
 If the client has another version of a mod, or another file with the same name, it is not selected. If you select it, the
-old file moves to a `mods-replaced-...` folder next to `mods`. Spawnkeeper never deletes mods of the client, and does not
+old file moves to a `mods-replaced-...` folder next to `mods`. Spawnhelm never deletes mods of the client, and does not
 remove those that you have removed from the server.
 
 ## Add mods from your client
 
-If you already play with mods, Spawnkeeper can copy the ones that the server needs too. The server must have a mod
+If you already play with mods, Spawnhelm can copy the ones that the server needs too. The server must have a mod
 loader, such as Fabric. An official Mojang server ignores mods. A Quilt server can also use mods for Fabric. If you do not
 have a server yet, [create one from the client](#import-from-a-minecraft-client).
 
 1. Stop the server, open the application menu, and choose **Server** > **Add mods from a client**.
-2. Choose the folder of your Minecraft client. Spawnkeeper suggests the usual places of the official launcher, Prism
+2. Choose the folder of your Minecraft client. Spawnhelm suggests the usual places of the official launcher, Prism
    Launcher, MultiMC, the Modrinth App, and CurseForge. For others, click **Browse** and choose the game folder or its
    `mods` folder.
 3. Check the selection, and click **Copy to server**.
@@ -602,13 +603,13 @@ have a server yet, [create one from the client](#import-from-a-minecraft-client)
 | Client only | For example, maps or graphics mods. The server does not need them. |
 | Unknown | Mods that do not clearly say where they are needed. This is common for Forge and NeoForge. Look at the description of the mod if you are not sure. |
 | Already on the server | These are skipped, also if the version is different |
-| Damaged files | Files that Spawnkeeper cannot read |
+| Damaged files | Files that Spawnhelm cannot read |
 
 The groups show what the mods say about themselves, which is not always right. Mods that the selected ones need are added
 by themselves, and the window tells you if one is missing. It also warns you if the Minecraft version or mod loader of the
 client and the server are different or could not be detected.
 
-Spawnkeeper never changes the client folder, and never replaces mods on the server. It does not copy the settings of the
+Spawnhelm never changes the client folder, and never replaces mods on the server. It does not copy the settings of the
 mods, which are usually in the `config` folder.
 
 ## Application menu
@@ -623,8 +624,8 @@ The button on the right side of the title bar opens the application menu.
 | Server | Start, stop, back up, export, remove, or delete the selected server, and more |
 | Window | Minimize and maximize |
 | Language | The available languages |
-| Theme | The look of Spawnkeeper: **System**, **Light**, or **Dark** |
-| Help | This guide, keyboard shortcuts, releases, the check for new versions, problem reports, third-party software, and a description of Spawnkeeper with its version |
+| Theme | The look of Spawnhelm: **System**, **Light**, or **Dark** |
+| Help | This guide, keyboard shortcuts, releases, the check for new versions, problem reports, third-party software, and a description of Spawnhelm with its version |
 
 | Shortcut | Action |
 |---|---|
@@ -647,53 +648,74 @@ Changing the language does not affect running servers.
 
 ### Theme
 
-Spawnkeeper is dark until you choose another look in the **Theme** menu:
+Spawnhelm is dark until you choose another look in the **Theme** menu:
 
 - **System** is light or dark like your operating system, and changes together with it. On Linux, this depends on the GTK
-  theme. If your desktop is dark but Spawnkeeper is light, choose **Dark**.
+  theme. If your desktop is dark but Spawnhelm is light, choose **Dark**.
 - **Light** is easier to read in bright light.
-- **Dark** is the look that Spawnkeeper had before it had themes.
+- **Dark** is the look that Spawnhelm had before it had themes.
 
 The theme changes at once. Unsaved changes stay in their fields, and running servers are not affected.
 
 ## New versions
 
-When Spawnkeeper starts, it asks GitHub whether a newer version was released. If so, a link to it appears below the list
-of servers. Spawnkeeper never downloads or installs a new version by itself. Without an internet connection, nothing
+When Spawnhelm starts, it asks GitHub whether a newer version was released. If so, a link to it appears below the list
+of servers. Spawnhelm never downloads or installs a new version by itself. Without an internet connection, nothing
 happens.
 
 The check is on by default because only the latest version gets security fixes, and you would not learn about them
-otherwise. The request contains no information about you, your computer, your servers, or your version of Spawnkeeper.
+otherwise. The request contains no information about you, your computer, your servers, or your version of Spawnhelm.
 As with any website, GitHub sees your IP address.
 
-To turn the check off, open the application menu and clear **Help** > **Check for new versions**. Spawnkeeper then does
+To turn the check off, open the application menu and clear **Help** > **Check for new versions**. Spawnhelm then does
 not contact GitHub at all, unless you open a link. This choice is saved together with the language. **Help** > **About
-Spawnkeeper** shows the version you have.
+Spawnhelm** shows the version you have.
+
+## If you used Spawnkeeper
+
+Spawnhelm is the new name of Spawnkeeper, which was used up to version 1.2.0. Stop your servers and close Spawnkeeper,
+then install Spawnhelm. The installer removes Spawnkeeper.
+
+**Your servers and settings.** The first start renames the folder `.spawnkeeper` in your home folder to `.spawnhelm`,
+and the file `spawnkeeper.properties` in it to `spawnhelm.properties`. Your servers stay where they are, also those in
+the folder `Spawnkeeper`. New ones are created in the folder `Spawnhelm`.
+
+**Portable version.** Extract Spawnhelm to another place, and move the `data` and `servers` folders from the old version
+to the new one, as for [every update](#portable-version).
+
+**What you have to do again.** The Java that is included with the application is now in another folder:
+
+- Create your start scripts again if they use it.
+- If you chose it for a server yourself, clear **Java program** in **Launch settings**, or choose another
+  Java.
+
+**There is no way back.** Spawnkeeper does not find the list of servers after the first start of Spawnhelm, and cannot
+import servers that Spawnhelm has exported. Spawnhelm can import those from Spawnkeeper.
 
 ## Where your data is
 
 | Data | Installed version | Portable version |
 |---|---|---|
-| List of servers, language, theme, and shortcuts | `.spawnkeeper` in your home folder | `data` in the Spawnkeeper folder |
-| Log files of Spawnkeeper | `.spawnkeeper` in your home folder | `data` in the Spawnkeeper folder |
-| New servers, unless you choose another place | `Spawnkeeper` in your home folder | `servers` in the Spawnkeeper folder |
+| List of servers, language, theme, and shortcuts | `.spawnhelm` in your home folder | `data` in the Spawnhelm folder |
+| Log files of Spawnhelm | `.spawnhelm` in your home folder | `data` in the Spawnhelm folder |
+| New servers, unless you choose another place | `Spawnhelm` in your home folder | `servers` in the Spawnhelm folder |
 | Backups | `backups` in the folder of each server | `backups` in the folder of each server |
-| Technical settings, if you create the file | `.spawnkeeper` in your home folder | `data` in the Spawnkeeper folder |
-| Settings of automatic backups | `.spawnkeeper` in your home folder | `data` in the Spawnkeeper folder |
+| Technical settings, if you create the file | `.spawnhelm` in your home folder | `data` in the Spawnhelm folder |
+| Settings of automatic backups | `.spawnhelm` in your home folder | `data` in the Spawnhelm folder |
 
-Only one copy of Spawnkeeper can use the same data at a time. The installed version and portable versions in different
+Only one copy of Spawnhelm can use the same data at a time. The installed version and portable versions in different
 folders have separate data, so they can be open together.
 
-Some network drives do not support this check. If your data is on one, do not open Spawnkeeper twice.
+Some network drives do not support this check. If your data is on one, do not open Spawnhelm twice.
 
 ## Technical settings
 
 Some values that rarely need a change are not in the window. To change them:
 
 1. In the folder with the list of servers, shown in [Where your data is](#where-your-data-is), create a text file with
-   the name `spawnkeeper.properties`.
+   the name `spawnhelm.properties`.
 2. Add a line for each value you want to change, for example `backup.save-timeout-seconds=300`.
-3. Restart Spawnkeeper.
+3. Restart Spawnhelm.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -706,9 +728,9 @@ Some values that rarely need a change are not in the window. To change them:
 | `service.forge-promotions.url` | Forge's list of promoted builds | Address of the list of recommended Forge builds |
 | `service.neoforge.url` | `https://maven.neoforged.net/releases/` | Address of the Maven repository of NeoForge |
 | `service.modrinth.url` | `https://api.modrinth.com/v2/` | Address where mods are searched |
-| `service.releases.url` | Releases on GitHub | Address of the list of Spawnkeeper versions |
+| `service.releases.url` | Releases on GitHub | Address of the list of Spawnhelm versions |
 | `download.stall-timeout-seconds` | 30 | How long a download may receive no data before it is stopped |
-| `release-check.timeout-seconds` | 15 | How long the search for a new version of Spawnkeeper may take |
+| `release-check.timeout-seconds` | 15 | How long the search for a new version of Spawnhelm may take |
 | `backup.save-timeout-seconds` | 60 | How long a running server may take to save its world before a backup |
 | `backup.retry-delay-minutes` | 60 | Time between a failed automatic backup and the next attempt |
 | `server.automatic-restarts` | 3 | How often in a row a crashed server is restarted, if this is turned on for the server |
@@ -720,8 +742,8 @@ Some values that rarely need a change are not in the window. To change them:
 | `logging.files` | 2 | Number of log files |
 | `logging.level` | `INFO` | The lowest level that is written to the log file: `ERROR`, `WARN`, `INFO`, or `DEBUG`. `DEBUG` writes the most |
 
-If a name is wrong or a value cannot be used, Spawnkeeper uses the default and writes a warning to its log file. The
-[default file](../src/main/resources/spawnkeeper.properties) shows which values are allowed. The names `log.level`,
+If a name is wrong or a value cannot be used, Spawnhelm uses the default and writes a warning to its log file. The
+[default file](../src/main/resources/spawnhelm.properties) shows which values are allowed. The names `log.level`,
 `log.files`, and `log.file-size-kb` from version 1.1.0 and earlier still work.
 
 **Only enter addresses you trust.** The services decide which server files are downloaded, and these programs run on
@@ -733,14 +755,14 @@ The portable version runs without installation and keeps its data in its own fol
 
 1. Download the file with `portable` in its name and extract it to a place where you can create files. Do not start it
    from inside the archive.
-2. In the `Spawnkeeper` folder, start `Spawnkeeper.exe` on Windows, or `bin/Spawnkeeper` on Linux. Linux also needs
+2. In the `Spawnhelm` folder, start `Spawnhelm.exe` on Windows, or `bin/Spawnhelm` on Linux. Linux also needs
    GTK 3, which most desktop systems include.
 
-**Move it.** Close Spawnkeeper and move the whole `Spawnkeeper` folder. Servers and Java programs inside that folder keep
+**Move it.** Close Spawnhelm and move the whole `Spawnhelm` folder. Servers and Java programs inside that folder keep
 working, also when the drive letter changes. Those in other places stay where they are. Start scripts contain the full
 path, so create them again. The folder works only on the operating system it was made for.
 
-**Update it.** Close Spawnkeeper, extract the new version to another place, and move the `data` and `servers` folders from
+**Update it.** Close Spawnhelm, extract the new version to another place, and move the `data` and `servers` folders from
 the old version to the new one, along with anything else you added.
 
 The portable version does not see the servers of an installed version. Click **Add existing** to add them, but do not run
@@ -748,17 +770,17 @@ the same server from both at once.
 
 ## Solve problems
 
-**Report a problem.** Spawnkeeper writes what it does and unexpected errors to `spawnkeeper.0.log`. Older messages are
-in `spawnkeeper.1.log`. [Where your data is](#where-your-data-is) shows the folder. Each file can grow to about 1 MB,
+**Report a problem.** Spawnhelm writes what it does and unexpected errors to `spawnhelm.0.log`. Older messages are
+in `spawnhelm.1.log`. [Where your data is](#where-your-data-is) shows the folder. Each file can grow to about 1 MB,
 and the oldest messages are then deleted. Add the part about the problem to your
-[report](https://github.com/justedlev/spawnkeeper/issues/new/choose), but check it for private data first, because
-reports are public. Spawnkeeper leaves out console commands, server output, player names, IP addresses, server names,
+[report](https://github.com/justedlev/spawnhelm/issues/new/choose), but check it for private data first, because
+reports are public. Spawnhelm leaves out console commands, server output, player names, IP addresses, server names,
 and folders, but lines from older versions can contain folder names, which often include your user name.
 
-Each line shows the time, the level, the process ID, the thread, the part of Spawnkeeper, and the message:
+Each line shows the time, the level, the process ID, the thread, the part of Spawnhelm, and the message:
 
 ```text
-2026-01-15T12:00:00.123+02:00  INFO 12345 --- [           main] i.g.j.s.SpawnkeeperApplication           : Spawnkeeper started
+2026-01-15T12:00:00.123+02:00  INFO 12345 --- [           main] i.g.j.s.SpawnhelmApplication             : Spawnhelm started
 ```
 
 A server appears as `Server` with 8 characters, for example `Server 3f2a9c1e`. To find out which one it is, search for
@@ -771,24 +793,37 @@ these characters in `servers.json` in the same folder. The `id` of the server be
 Java, for example Java 8 for Minecraft 1.16 and earlier, and choose it in **Launch settings**.
 
 **"Failed to bind to port" in the console.** Another program or server already uses this port. Stop it, or change the
-port in **World & rules**. Every server that runs at the same time needs its own port. Spawnkeeper warns only about
+port in **World & rules**. Every server that runs at the same time needs its own port. Spawnhelm warns only about
 servers that it runs itself, not about other programs.
 
 **Friends cannot connect over the internet.** Your router must forward the server's port to your computer, and your
-firewall must allow it. Spawnkeeper does not set this up. See [Play over the internet](#play-over-the-internet).
+firewall must allow it. Spawnhelm does not set this up. See [Play over the internet](#play-over-the-internet).
 
 **"The server did not confirm that the world was saved."** The server took longer than 60 seconds to save. Try again
 later, stop the server and back it up then, or [allow more time](#technical-settings). Servers older than Minecraft
 1.5.2, and CraftBukkit for 1.6 and earlier, do not confirm it reliably. Always stop them before a backup.
 
-**Spawnkeeper could not read its saved data.** One of the files in the `.spawnkeeper` folder, or in `data` for the
-portable version, is damaged. Move `servers.json`, `backups.json`, and `settings.json` out of that folder, start Spawnkeeper, and add
+**Spawnhelm could not read its saved data.** One of the files in the `.spawnhelm` folder, or in `data` for the
+portable version, is damaged. Move `servers.json`, `backups.json`, and `settings.json` out of that folder, start Spawnhelm, and add
 your servers again. Your worlds are not affected.
 
-**Spawnkeeper is already open.** Another copy uses the same data. Look for its window, also on other desktops. A copy that
-is still stopping its servers counts as open. If there is no window, end the Spawnkeeper process in Task Manager on
+**"Spawnkeeper, the previous version of Spawnhelm, is still open."** Spawnhelm cannot take over the data while
+Spawnkeeper uses it. Close Spawnkeeper, and wait until its servers have stopped.
+
+**"Spawnhelm could not take over the data of Spawnkeeper."** Nothing has changed. Close programs that have a file in the
+`.spawnkeeper` folder open, and check that your user account can create folders in your home folder.
+
+**"Spawnhelm could not rename the file."** Your servers are safe. Spawnhelm only has to rename the file with the
+[technical settings](#technical-settings), and tries again at every start. Check that your user account can change files
+in the folder that the message shows.
+
+**"There are two folders with data."** Your home folder contains `.spawnkeeper` with a list of servers, and `.spawnhelm`
+without one. Move `.spawnhelm` to another place. The next start then takes over `.spawnkeeper`.
+
+**Spawnhelm is already open.** Another copy uses the same data. Look for its window, also on other desktops. A copy that
+is still stopping its servers counts as open. If there is no window, end the Spawnhelm process in Task Manager on
 Windows or the system monitor on Linux, or restart the computer. You do not need to delete any file.
 
-**Spawnkeeper cannot save its data in this folder.** The portable version is in a protected place, such as
+**Spawnhelm cannot save its data in this folder.** The portable version is in a protected place, such as
 `Program Files` or a read-only drive. Move its folder to a place where you can create files. For the installed version,
-check that your user account can change the `.spawnkeeper` folder and the `spawnkeeper.lock` file in it.
+check that your user account can change the `.spawnhelm` folder and the `spawnhelm.lock` file in it.
