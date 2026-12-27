@@ -62,14 +62,11 @@ class SpawnkeeperApplicationTest {
             Path data = prepare(storage, language, "logging.file-size-kb=64\nlogging.history-days=1\nunknown=1\n");
             Files.writeString(data.resolve("servers.json"), "[]");
             Files.writeString(data.resolve("backups.json"), "{}");
+            Path logs = storage.logDirectory();
             // Full, so the next line would start a new file, and the archives are old enough to be deleted.
-            Files.writeString(storage.logDirectory().resolve(LOG), "x".repeat(70_000));
-            Files.writeString(
-                    storage.logDirectory().resolve("spawnkeeper-" + LocalDate.now().minusDays(5) + "-0.log.gz"), "older"
-            );
-            Files.writeString(
-                    storage.logDirectory().resolve("spawnkeeper-" + LocalDate.now().minusDays(9) + "-0.log.gz"), "oldest"
-            );
+            Files.writeString(logs.resolve(LOG), "x".repeat(70_000));
+            Files.writeString(logs.resolve("spawnkeeper-" + LocalDate.now().minusDays(5) + "-0.log.gz"), "older");
+            Files.writeString(logs.resolve("spawnkeeper-" + LocalDate.now().minusDays(9) + "-0.log.gz"), "oldest");
             Map<String, String> before = files(directory);
 
             start(portable);
