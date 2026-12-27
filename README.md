@@ -67,7 +67,7 @@ You need JDK 25 or later. The first build downloads Maven. On Windows, use `mvnw
 <!-- x-release-please-start-version -->
 ```bash
 ./mvnw package
-java -jar target/spawnhelm-1.2.0.jar
+java -jar target/spawnhelm-1.2.1.jar
 ```
 <!-- x-release-please-end -->
 

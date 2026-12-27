@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.1](https://github.com/justedlev/spawnhelm/compare/v1.2.0...v1.2.1) (2026-12-27)
+
+
+### 🚀 Features
+
+* rename Spawnkeeper to Spawnhelm ([#260](https://github.com/justedlev/spawnhelm/issues/260)) ([0e77910](https://github.com/justedlev/spawnhelm/commit/0e77910dc348a37b605de1dbc31549b76ed9ed08))
+
 ## [1.2.0](https://github.com/justedlev/spawnkeeper/compare/v1.1.0...v1.2.0) (2026-12-26)
 
 
