@@ -100,6 +100,11 @@ contents, issues, pull requests, and workflows. They also need two repository se
 On GitHub, open **Actions**, choose **Installers**, and click **Run workflow**. The installers are attached to the
 finished run. An installer that does not pass its test is not attached.
 
+The `exe`, `deb`, and `rpm` files are installed over a version from the time when the application was called
+Spawnkeeper. They must remove it, and the first start must take over its data. For the Linux packages,
+`packaging/change-package.sh` adds the necessary lines to the templates of jpackage. If a new JDK changes these
+templates, the build stops. The version in `Obsoletes` is fixed, because 1.2.0 is the last version with the old name.
+
 Each installer and portable archive must stay open for 20 seconds:
 
 | Type | Where it is tested |

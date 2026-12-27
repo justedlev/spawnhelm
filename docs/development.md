@@ -347,7 +347,8 @@ zip file with `spawnhelm-server.json`, always first, and the folder of the serve
 
 - **Format.** The JSON file has the number of the format. If older versions cannot import new files correctly, increase
   `ServerArchive.FORMAT` and keep reading the older ones. The name of the JSON file, its place, and the field `format`
-  must never change, because older versions need them to refuse a newer file with a clear message.
+  must never change, because older versions need them to refuse a newer file with a clear message. The name has changed
+  once, with the name of the application. Files with the old one, `ServerArchive.OLD_SETTINGS`, can still be imported.
 - **Settings.** `ServerArchive.Settings` is separate from `ServerProfile`, so that a new field of the profile does not
   get into the file by itself. It has no folder and no Java program: they do not fit another computer, and their paths
   often contain the name of the user.
@@ -369,6 +370,12 @@ damage it.
 holds it until the process ends. A second copy with the same folder shows a message and exits. The operating system
 releases the lock after a crash, so the file is never deleted. If the file system does not support locks, the
 application starts without this protection.
+
+**Data of Spawnkeeper.** The application was called Spawnkeeper up to version 1.2.0. `OldData` renames its data folder
+in one step, so nothing is copied and an interruption cannot leave a part of it. This happens in
+`SpawnhelmApplication.prepare`, before the technical settings are read and the log is opened, because both use the data
+folder. If it fails, the window shows the error, and nothing may create the new folder, not even the log: the next start
+would find two folders and stop.
 
 **Portable version.** The launcher of the portable version sets `spawnhelm.portable` to the application folder.
 `AppStorage` then saves data there instead of the home folder, and saves paths inside that folder as relative paths. The

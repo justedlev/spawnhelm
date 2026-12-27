@@ -16,6 +16,7 @@
 - [Add mods from your client](#add-mods-from-your-client)
 - [Application menu](#application-menu)
 - [New versions](#new-versions)
+- [If you used Spawnkeeper](#if-you-used-spawnkeeper)
 - [Where your data is](#where-your-data-is)
 - [Portable version](#portable-version)
 - [Solve problems](#solve-problems)
@@ -670,6 +671,27 @@ To turn the check off, open the application menu and clear **Help** > **Check fo
 not contact GitHub at all, unless you open a link. This choice is saved together with the language. **Help** > **About
 Spawnhelm** shows the version you have.
 
+## If you used Spawnkeeper
+
+Spawnhelm is the new name of Spawnkeeper, which was used up to version 1.2.0. Stop your servers and close Spawnkeeper,
+then install Spawnhelm. The installer removes Spawnkeeper.
+
+**Your servers and settings.** The first start renames the folder `.spawnkeeper` in your home folder to `.spawnhelm`,
+and the file `spawnkeeper.properties` in it to `spawnhelm.properties`. Your servers stay where they are, also those in
+the folder `Spawnkeeper`. New ones are created in the folder `Spawnhelm`.
+
+**Portable version.** Extract Spawnhelm to another place, and move the `data` and `servers` folders from the old version
+to the new one, as for [every update](#portable-version).
+
+**What you have to do again.** The Java that is included with the application is now in another folder:
+
+- Create your start scripts again if they use it.
+- If you chose it for a server yourself, clear **Java program** in **Launch settings**, or choose another
+  Java.
+
+**There is no way back.** Spawnkeeper does not find the list of servers after the first start of Spawnhelm, and cannot
+import servers that Spawnhelm has exported. Spawnhelm can import those from Spawnkeeper.
+
 ## Where your data is
 
 | Data | Installed version | Portable version |
@@ -784,6 +806,16 @@ later, stop the server and back it up then, or [allow more time](#technical-sett
 **Spawnhelm could not read its saved data.** One of the files in the `.spawnhelm` folder, or in `data` for the
 portable version, is damaged. Move `servers.json`, `backups.json`, and `settings.json` out of that folder, start Spawnhelm, and add
 your servers again. Your worlds are not affected.
+
+**"Spawnkeeper, the previous version of Spawnhelm, is still open."** Spawnhelm cannot take over the data while
+Spawnkeeper uses it. Close Spawnkeeper, and wait until its servers have stopped.
+
+**"Spawnhelm could not take over the data of Spawnkeeper."** Nothing has changed. Close programs that have a file in the
+`.spawnkeeper` folder open, and check that your user account can create folders in your home folder. For the portable
+version, this is about the file `spawnkeeper.properties` in `data`.
+
+**"There are two folders with data."** Your home folder contains `.spawnkeeper` with a list of servers, and `.spawnhelm`
+without one. Move `.spawnhelm` to another place. The next start then takes over `.spawnkeeper`.
 
 **Spawnhelm is already open.** Another copy uses the same data. Look for its window, also on other desktops. A copy that
 is still stopping its servers counts as open. If there is no window, end the Spawnhelm process in Task Manager on

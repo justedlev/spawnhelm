@@ -13,6 +13,8 @@
 
 A desktop manager for Minecraft servers, for Windows and Linux.
 
+Spawnhelm was called Spawnkeeper up to version 1.2.0. [What changes for you](docs/user-guide.md#if-you-used-spawnkeeper)
+
 </div>
 
 If something does not work, please [report the problem](https://github.com/justedlev/spawnhelm/issues/new/choose).
