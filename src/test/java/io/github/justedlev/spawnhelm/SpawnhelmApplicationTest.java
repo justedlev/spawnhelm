@@ -5,9 +5,12 @@ import io.github.justedlev.spawnhelm.files.LogFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -36,5 +39,41 @@ class SpawnhelmApplicationTest {
             assertTrue(lines.get(2).endsWith(": Spawnhelm closes"), lines.get(2));
             assertFalse(log.read().contains("secret"));
         }
+    }
+
+    @Test
+    void movesDataBeforeTheLogStarts() throws Exception {
+        writeOldList();
+        AppStorage storage = AppStorage.inHome(home);
+        try (LogFile log = new LogFile(storage.logDirectory())) {
+            assertEquals(Optional.empty(), SpawnhelmApplication.prepare(storage));
+            assertEquals("[]", Files.readString(home.resolve(".spawnhelm/servers.json")));
+            assertTrue(log.read().contains(" started, Java "), log.read());
+        }
+    }
+
+    @Test
+    void failedMoveCanBeRepeated() throws Exception {
+        writeOldList();
+        Path settings = Files.createDirectory(home.resolve(".spawnhelm")).resolve("settings.json");
+        Files.writeString(settings, "{}");
+        AppStorage storage = AppStorage.inHome(home);
+        try (LogFile ignored = new LogFile(storage.logDirectory())) {
+            assertEquals(
+                    Optional.of("error.data.twice"), SpawnhelmApplication.prepare(storage).map(UserException::key)
+            );
+            try (Stream<Path> files = Files.list(home.resolve(".spawnhelm"))) {
+                // Not even a log file, which would create the folder and stop the next move.
+                assertEquals(List.of(settings), files.toList());
+            }
+            Files.delete(settings);
+            Files.delete(settings.getParent());
+            assertEquals(Optional.empty(), SpawnhelmApplication.prepare(storage));
+            assertEquals("[]", Files.readString(home.resolve(".spawnhelm/servers.json")));
+        }
+    }
+
+    private void writeOldList() throws IOException {
+        Files.writeString(Files.createDirectory(home.resolve(".spawnkeeper")).resolve("servers.json"), "[]");
     }
 }
