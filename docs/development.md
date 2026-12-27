@@ -60,7 +60,9 @@ folder can change single values. It is only read, never written.
 
 Classes receive `Configuration`, or the values they need, through their constructor. A wrong value or an unknown name
 must not prevent the start: the default is used, and the log gets a warning. The warning does not contain the value,
-because an address can include a password and log files are shared.
+because an address can include a password and log files are shared. Unknown names are only counted, because any part of
+the file can become a name after a mistake in its format. When you remove a setting, add it to `REMOVED`, which contains
+the old names that the warning may show.
 
 To add a setting, add it to the file, to `Configuration`, to the test of the defaults, and to the table in the
 [user guide](user-guide.md#technical-settings). Do not make a value configurable if changing it can lose data or
@@ -388,13 +390,26 @@ background.
 - **Events.** Log the main events with `info`, and failures that Spawnkeeper handles with `warn`. Use `debug` for
   details that only help to find an error. The setting `logging.level` decides what is written.
 - **Errors.** `LogSystem` logs uncaught exceptions, and `Texts.describe` logs every error it describes, so do not log
-  the stack trace of an error that you also show. An error that is not shown needs `error`, or `warn` with a message. A
+  the stack trace of an error that you also show. If the error is about a server, pass its profile to `Texts.describe`
+  or `Dialogs.error`, so that the log names it. An error that is not shown needs `error`, or `warn` with a message. A
   `UserException` is logged as its text key, without a stack trace.
-- **Private data.** Users attach this file to public reports. Never log passwords, console commands, server output,
-  player names, IP addresses, server names, or paths. Use `LogScope` for a server, or `ServerProfile.logName` if a message
-  is about several, and `Backups.logName` for a backup, and only names from Modrinth for mods. The names of threads are
-  in the file too. `SafeThrowableConverter` leaves out the messages of exceptions, except for a few that are known to be
-  harmless.
+- **Private data.** Users attach this file to public reports. Leave out all text that a user, a file, a server, or a
+  library can influence, and write only what is known to be harmless. Never log passwords, console commands, server
+  output, player names, IP addresses, server names, or paths.
+  - **Allowed.** Fixed texts, numbers, constants of the code, types of errors, text keys, exit codes, HTTP status codes,
+    and names that a service has published, such as versions and the files of mods from Modrinth.
+  - **Names.** Use `LogScope` for a server, or `ServerProfile.logName` if a message is about several, and
+    `Backups.logName` for a backup. They replace names that Spawnkeeper has not created itself.
+  - **Exceptions.** Pass the exception to the logger, or use `SafeThrowableConverter.describe`. Never log `getMessage`
+    or `toString`. The converter keeps the types and the stack traces, but only messages that it knows, such as those that
+    Java writes itself. To allow another one, add a pattern that describes the whole harmless part, or an exact text to
+    `SYSTEM`. The type of an exception is not enough, because any code can create it with any message.
+  - **Threads.** The name of a thread is written only if it is in `logback-spawnkeeper-base.xml`, and otherwise as
+    `other`. Add new threads of Spawnkeeper there, and never put data into their names.
+  - **Tests.** `LogSystemTest.leavesArbitraryTextOut` puts a marker into all these places and searches the written files
+    for it. Extend it when you add a new kind of text.
+  - **Terminal.** The standard error stream also gets the messages of libraries and of Logback itself, which can contain
+    private data.
 
 **Export and import.** `ServerTransfer` exports a stopped server and imports it. `ServerArchive` contains the format: a
 zip file with `spawnkeeper-server.json`, always first, and the folder of the server as `server/`.

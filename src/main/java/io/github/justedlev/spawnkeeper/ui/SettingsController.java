@@ -199,7 +199,7 @@ public class SettingsController {
             status.setText(texts.get("properties.saved"));
             onSaved.run();
         } catch (UserException | IOException e) {
-            context.dialogs().error(e);
+            context.dialogs().error(server.profile(), e);
         }
     }
 
@@ -211,7 +211,7 @@ public class SettingsController {
             if (file.toPath().toAbsolutePath().getParent().equals(server.profile().directoryPath())) {
                 jar.setText(file.getName());
             } else {
-                context.dialogs().error(new UserException("error.jar.other-folder"));
+                context.dialogs().error(server.profile(), new UserException("error.jar.other-folder"));
             }
         });
     }
@@ -242,7 +242,7 @@ public class SettingsController {
                 status.setText(texts.get("settings.script.saved", file.getName()));
             }
         } catch (UserException | IOException e) {
-            context.dialogs().error(e);
+            context.dialogs().error(server.profile(), e);
         }
     }
 
@@ -258,7 +258,7 @@ public class SettingsController {
             context.manager().remove(server);
             onRemoved.run();
         } catch (UserException | IOException e) {
-            context.dialogs().error(e);
+            context.dialogs().error(server.profile(), e);
         }
     }
 
@@ -280,7 +280,7 @@ public class SettingsController {
                     }
                 }, error -> {
                     deleting = false;
-                    context.dialogs().error(error);
+                    context.dialogs().error(target.profile(), error);
                 }
         );
     }
@@ -298,7 +298,7 @@ public class SettingsController {
                     if (server == target) {
                         status.setText("");
                     }
-                    context.dialogs().error(error);
+                    context.dialogs().error(target.profile(), error);
                 }
         );
     }

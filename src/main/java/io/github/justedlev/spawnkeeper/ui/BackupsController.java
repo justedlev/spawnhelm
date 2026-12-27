@@ -205,7 +205,7 @@ public class BackupsController {
             showMode();
         } catch (IOException e) {
             showSchedule();
-            context.dialogs().error(e);
+            context.dialogs().error(server.profile(), e);
         }
         refreshState();
     }
@@ -252,7 +252,7 @@ public class BackupsController {
                 }, error -> {
                     if (current == refreshes) {
                         showBackups(List.of(), "backups.none");
-                        status.setText(texts.describe(error));
+                        status.setText(texts.describe(target.profile(), error));
                     }
                 }
         );
@@ -300,7 +300,7 @@ public class BackupsController {
         problem.setVisible(failed);
         problem.setText(failed ? texts.get(
                 result.created() == null ? "backups.auto.failed" : "backups.auto.cleanup-failed",
-                texts.dateAndTime(result.time()), texts.describe(result.error())
+                texts.dateAndTime(result.time()), texts.describe(server.profile(), result.error())
         ) : "");
     }
 
@@ -404,7 +404,7 @@ public class BackupsController {
                                 }
                         );
                     }
-                }, context.dialogs()::error
+                }, error -> context.dialogs().error(target.profile(), error)
         );
     }
 
@@ -452,7 +452,7 @@ public class BackupsController {
                 },
                 error -> {
                     finish(target, "");
-                    context.dialogs().error(error);
+                    context.dialogs().error(target.profile(), error);
                 }
         );
     }

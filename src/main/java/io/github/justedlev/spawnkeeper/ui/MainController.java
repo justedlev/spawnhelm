@@ -449,7 +449,7 @@ public class MainController {
                 () -> {
                     server.checkFolder();
                     return null;
-                }, done -> start(server), context.dialogs()::error
+                }, done -> start(server), error -> context.dialogs().error(server.profile(), error)
         );
     }
 
@@ -469,7 +469,7 @@ public class MainController {
             openTab(consoleTab);
             refresh();
         } catch (UserException | IOException e) {
-            context.dialogs().error(e);
+            context.dialogs().error(server.profile(), e);
         }
     }
 
@@ -500,13 +500,13 @@ public class MainController {
 
     @FXML
     void openFolder() {
-        Path folder = selected().profile().directoryPath();
+        ServerProfile profile = selected().profile();
         context.background().run(
                 () -> {
-                    FolderOpener.open(folder, context.configuration().folderTimeout());
+                    FolderOpener.open(profile.directoryPath(), context.configuration().folderTimeout());
                     return null;
                 }, done -> {
-                }, context.dialogs()::error
+                }, error -> context.dialogs().error(profile, error)
         );
     }
 
@@ -840,7 +840,8 @@ public class MainController {
 
     private void add(ServerProfile profile, boolean created) {
         context.background().run(
-                () -> context.manager().add(profile), server -> showAdded(server, created), context.dialogs()::error
+                () -> context.manager().add(profile), server -> showAdded(server, created),
+                error -> context.dialogs().error(profile, error)
         );
     }
 
@@ -854,7 +855,7 @@ public class MainController {
                 ServerPorts.assignFree(server, context.manager().servers());
             }
         } catch (IOException e) {
-            context.dialogs().error(e);
+            context.dialogs().error(server.profile(), e);
         }
         // Asks first if the user has begun to edit another server meanwhile.
         leaveFor(server);

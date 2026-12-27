@@ -1,5 +1,6 @@
 package io.github.justedlev.spawnkeeper.ui;
 
+import io.github.justedlev.spawnkeeper.model.ServerProfile;
 import javafx.beans.value.ObservableValue;
 import javafx.scene.Node;
 import javafx.scene.control.Alert;
@@ -49,6 +50,13 @@ public final class Dialogs {
 
     public void error(Throwable error) {
         error(texts.describe(error));
+    }
+
+    /**
+     * Shows a problem with a server, which is named only in the log.
+     */
+    void error(ServerProfile profile, Throwable error) {
+        error(texts.describe(profile, error));
     }
 
     public void info(String message) {

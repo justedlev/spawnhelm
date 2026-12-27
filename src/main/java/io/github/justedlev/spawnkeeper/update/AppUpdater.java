@@ -96,7 +96,9 @@ public final class AppUpdater {
                 .filter(ReleaseCheck::isRelease)
                 .filter(version -> !version.equals(current))
                 .map(version -> {
-                    String code = environment.getOrDefault(UpdateHelper.CODE, "unknown");
+                    String code = Optional.ofNullable(environment.get(UpdateHelper.CODE))
+                            .filter(text -> text.matches("-?\\d{1,10}"))
+                            .orElse("unknown");
                     LOG.warn("The update to {} was not installed, exit code: {}", version, code);
                     return version;
                 });

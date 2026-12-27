@@ -10,7 +10,10 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Everything needed to launch one server.
@@ -37,7 +40,10 @@ public record ServerProfile(
 ) {
 
     public static final int LOWEST_RAM_MB = 512;
-    private static final int LOGGED_ID_LENGTH = 8;
+    /**
+     * The first part of the ids that Spawnkeeper creates.
+     */
+    private static final Pattern LOGGED_ID = Pattern.compile("([0-9a-f]{8})(?:-[0-9a-f-]*)?");
     /**
      * Java options that set the same memory limits as {@link #minRamMb} and {@link #maxRamMb}.
      */
@@ -86,11 +92,15 @@ public record ServerProfile(
     }
 
     /**
-     * Identifies the server in the log file, which can become public. The name and the folder can be private.
+     * Identifies the server in the log file, which can become public. The name and the folder can be private, and also
+     * an id that the user has written into the list of servers.
      */
     public String logName() {
-        String text = String.valueOf(id);
-        return "Server " + text.substring(0, Math.min(LOGGED_ID_LENGTH, text.length()));
+        return Optional.ofNullable(id)
+                .map(LOGGED_ID::matcher)
+                .filter(Matcher::matches)
+                .map(matcher -> "Server " + matcher.group(1))
+                .orElse("Server (unusual id)");
     }
 
     public Path directoryPath() {

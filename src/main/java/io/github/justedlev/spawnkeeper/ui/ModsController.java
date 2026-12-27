@@ -167,7 +167,7 @@ public class ModsController {
                 "catalog.loading", () -> context.mods().load(target), this::showOverview, error -> {
                     modList.getItems().clear();
                     ((Label) modList.getPlaceholder()).setText("");
-                    showNotice(texts.describe(error));
+                    showNotice(texts.describe(target.profile(), error));
                 }
         );
     }
@@ -176,7 +176,9 @@ public class ModsController {
         overview = result;
         ((Label) modList.getPlaceholder()).setText(texts.get("catalog.none"));
         modList.getItems().setAll(result.mods());
-        showNotice(result.problem() == null ? "" : texts.get("catalog.offline", texts.describe(result.problem())));
+        showNotice(result.problem() == null ? "" : texts.get(
+                "catalog.offline", texts.describe(server.profile(), result.problem())
+        ));
     }
 
     @FXML
@@ -207,7 +209,7 @@ public class ModsController {
                     )) {
                         change("catalog.installing", () -> context.mods().apply(target, plan, this::showProgress));
                     }
-                }, context.dialogs()::error
+                }, error -> context.dialogs().error(server.profile(), error)
         );
     }
 
@@ -272,7 +274,7 @@ public class ModsController {
                                                 .orElseGet(() -> texts.get("catalog.sync.done", chosen.size())))
                         );
                     }
-                }, context.dialogs()::error
+                }, error -> context.dialogs().error(target.profile(), error)
         );
     }
 
@@ -318,7 +320,7 @@ public class ModsController {
                 }, (error, current) -> {
                     changed(target, current);
                     if (!cancelled[0]) {
-                        context.dialogs().error(error);
+                        context.dialogs().error(target.profile(), error);
                     }
                 }
         );

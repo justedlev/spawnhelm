@@ -505,13 +505,14 @@ public class ConsoleController {
 
     @FXML
     void openLogs() {
-        File folder = logs(server);
+        Server target = server;
+        File folder = logs(target);
         context.background().run(
                 () -> {
                     FolderOpener.open(folder.toPath(), context.configuration().folderTimeout());
                     return null;
                 }, done -> {
-                }, context.dialogs()::error
+                }, error -> context.dialogs().error(target.profile(), error)
         );
     }
 

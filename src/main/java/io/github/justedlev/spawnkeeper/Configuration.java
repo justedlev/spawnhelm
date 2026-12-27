@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
 
@@ -131,6 +132,10 @@ public record Configuration(
     private static final class Values {
 
         private static final Properties DEFAULTS = readDefaults();
+        /**
+         * Settings of older versions that do not exist anymore.
+         */
+        private static final Set<String> REMOVED = Set.of("log.files", "logging.files");
 
         private final Properties custom;
         private final List<String> problems = new ArrayList<>();
@@ -149,9 +154,7 @@ public record Configuration(
         }
 
         private Configuration configuration() {
-            new TreeSet<>(custom.stringPropertyNames()).stream()
-                    .filter(key -> !DEFAULTS.containsKey(key))
-                    .forEach(key -> problems.add(FILE + ": unknown setting " + key));
+            reportUnknown();
             return new Configuration(
                     address("service.mojang.url"),
                     folder("service.paper.url"),
@@ -185,6 +188,22 @@ public record Configuration(
                             text -> Optional.of(LogLevel.valueOf(text.toUpperCase(Locale.ROOT)))
                     )
             );
+        }
+
+        /**
+         * After a mistake in the format, any text of the file can become a name, for example a part of an address with
+         * a password. The log therefore gets only names that Spawnkeeper has used itself.
+         */
+        private void reportUnknown() {
+            Set<String> unknown = new TreeSet<>(custom.stringPropertyNames());
+            unknown.removeIf(DEFAULTS::containsKey);
+            unknown.stream()
+                    .filter(REMOVED::contains)
+                    .forEach(key -> problems.add(FILE + ": unknown setting " + key));
+            unknown.removeAll(REMOVED);
+            if (!unknown.isEmpty()) {
+                problems.add(FILE + ": unknown settings: " + unknown.size() + " (names left out)");
+            }
         }
 
         private int number(String key, int lowest, int highest) {

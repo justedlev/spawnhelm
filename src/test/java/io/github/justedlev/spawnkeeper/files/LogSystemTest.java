@@ -21,6 +21,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -28,6 +29,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintStream;
 import java.io.RandomAccessFile;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.FileSystemException;
@@ -40,6 +42,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.MissingResourceException;
 import java.util.Set;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -227,7 +230,8 @@ class LogSystemTest {
     void consoleKeepsTextHarmless(String pattern) throws JoranException {
         String text = console(
                 pattern, () -> {
-                    try (var _ = LogScope.of(server("a\r\nb\u001b[2J"))) {
+                    // A server never has such a name in the log, but the pattern must not depend on it.
+                    try (var _ = MDC.putCloseable("server", "Server a\r\nb\u001b[2J")) {
                         LOG.info("first\nsecond\r\u001b[31m\u009b31m\u0085\u007f");
                     }
                 }
@@ -359,18 +363,168 @@ class LogSystemTest {
     void keepsHarmlessMessages() {
         assertEquals(
                 "java.nio.file.FileSystemException: The disk is full",
-                SafeThrowableConverter.describe(new FileSystemException("/home/player", null, "The disk is full"))
+                SafeThrowableConverter.describe(fromSystem(
+                        new FileSystemException("/home/player", null, "The disk is full")))
         );
         assertEquals(
                 "java.io.IOException: No space left on device",
                 SafeThrowableConverter.describe(new IOException("No space left on device"))
         );
         assertEquals(
-                "java.lang.NullPointerException: name",
+                "java.lang.NullPointerException (message left out)",
                 SafeThrowableConverter.describe(new NullPointerException("name"))
         );
         assertEquals("java.io.IOException", SafeThrowableConverter.describe(new IOException()));
         assertEquals("error.eula", SafeThrowableConverter.describe(new UserException("error.eula")));
+    }
+
+    /**
+     * Looks like an error that Java has created from one of the system, which can be in any language.
+     */
+    private static FileSystemException fromSystem(FileSystemException error) {
+        error.setStackTrace(new StackTraceElement[]{
+                new StackTraceElement("sun.nio.fs.WindowsException", "translateToIOException", null, -1)
+        });
+        return error;
+    }
+
+    /**
+     * Errors that Java itself creates, so that a new version of Java with other messages is noticed.
+     */
+    @Test
+    void keepsMessagesOfJava() throws Exception {
+        String missing = null;
+        Object text = "text";
+        int[] numbers = new int[2];
+        String[] names = new String[1];
+        assertKept(assertThrows(NullPointerException.class, () -> missing.length()));
+        assertKept(assertThrows(NullPointerException.class, () -> names[0].length()));
+        assertKept(assertThrows(NullPointerException.class, () -> System.out.println(((int[]) null).length)));
+        assertKept(assertThrows(IndexOutOfBoundsException.class, () -> numbers[3]++));
+        assertKept(assertThrows(IndexOutOfBoundsException.class, () -> List.of(1, 2, 3).get(5)));
+        assertKept(assertThrows(IndexOutOfBoundsException.class, () -> new ArrayList<>().get(-1)));
+        assertKept(assertThrows(IndexOutOfBoundsException.class, () -> "text".substring(3, 1)));
+        assertKept(assertThrows(IndexOutOfBoundsException.class, () -> "text".charAt(9)));
+        assertKept(assertThrows(
+                IndexOutOfBoundsException.class, () -> System.arraycopy(numbers, 0, new int[1], 0, 2)));
+        assertKept(assertThrows(ClassCastException.class, () -> Integer.class.cast(text)));
+        assertKept(assertThrows(MissingResourceException.class, () -> new Texts("en").get("error.unknown-key")));
+        assertKept(assertThrows(OutOfMemoryError.class, () -> System.out.println(new long[Integer.MAX_VALUE].length)));
+        assertEquals(
+                "java.lang.ClassCastException: class java.lang.String cannot be cast to class java.lang.Integer",
+                SafeThrowableConverter.describe(
+                        assertThrows(ClassCastException.class, () -> System.out.println((Integer) text)))
+        );
+        for (String message : List.of(
+                "org/example/Missing", "Could not initialize class org.example.Broken$Part",
+                "org/example/A (wrong name: org/example/B)"
+        )) {
+            assertKept(new NoClassDefFoundError(message));
+        }
+    }
+
+    private static void assertKept(Throwable error) {
+        assertEquals(error.getClass().getName() + ": " + error.getMessage(), SafeThrowableConverter.describe(error));
+    }
+
+    @Test
+    void keepsReasonOfSystem() throws IOException {
+        Path existing = Files.writeString(directory.resolve("file"), "text");
+        FileSystemException error;
+        // Windows does not delete an open file, and Linux finds no folder in a file.
+        try (RandomAccessFile _ = new RandomAccessFile(existing.toFile(), "r")) {
+            error = assertThrows(
+                    FileSystemException.class,
+                    () -> Files.delete(OS.WINDOWS.isCurrentOs() ? existing : existing.resolve("child"))
+            );
+        }
+        assertEquals(
+                FileSystemException.class.getName() + ": " + error.getReason(), SafeThrowableConverter.describe(error)
+        );
+    }
+
+    /**
+     * The marker is in every place where text that Spawnkeeper has not written can come from.
+     */
+    @Test
+    void leavesArbitraryTextOut() throws Exception {
+        String marker = "Marker7";
+        Path data = directory.resolve(marker);
+        startSmall(data, "logging.level=DEBUG");
+        List<Throwable> errors = new ArrayList<>();
+        for (String text : List.of(
+                marker, "/home/" + marker + "/world", "C:\\Users\\" + marker, "https://" + marker + "@192.0.2.7/",
+                "HTTP 503: " + marker, "error=5, " + marker, "Cannot invoke " + marker, "Index 5 " + marker,
+                "No space left on device " + marker, "first\n\tat " + marker + ".main(" + marker + ".java:1)"
+        )) {
+            errors.addAll(List.of(
+                    new Exception(text), new IOException(text), new UncheckedIOException(new IOException(text)),
+                    new IllegalArgumentException(text), new NullPointerException(text),
+                    new IndexOutOfBoundsException(text), new ClassCastException(text),
+                    new MissingResourceException(text, text, text), new NoClassDefFoundError(text),
+                    new OutOfMemoryError(text), new FileSystemException(text, text, text),
+                    new AccessDeniedException(text), new UserException("error.jar.missing", text)
+            ));
+        }
+        Texts texts = new Texts("en");
+        ServerProfile server = server(marker);
+        for (Throwable error : errors) {
+            Exception outer = new Exception(marker, error);
+            outer.addSuppressed(new IOException(marker, error));
+            Exception cycle = new Exception(marker);
+            cycle.initCause(new IllegalStateException(marker, cycle));
+            outer.addSuppressed(cycle);
+            onThread(
+                    marker, () -> {
+                        try (var _ = LogScope.of(server)) {
+                            LOG.error("Failed", outer);
+                            LOG.warn("Failed: {}", SafeThrowableConverter.describe(error));
+                            texts.describe(error);
+                        }
+                    }
+            );
+        }
+        onThread(
+                marker, () -> {
+                    throw new IllegalStateException(marker);
+                }
+        );
+        Configuration.load(Files.writeString(
+                directory.resolve("wrong.properties"),
+                marker + "=1\nlogging.level=" + marker + "\nservice.paper.url=http://" + marker + "\n"
+        )).problems().forEach(LOG::warn);
+        stopSmall();
+
+        List<Path> archives = archives(data);
+        assertTrue(archives.size() > 2, archives::toString);
+        List<String> lines = new ArrayList<>(Files.readAllLines(data.resolve("latest.log")));
+        for (Path archive : archives) {
+            lines.addAll(read(archive));
+        }
+        assertEquals(List.of(), lines.stream().filter(line -> line.contains(marker)).toList());
+        String log = String.join("\n", lines);
+        for (String useful : List.of(
+                "[          other] ", ": Server (unusual id): Failed", "java.io.IOException: HTTP 503\n",
+                "java.io.IOException: error=5\n", "Caused by: java.io.IOException (message left out)", "Suppressed: ",
+                "CIRCULAR REFERENCE", ": Uncaught exception", "error.jar.missing",
+                "\tat " + LogSystemTest.class.getName(),
+                "logging.level must be ERROR", "service.paper.url must be", "unknown settings: 1"
+        )) {
+            assertTrue(log.contains(useful), useful);
+        }
+    }
+
+    @Test
+    void namesServerOfShownError() throws IOException {
+        start("");
+        Texts texts = new Texts("ru");
+        IOException error = new IOException("private");
+        String shown = texts.describe(error);
+        assertEquals(shown, texts.describe(server("3f2a9c1e-0000"), error));
+        // The user still sees the message.
+        assertTrue(shown.contains("private"), shown);
+        assertTrue(log().contains(": Server 3f2a9c1e: Unexpected error"), log());
+        assertFalse(log().contains("private"), log());
     }
 
     @Test
@@ -391,7 +545,7 @@ class LogSystemTest {
                 }
         );
         String log = log();
-        assertTrue(log.contains("[         worker] "), log);
+        assertTrue(log.contains("[          other] "), log);
         assertTrue(log.contains(": Uncaught exception"), log);
         assertTrue(log.contains("java.lang.StackOverflowError"), log);
     }

@@ -15,11 +15,13 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * Writes the error of a log entry, as {@code %safeEx} in {@code logback-spawnkeeper-base.xml}. Unlike {@code %ex} of
  * Logback, it leaves out the messages of errors, because users attach the log to public reports, and a message can
- * contain private data, such as a path or a line of a file. Only messages that are known to be harmless stay.
+ * contain private data, such as a path or a line of a file. Only messages that are known to be harmless stay. The
+ * development guide explains how to add one.
  *
  * <p>A problem that the user can solve needs no stack trace. Its text key and the place that found it are added to the
  * message.
@@ -31,6 +33,35 @@ public final class SafeThrowableConverter extends ThrowableHandlingConverter {
      */
     private static final Pattern CODE = Pattern.compile(
             "(?:HTTP \\d{3}|(?:CreateProcess |Exec failed, )?error(?:=|: )\\d{1,5})\\b"
+    );
+    /**
+     * Java writes these messages itself. They name code, and never values other than numbers.
+     */
+    private static final Pattern NULL_POINTER = Pattern.compile(
+            "Cannot (?:(?:invoke|read field|assign field) \"[^\"]+\"|(?:load from|store to) [a-z/]+ array"
+                    + "|read the array length|throw exception|enter synchronized block)"
+                    + "(?: because (?:the return value of )?\"[^\"]+\" is null)?\\z"
+    );
+    private static final Pattern INDEX = Pattern.compile(
+            "(?:(?:String )?[Ii]ndex(?: out of range)?:? -?\\d+"
+                    + "(?: out of bounds for length \\d+|, (?:[Ss]ize|length):? \\d+)?"
+                    + "|Range \\[-?\\d+, -?\\d+(?: \\+ -?\\d+)?\\) out of bounds for length \\d+"
+                    + "|begin -?\\d+, end -?\\d+, length \\d+"
+                    + "|arraycopy: [a-z ]+ -?\\d+ out of bounds for [a-z ]+\\[\\d+])\\z"
+    );
+    private static final Pattern CLASS_CAST = Pattern.compile(
+            "class [\\w.$\\[;/]+ cannot be cast to class [\\w.$\\[;/]+|Cannot cast [\\w.$\\[;/]+ to [\\w.$\\[;/]+\\z"
+    );
+    private static final Pattern MISSING_CLASS = Pattern.compile(
+            "(?:Could not initialize class )?[a-zA-Z]\\w*(?:[./][\\w$]+)+(?: \\(wrong name: [\\w$/]+\\))?\\z"
+    );
+    private static final Pattern MISSING_TEXT = Pattern.compile(
+            "Can't find resource for bundle java\\.util\\.PropertyResourceBundle, key [a-z][a-z0-9.-]*\\z"
+    );
+    private static final Pattern MEMORY = Pattern.compile(
+            "Java heap space|GC overhead limit exceeded|Metaspace|Compressed class space"
+                    + "|Requested array size exceeds VM limit|Required length exceeds implementation limit"
+                    + "|unable to create native thread|Cannot reserve \\d+ bytes of direct buffer memory"
     );
     /**
      * Frequent messages of the operating system.
@@ -95,19 +126,37 @@ public final class SafeThrowableConverter extends ThrowableHandlingConverter {
     private static Optional<String> harmless(Throwable error, String message) {
         return switch (error) {
             // The rest of the message is the path.
-            case FileSystemException file -> Optional.ofNullable(file.getReason());
-            // These describe the code and not the data.
-            case NullPointerException e -> Optional.of(message);
-            case IndexOutOfBoundsException e -> Optional.of(message);
-            case ClassCastException e -> Optional.of(message);
-            case MissingResourceException e -> Optional.of(message);
-            case NoClassDefFoundError e -> Optional.of(message);
-            case OutOfMemoryError e -> Optional.of(message);
-            default -> Optional.of(CODE.matcher(message))
-                    .filter(Matcher::lookingAt)
-                    .map(Matcher::group)
-                    .or(() -> Optional.of(message).filter(SYSTEM::contains));
+            case FileSystemException file -> Optional.ofNullable(file.getReason())
+                    .filter(reason -> isFromSystem(file) || SYSTEM.contains(reason));
+            // Any code can create these errors with any message, so the type alone does not make it harmless.
+            case NullPointerException e -> find(NULL_POINTER, message);
+            case IndexOutOfBoundsException e -> find(INDEX, message);
+            case ClassCastException e -> find(CLASS_CAST, message);
+            case MissingResourceException e -> find(MISSING_TEXT, message);
+            case NoClassDefFoundError e -> find(MISSING_CLASS, message);
+            case OutOfMemoryError e -> find(MEMORY, message);
+            default -> find(CODE, message).or(() -> Optional.of(message).filter(SYSTEM::contains));
         };
+    }
+
+    /**
+     * Whether Java has created the error from an error of the operating system. Its reason is then a text of the
+     * system, which can be in any language, so there is no list of them.
+     */
+    private static boolean isFromSystem(FileSystemException error) {
+        return Stream.of(error.getStackTrace())
+                .limit(1)
+                .map(StackTraceElement::getClassName)
+                .anyMatch(Set.of("sun.nio.fs.UnixException", "sun.nio.fs.WindowsException")::contains);
+    }
+
+    /**
+     * Returns only the part that the pattern describes, which must be at the start of the message.
+     */
+    private static Optional<String> find(Pattern pattern, String message) {
+        return Optional.of(pattern.matcher(message))
+                .filter(Matcher::lookingAt)
+                .map(Matcher::group);
     }
 
     /**

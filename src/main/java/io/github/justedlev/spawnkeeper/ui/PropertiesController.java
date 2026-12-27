@@ -151,7 +151,7 @@ public class PropertiesController {
         } catch (IOException e) {
             clear();
             newFileHint.setVisible(false);
-            updateStatus(texts.describe(e));
+            updateStatus(texts.describe(server.profile(), e));
             return;
         }
         newFileHint.setVisible(!Files.exists(file()));
@@ -193,7 +193,7 @@ public class PropertiesController {
             reload();
             status.setText(texts.get(active ? "properties.saved.restart" : "properties.saved"));
         } catch (IOException e) {
-            context.dialogs().error(e);
+            context.dialogs().error(server.profile(), e);
         }
     }
 
@@ -213,7 +213,7 @@ public class PropertiesController {
             try {
                 checked.put(key, PropertyRules.check(key, changes.get(key)));
             } catch (UserException e) {
-                showError(cell.getValue(), texts.describe(e));
+                showError(cell.getValue(), texts.describe(server.profile(), e));
                 firstWrong = firstWrong == null ? cell.getValue() : firstWrong;
             }
         }
