@@ -104,7 +104,7 @@ Each installer and portable archive must stay open for 20 seconds:
 
 | Type | Where it is tested |
 |---|---|
-| `exe` | On the Windows runner, installed silently over version 1.0.0. The old files must be gone, the included Java must work, the main window must be open, and the files in `.spawnkeeper` must be moved. Then a second installer with a higher version updates it, in the default folder and in another one. The settings must stay after the update, and be gone after uninstalling, but the list of servers must not |
+| `exe` | On the Windows runner, installed silently over version 1.0.0. The old files must be gone, the included Java must work, the main window must be open, the files in `.spawnkeeper` must be moved, and that folder must be gone. Then a second installer with a higher version updates it, in the default folder and in another one. The settings must stay after the update, and be gone after uninstalling, but the list of servers must not |
 | `deb` | On the Ubuntu runner, on a virtual display |
 | `rpm` | In a container with the latest Fedora, on a virtual display. Only the dependencies the package names are installed before it, so a missing one is noticed |
 | `zip`, `tar.gz` | On the runner that built it. All data must stay in the folder of the application |

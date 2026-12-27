@@ -5,8 +5,10 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
+import java.nio.file.DirectoryNotEmptyException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -17,7 +19,8 @@ import java.util.stream.Stream;
 
 /**
  * Brings the files of an installed version to their places: at the first start after an update from version 1.2.0 or
- * earlier, and when the installation folder has become writable or read-only.
+ * earlier, and when the installation folder has become writable or read-only. Afterwards, it removes what is left of
+ * the older version.
  *
  * <p>A file is copied, the copy is checked, and only then the original is deleted. A start that is interrupted at any
  * point therefore leaves the original, or two equal files, and the next one continues.
@@ -61,9 +64,13 @@ final class DataMove {
      * @throws UserException if a file cannot be moved. The application must not start then: it would show an empty list
      */
     Path run() throws UserException {
-        if (!hasOldFiles()) {
-            return moveSettings();
-        }
+        Path settings = hasOldFiles() ? moveOldFiles() : moveSettings();
+        deleteOldLogs();
+        deleteOldFolder();
+        return settings;
+    }
+
+    private Path moveOldFiles() throws UserException {
         // An older version only knows the lock in its own folder.
         try (DataLock lock = DataLock.take(old)) {
             moveServerFiles();
@@ -224,6 +231,42 @@ final class DataMove {
             Files.deleteIfExists(old.resolve(DataLock.FILE));
         } catch (IOException e) {
             notes.add("The lock file of the older version was not deleted: " + SafeThrowableConverter.describe(e));
+        }
+    }
+
+    /**
+     * Nothing here may stop the start, because the data is already in its new place.
+     */
+    private void deleteOldLogs() {
+        if (!LogFolder.hasOldFiles(old)) {
+            return;
+        }
+        if (isSame(old, data)) {
+            // Already reserved, and a second lock on the same file would fail.
+            notes.addAll(LogFolder.deleteOldFiles(old));
+            return;
+        }
+        try (DataLock lock = DataLock.take(old)) {
+            notes.addAll(LogFolder.deleteOldFiles(old));
+            deleteLock();
+        } catch (UserException e) {
+            notes.add("The log files of the older version were not deleted: " + SafeThrowableConverter.describe(e));
+        }
+    }
+
+    /**
+     * Only if it is empty. The lock must be released before, because Windows can keep a deleted file until it is
+     * closed. A link stays, because the user has created it: deleting it would work even if the folder is not empty.
+     */
+    private void deleteOldFolder() {
+        try {
+            if (FileTree.isRealDirectory(old) && !isSame(old, data)) {
+                Files.delete(old);
+            }
+        } catch (NoSuchFileException | DirectoryNotEmptyException e) {
+            // There is nothing to delete, or the user or an older version still has files there.
+        } catch (IOException e) {
+            notes.add("The folder of the older version was not deleted: " + SafeThrowableConverter.describe(e));
         }
     }
 

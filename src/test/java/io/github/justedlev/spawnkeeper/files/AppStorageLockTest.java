@@ -90,18 +90,20 @@ class AppStorageLockTest {
         Process older = start("old", directory);
         assertEquals(LOCKED, answer(older));
         Files.writeString(old.resolve("servers.json"), "[]");
+        Files.writeString(old.resolve("spawnkeeper.0.log"), "log");
         AppStorage storage = AppStorage.inHome(directory);
         storage.lock();
         UserException error = assertThrows(UserException.class, storage::moveFiles);
         assertEquals("error.already-open", error.key());
         assertEquals(List.of(old), List.of(error.arguments()));
         assertEquals("[]", Files.readString(old.resolve("servers.json")));
+        assertEquals("log", Files.readString(old.resolve("spawnkeeper.0.log")));
         assertFalse(Files.exists(directory.resolve("Spawnkeeper/servers.json")));
 
         kill(older);
         storage.moveFiles();
         assertEquals("[]", Files.readString(directory.resolve("Spawnkeeper/servers.json")));
-        assertFalse(Files.exists(old.resolve("spawnkeeper.lock")));
+        assertFalse(Files.exists(old));
         storage.unlock();
     }
 

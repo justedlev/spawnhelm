@@ -81,7 +81,7 @@ class DataMoveTest {
         writeOldFiles();
         AppStorage storage = installed();
         assertEquals(List.of(), start(storage));
-        assertEquals(List.of(), names(old));
+        assertFalse(Files.exists(old));
         assertEquals(sorted(BACKUPS, SERVERS, "spawnkeeper.lock"), names(data));
         assertEquals(List.of(SETTINGS, PROPERTIES), names(installation));
 
@@ -140,7 +140,7 @@ class DataMoveTest {
 
         AppStorage storage = AppStorage.inHome(home);
         start(storage);
-        assertEquals(List.of(), names(old));
+        assertFalse(Files.exists(old));
         assertEquals(list, Files.readString(data.resolve(SERVERS)));
         assertEquals("ru", storage.loadSettings().language());
         assertEquals("console.lines=300", Files.readString(storage.configurationFile()));
@@ -156,7 +156,7 @@ class DataMoveTest {
             Files.copy(old.resolve(name), target);
         }
         assertEquals(List.of(), start(installed()));
-        assertEquals(List.of(), names(old));
+        assertFalse(Files.exists(old));
         assertEquals(List.of(SETTINGS, PROPERTIES), names(installation));
     }
 
@@ -192,7 +192,7 @@ class DataMoveTest {
         // What the message asks for.
         Files.move(data.resolve(name), home.resolve("unused.json"));
         start(installed());
-        assertEquals(List.of(), names(old));
+        assertFalse(Files.exists(old));
     }
 
     @Test
@@ -372,7 +372,10 @@ class DataMoveTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"logs", "Logs", "LOGS", "spawnkeeper.properties", "Settings.JSON", "spawnkeeper.lock", "."})
+    @ValueSource(
+            strings = {"logs", "Logs", "LOGS", "spawnkeeper-logs", "spawnkeeper.properties", "Settings.JSON",
+                    "spawnkeeper.lock", "."}
+    )
     void refusesServerInPlaceOfOwnFiles(String name) throws Exception {
         AppStorage storage = AppStorage.inHome(home);
         ServerManager manager = new ServerManager(storage, Configuration.defaults());

@@ -59,10 +59,6 @@ public final class AppStorage {
      * All files with data, without the lock.
      */
     static final List<String> FILES = List.of(SERVERS, BACKUPS, SETTINGS, Configuration.FILE);
-    /**
-     * Where the log files will be. No server may use this name.
-     */
-    private static final String LOGS = "logs";
 
     /**
      * @param language      language tag, for example {@code en}
@@ -191,17 +187,37 @@ public final class AppStorage {
     }
 
     /**
-     * Where {@link LogSystem} writes its files.
+     * Where {@link LogSystem} writes its files. This creates the folder, so call it while the data is reserved.
+     *
+     * @throws IOException if there is no folder that belongs only to the log
      */
-    public Path logDirectory() {
-        return oldDirectory == null ? directory : oldDirectory;
+    public Path logDirectory() throws IOException {
+        return LogFolder.prepare(directory, this::hasServer);
+    }
+
+    /**
+     * Whether the folder is the one of a server in the list, or contains it. The server can be missing at the moment,
+     * for example because the user has moved it.
+     */
+    private boolean hasServer(Path folder) {
+        try {
+            return loadServers().stream()
+                    .map(server -> Path.of(server.directory()).toAbsolutePath().normalize())
+                    .anyMatch(server -> server.startsWith(folder.toAbsolutePath().normalize())
+                            || DataMove.isSame(server, folder));
+        } catch (IOException | RuntimeException e) {
+            // The start reports the damaged list later, and needs the log for that. Existing files are safe anyway,
+            // because the log only gets a folder that was empty.
+            return false;
+        }
     }
 
     /**
      * Whether Spawnkeeper keeps data in a file with this name. Windows does not distinguish upper and lower case.
      */
     static boolean isDataFile(String name) {
-        return Stream.concat(FILES.stream(), Stream.of(DataLock.FILE)).anyMatch(name::equalsIgnoreCase);
+        return Stream.concat(FILES.stream(), Stream.of(DataLock.FILE, LogFolder.MARK))
+                .anyMatch(name::equalsIgnoreCase);
     }
 
     /**
@@ -219,7 +235,7 @@ public final class AppStorage {
             return false;
         }
         String name = real.getFileName().toString();
-        return isDataFile(name) || name.equalsIgnoreCase(LOGS);
+        return isDataFile(name) || LogFolder.isName(name);
     }
 
     /**
@@ -298,15 +314,15 @@ public final class AppStorage {
     }
 
     /**
-     * Brings the files of an older version to the current places, and chooses the place of the settings. Call it while
-     * the data is reserved, and before anything is loaded.
+     * Brings the files of an older version to the current places, deletes its log files, and chooses the place of the
+     * settings. Call it while the data is reserved, and before anything is loaded.
      *
      * @return notes for the log
      * @throws UserException if a file cannot be moved. Nothing may be loaded then, because the list would be empty
      */
     public List<String> moveFiles() throws UserException {
         if (oldDirectory == null) {
-            return List.of();
+            return LogFolder.deleteOldFiles(directory);
         }
         DataMove move = new DataMove(oldDirectory, directory, installation, SafeFiles.ATOMIC);
         settingsDirectory = move.run();

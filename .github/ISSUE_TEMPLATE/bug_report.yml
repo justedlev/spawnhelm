@@ -65,9 +65,10 @@ body:
       label: 🧾 Application log
       description: >-
         The part of `latest.log` about the problem, if there is one. Older messages are in the archives that end with
-        `.log.gz`, which the user guide explains how to open. The files are in the `.spawnkeeper` folder in
-        your home folder, or in the `data` folder of the portable version. Check it for private data first, such as your
-        user name in folder names, because issues are public.
+        `.log.gz`, which the user guide explains how to open. The files are in `Spawnkeeper/logs` in your home folder,
+        or in `data/logs` in the folder of the portable version. In version 1.2.0 and earlier, the file is
+        `spawnkeeper.0.log` in `.spawnkeeper` or `data`. Check it for private data first, such as your user name in
+        folder names, because issues are public.
       render: text
 
   - type: textarea
