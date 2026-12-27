@@ -40,11 +40,11 @@ All packages are inside `io.github.justedlev.spawnkeeper`:
 |---|---|
 | The package itself | The start and end of the application with `ApplicationRuntime` and `Startup`, `Configuration`, and `UserException` |
 | `model` | `ServerProfile`: the saved settings of a server and their validation. `Arguments` splits custom arguments, and `NeoForgeVersion` derives the Minecraft version of NeoForge |
-| `server` | Server processes, log parsing, the list of servers, backups of running servers, exporting and importing servers, and creating them from a client |
-| `files` | Reading and writing files: application data, `server.properties`, `eula.txt`, scripts, backups, exported servers, and deleting a server |
+| `server` | Server processes and scripts that start them, log parsing, the list of servers, profiles for new servers, backups of running servers, exporting and importing servers, creating them from a client, and copying mods to a stopped server |
+| `files` | Reading and writing files: application data, `server.properties`, `eula.txt`, the run scripts of Forge, backups, exported servers, and deleting a server. `HostSystem` tells the operating system and the Java of the application |
 | `download` | Version lists, server downloads, and running the installers of Quilt, Forge, and NeoForge |
 | `mods.catalog` | Finding mods on Modrinth, installing them on a server, and copying them to a client |
-| `mods.local` | Reading mod files of clients and servers, and copying mods to a server |
+| `mods.local` | Reading mod files of clients and servers, and copying them to the folder of a server |
 | `worlds` | Reading single-player worlds of a client |
 | `update` | Installing a new version of Spawnkeeper |
 | `ui` | JavaFX controllers and dialogs |
@@ -60,7 +60,7 @@ only these checks, use `./mvnw test "-Dtest=Architecture*Test"`. The rules are i
 1. Only `ui` and `SpawnkeeperApplication` use JavaFX and MaterialFX.
 2. Only `ui` and the start of the application use `ui`, and only these two and `Configuration` use `Configuration` or
    the start.
-3. Packages have no cycles, except for the known dependencies in `ArchitectureTest.ALLOWED`.
+3. Packages have no cycles.
 
 The root package counts as three parts, because its classes have opposite roles: every package uses `UserException`,
 `Configuration` combines the settings of the packages, and all other classes are the start of the application. A new
@@ -71,31 +71,31 @@ In a cycle, the order of the parts decides which dependency is wrong. A part sho
 `UserException`, `model`, `files`, `download`, `mods.local`, `worlds`, `server`, `mods.catalog`, `update`,
 `Configuration`, `ui`, start
 
-So saved settings know nothing about files, and `server` combines files, downloads, mods, and worlds. The order has the
-smallest possible number of wrong dependencies between classes, which is eight. It is not a rule of its own: a
-dependency against it is only an error if it closes a cycle. A new package needs a place in `ArchitectureRules.ORDER`.
+So saved settings know nothing about files, and `server` combines files, downloads, mods, and worlds. The order is not a
+rule of its own: a dependency against it is only an error if it closes a cycle. A new package needs a place in
+`ArchitectureRules.ORDER`.
 
 **A failure** names the class that depends on another one. For a cycle it looks like this:
 
 ```text
 These dependencies close a cycle between packages:
-  files.StartScript -> server.LaunchCommand
+  mods.local.ModCopy -> server.Server
 ```
 
-Here `StartScript` must not use `LaunchCommand`, because `server` already uses `files`. Move the needed code to the lower
-package, or pass the value in from a higher one. Do not add the dependency to `ALLOWED`. Change the order only if the
-responsibilities of the packages really changed.
+Here `ModCopy` must not use `Server`, because `server` already uses `mods.local`. There are three ways out:
 
-**The allowed dependencies** are single pairs of classes, so another class cannot join them. The test also fails if one
-of them is gone or no longer part of a cycle. To remove one, change the code, run the test, and delete the lines that it
-reports. `LaunchCommand` is the target of five of the eight, and four of these only ask for the operating system or the
-Java of this application.
+- Move code that does not need the higher package to the lower one. `HostSystem` is in `files` for this reason, although
+  `server` uses it too.
+- Pass the value in from the higher package.
+- Move the part that combines both to the higher package. `ServerModCopy` in `server` reserves the server and calls
+  `ModCopy`, which only knows folders. In the same way, `ProfileFactory` reads files to create a `ServerProfile`.
+
+Do not add exceptions to the test. Change the order only if the responsibilities of the packages really changed.
 
 **ArchUnit cannot see everything**, because it reads compiled classes:
 
 - The compiler copies the value of a constant, so the use of a `static final` text or number leaves no trace that
-  ArchUnit reads. `AppStorage` uses `Configuration.FILE` this way: a hidden dependency in the wrong direction that is
-  not in the list.
+  ArchUnit reads.
 - A class that is only the type of a local variable, without a call to it, is not found.
 - Names in texts and resources are not checked, such as the controllers in the FXML files and the class in
   `logback-spawnkeeper-base.xml`.
@@ -925,8 +925,9 @@ required dependencies to the user's selection, and `ModCopy` copies the files. E
   contain a single version. The Minecraft version of NeoForge follows from its
   [version number](https://docs.neoforged.net/docs/gettingstarted/versioning), except for snapshots.
   `NeoForgeVersion` contains this rule.
-- `ModCopy` runs inside `Server.whileStopped`, which reserves the server as during a restore. Use it for any other change
-  to the files of a stopped server.
+- `ServerModCopy` runs `ModCopy` inside `Server.whileStopped`, which reserves the server as during a restore. Use it for
+  any other change to the files of a stopped server. Only `ClientImport` calls `ModCopy` directly, because nothing else
+  uses the folder of a new server yet.
 - `ModCopy` gives the files their final names only after all of them are copied, and removes them again if something
   fails. It never replaces a file.
 

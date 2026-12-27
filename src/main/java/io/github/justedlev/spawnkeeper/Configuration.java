@@ -1,6 +1,7 @@
 package io.github.justedlev.spawnkeeper;
 
 import io.github.justedlev.spawnkeeper.download.ServiceAddresses;
+import io.github.justedlev.spawnkeeper.files.AppStorage;
 import io.github.justedlev.spawnkeeper.files.LogFileName;
 import io.github.justedlev.spawnkeeper.files.LogSettings;
 import io.github.justedlev.spawnkeeper.server.ServerSettings;
@@ -52,7 +53,7 @@ public record Configuration(
         LogSettings logging
 ) {
 
-    public static final String FILE = "spawnkeeper.properties";
+    private static final String FILE = AppStorage.CONFIGURATION;
 
     /**
      * @param problems why some values of the user are not used, for the log

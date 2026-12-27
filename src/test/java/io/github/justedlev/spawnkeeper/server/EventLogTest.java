@@ -52,7 +52,7 @@ class EventLogTest {
         log = LogFile.start(home.resolve("log"), "logging.level=DEBUG");
         folder = Files.createDirectory(home.resolve("Folder of Anna"));
         manager = new ServerManager(AppStorage.inHome(home), Configuration.defaults().servers());
-        ServerProfile created = ServerProfile.create("Server of Anna", FakeServer.createJar(folder));
+        ServerProfile created = ProfileFactory.create("Server of Anna", FakeServer.createJar(folder));
         server = manager.add(new ServerProfile(
                 ID + "-0000-4000-8000-000000000000", created.name(),
                 created.directory(), created.jarName(), 512, 512, "", "-Dtoken=hunter2", "", false, false, true

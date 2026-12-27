@@ -2,7 +2,7 @@ package io.github.justedlev.spawnkeeper.ui;
 
 import io.github.justedlev.spawnkeeper.Configuration;
 import io.github.justedlev.spawnkeeper.files.AppStorage;
-import io.github.justedlev.spawnkeeper.model.ServerProfile;
+import io.github.justedlev.spawnkeeper.server.ProfileFactory;
 import io.github.justedlev.spawnkeeper.server.Server;
 import io.github.justedlev.spawnkeeper.server.ServerManager;
 import org.junit.jupiter.api.BeforeEach;
@@ -54,8 +54,8 @@ class LatestValueTest {
     @BeforeEach
     void createServers() throws Exception {
         ServerManager manager = new ServerManager(AppStorage.inHome(directory), Configuration.defaults().servers());
-        first = manager.add(ServerProfile.create("First", createJar("first")));
-        second = manager.add(ServerProfile.create("Second", createJar("second")));
+        first = manager.add(ProfileFactory.create("First", createJar("first")));
+        second = manager.add(ProfileFactory.create("Second", createJar("second")));
     }
 
     private Path createJar(String name) throws IOException {

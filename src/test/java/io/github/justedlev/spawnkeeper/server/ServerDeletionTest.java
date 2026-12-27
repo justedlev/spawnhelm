@@ -148,7 +148,7 @@ class ServerDeletionTest {
         write(folder.resolve("quilt-server-launch.jar"));
         write(folder.resolve("quilt-server-launcher.properties"));
         write(folder.resolve(".cache/quilt_loader/remappedJars/server.jar"));
-        Server server = manager.add(ServerProfile.create("A", folder.resolve("quilt-server-launch.jar")));
+        Server server = manager.add(ProfileFactory.create("A", folder.resolve("quilt-server-launch.jar")));
         manager.delete(server, manager.inspectFiles(server));
         assertFalse(Files.exists(folder));
     }
@@ -189,7 +189,7 @@ class ServerDeletionTest {
     void refusesRunningServer() throws Exception {
         Path folder = Files.createDirectory(temporary.resolve("a"));
         Eula.setAccepted(folder, true);
-        Server server = manager.add(ServerProfile.create("A", FakeServer.createJar(folder)));
+        Server server = manager.add(ProfileFactory.create("A", FakeServer.createJar(folder)));
         ServerFiles.Contents contents = manager.inspectFiles(server);
         server.start();
         try {
@@ -252,7 +252,7 @@ class ServerDeletionTest {
         link(temporary.resolve("alias"), temporary.resolve("real"));
         // The list can only contain both if an older version has saved it.
         storage.saveServers(List.of(
-                server.profile(), ServerProfile.create("Alias", temporary.resolve("alias/a/server.jar"))));
+                server.profile(), ProfileFactory.create("Alias", temporary.resolve("alias/a/server.jar"))));
         manager = new ServerManager(storage, Configuration.defaults().servers());
         for (Server shared : manager.servers()) {
             assertRefused("error.delete.shared", shared);
@@ -263,7 +263,7 @@ class ServerDeletionTest {
     @ValueSource(strings = {"home", "home/.spawnkeeper", "home/Spawnkeeper", "home/Downloads", "."})
     void refusesBroadFolders(String name) throws Exception {
         // Older versions also allowed the folder of the data.
-        storage.saveServers(List.of(ServerProfile.create("A", createFiles(name).resolve("server.jar"))));
+        storage.saveServers(List.of(ProfileFactory.create("A", createFiles(name).resolve("server.jar"))));
         manager = new ServerManager(storage, Configuration.defaults().servers());
         assertRefused("error.delete.folder", manager.servers().getFirst());
         assertTrue(Files.exists(temporary.resolve(name).resolve("world/level.dat")));
@@ -286,7 +286,7 @@ class ServerDeletionTest {
     void refusesDriveRoot() throws Exception {
         // Only inspected, so nothing of the real drive can be deleted.
         Path root = temporary.getRoot();
-        ServerProfile profile = ServerProfile.create("Root", root.resolve("server.jar"));
+        ServerProfile profile = ProfileFactory.create("Root", root.resolve("server.jar"));
         Server server = manager.add(profile);
         String key = assertThrows(UserException.class, () -> manager.inspectFiles(server)).key();
         assertTrue(List.of("error.delete.folder", "error.delete.nothing").contains(key), key);
@@ -397,7 +397,7 @@ class ServerDeletionTest {
     }
 
     private Server add(Path folder) throws Exception {
-        return manager.add(ServerProfile.create(folder.toString(), folder.resolve("server.jar")));
+        return manager.add(ProfileFactory.create(folder.toString(), folder.resolve("server.jar")));
     }
 
     private static void write(Path file) throws IOException {

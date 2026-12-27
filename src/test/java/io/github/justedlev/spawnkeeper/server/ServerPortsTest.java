@@ -4,7 +4,6 @@ import io.github.justedlev.spawnkeeper.Configuration;
 import io.github.justedlev.spawnkeeper.files.AppStorage;
 import io.github.justedlev.spawnkeeper.files.Eula;
 import io.github.justedlev.spawnkeeper.files.PropertiesFile;
-import io.github.justedlev.spawnkeeper.model.ServerProfile;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,7 +47,7 @@ class ServerPortsTest {
         if (properties != null) {
             write(folder, properties);
         }
-        return manager.add(ServerProfile.create(name, FakeServer.createJar(folder)));
+        return manager.add(ProfileFactory.create(name, FakeServer.createJar(folder)));
     }
 
     private static void write(Path folder, String properties) throws Exception {

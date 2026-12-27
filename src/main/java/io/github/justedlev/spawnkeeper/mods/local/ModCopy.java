@@ -2,11 +2,8 @@ package io.github.justedlev.spawnkeeper.mods.local;
 
 import io.github.justedlev.spawnkeeper.UserException;
 import io.github.justedlev.spawnkeeper.files.ServerLayout;
-import io.github.justedlev.spawnkeeper.server.LogScope;
-import io.github.justedlev.spawnkeeper.server.Server;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -22,7 +19,6 @@ import java.util.Map;
 /**
  * Copies mods from a client to a server: all of them, or none if something fails.
  */
-@Slf4j
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ModCopy {
 
@@ -40,26 +36,13 @@ public final class ModCopy {
     public record Result(List<ModFile> copied, List<ModFile> skipped) {
     }
 
-    public static Result copy(Server server, List<ModFile> mods) throws Exception {
-        try (var _ = LogScope.of(server.profile())) {
-            Result result = server.whileStopped(() -> copy(ServerLayout.mods(server.profile().directoryPath()), mods));
-            LOG.info(
-                    "mods installed from a client: {}, skipped: {}", result.copied().size(), result.skipped().size()
-            );
-            return result;
-        }
-    }
-
     /**
-     * Copies mods into the folder of a new server, which nothing else uses yet.
+     * Copies mods into the folder of a server, which nothing else may use meanwhile. For a server in the list, use
+     * {@code ServerModCopy}, which reserves it.
      */
-    public static void copyToNew(Path serverDirectory, List<ModFile> mods)
+    public static Result copy(Path serverDirectory, List<ModFile> mods)
             throws UserException, IOException, InterruptedException {
-        copy(ServerLayout.mods(serverDirectory), mods);
-    }
-
-    private static Result copy(Path target, List<ModFile> mods)
-            throws UserException, IOException, InterruptedException {
+        Path target = ServerLayout.mods(serverDirectory);
         for (ModFile mod : mods) {
             ClientScan.checkSeparate(mod.file().toAbsolutePath().getParent(), target);
             if (!Files.isRegularFile(mod.file())) {

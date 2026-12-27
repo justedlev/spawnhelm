@@ -3,6 +3,7 @@ package io.github.justedlev.spawnkeeper.files;
 import io.github.justedlev.spawnkeeper.Configuration;
 import io.github.justedlev.spawnkeeper.UserException;
 import io.github.justedlev.spawnkeeper.model.ServerProfile;
+import io.github.justedlev.spawnkeeper.server.ProfileFactory;
 import io.github.justedlev.spawnkeeper.server.Server;
 import io.github.justedlev.spawnkeeper.server.ServerManager;
 import org.junit.jupiter.api.BeforeEach;
@@ -380,11 +381,11 @@ class DataMoveTest {
         AppStorage storage = AppStorage.inHome(home);
         ServerManager manager = new ServerManager(storage, Configuration.defaults().servers());
         Path folder = Files.createDirectories(data.resolve(name));
-        ServerProfile profile = ServerProfile.create("A", folder.resolve("server.jar"));
+        ServerProfile profile = ProfileFactory.create("A", folder.resolve("server.jar"));
         assertEquals(
                 "error.folder.reserved", assertThrows(UserException.class, () -> manager.add(profile)).key()
         );
-        Server other = manager.add(ServerProfile.create("B", data.resolve("other/server.jar")));
+        Server other = manager.add(ProfileFactory.create("B", data.resolve("other/server.jar")));
         ServerProfile moved = other.profile().withPaths(folder.toString(), "");
         assertThrows(UserException.class, () -> manager.update(other, moved));
 
@@ -392,7 +393,7 @@ class DataMoveTest {
         storage.saveServers(List.of(profile));
         ServerManager next = new ServerManager(storage, Configuration.defaults().servers());
         Server server = next.servers().getFirst();
-        next.update(server, ServerProfile.create("Renamed", folder.resolve("server.jar")));
+        next.update(server, ProfileFactory.create("Renamed", folder.resolve("server.jar")));
         assertEquals("Renamed", storage.loadServers().getFirst().name());
     }
 
@@ -434,7 +435,7 @@ class DataMoveTest {
         // The format of the file did not change.
         Path other = home.resolve("other");
         AppStorage storage = AppStorage.inHome(other);
-        storage.saveServers(List.of(ServerProfile.create("One", home.resolve("One/server.jar"))));
+        storage.saveServers(List.of(ProfileFactory.create("One", home.resolve("One/server.jar"))));
         String list = Files.readString(other.resolve("Spawnkeeper").resolve(SERVERS));
         FileTree.delete(other, new ArrayList<>());
         write(old.resolve(SERVERS), list);

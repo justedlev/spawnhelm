@@ -1,5 +1,6 @@
 package io.github.justedlev.spawnkeeper.server;
 
+import io.github.justedlev.spawnkeeper.files.HostSystem;
 import io.github.justedlev.spawnkeeper.model.ServerProfile;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -25,7 +26,7 @@ public final class JavaVersion {
      */
     public static Optional<String> of(ServerProfile profile) {
         try {
-            return read(Path.of(profile.javaPath().isEmpty() ? LaunchCommand.defaultJava() : profile.javaPath()));
+            return read(Path.of(profile.javaPath().isEmpty() ? HostSystem.defaultJava() : profile.javaPath()));
         } catch (IOException | IllegalArgumentException e) {
             // InvalidPathException and damaged files are included.
             return Optional.empty();

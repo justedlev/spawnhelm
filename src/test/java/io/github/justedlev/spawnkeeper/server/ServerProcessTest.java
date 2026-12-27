@@ -64,7 +64,7 @@ class ServerProcessTest {
     }
 
     private ServerProfile profile(boolean autoRestart) throws Exception {
-        ServerProfile created = ServerProfile.create("Test", FakeServer.createJar(directory));
+        ServerProfile created = ProfileFactory.create("Test", FakeServer.createJar(directory));
         return new ServerProfile(
                 created.id(), created.name(), created.directory(), created.jarName(),
                 512, 512, "", "", "", false, false, autoRestart
@@ -152,7 +152,7 @@ class ServerProcessTest {
             );
         }
         Files.writeString(directory.resolve("run.sh"), "java @" + version + "/unix_args.txt \"$@\"\n");
-        ServerProfile created = ServerProfile.create("Forge", directory.resolve("run.sh"));
+        ServerProfile created = ProfileFactory.create("Forge", directory.resolve("run.sh"));
         server = new Server(
                 new ServerProfile(
                         created.id(), created.name(), created.directory(), created.jarName(),

@@ -4,11 +4,11 @@ import io.github.justedlev.spawnkeeper.Configuration;
 import io.github.justedlev.spawnkeeper.files.AppStorage;
 import io.github.justedlev.spawnkeeper.files.Backups;
 import io.github.justedlev.spawnkeeper.files.Eula;
-import io.github.justedlev.spawnkeeper.model.ServerProfile;
 import io.github.justedlev.spawnkeeper.model.Theme;
 import io.github.justedlev.spawnkeeper.mods.catalog.ModCatalog;
 import io.github.justedlev.spawnkeeper.mods.catalog.ServerMods;
 import io.github.justedlev.spawnkeeper.server.FakeServer;
+import io.github.justedlev.spawnkeeper.server.ProfileFactory;
 import io.github.justedlev.spawnkeeper.server.Server;
 import io.github.justedlev.spawnkeeper.server.ServerBackups;
 import io.github.justedlev.spawnkeeper.server.ServerManager;
@@ -84,7 +84,7 @@ class WaitingWorkTest {
         Path folder = Files.createDirectories(directory.resolve(name).resolve("world")).getParent();
         Files.writeString(folder.resolve("world/level.dat"), "old");
         Eula.setAccepted(folder, true);
-        return manager.add(ServerProfile.create(name, FakeServer.createJar(folder)));
+        return manager.add(ProfileFactory.create(name, FakeServer.createJar(folder)));
     }
 
     private <T> T load(String file, String language) throws Exception {

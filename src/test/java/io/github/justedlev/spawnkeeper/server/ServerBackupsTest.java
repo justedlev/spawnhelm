@@ -7,7 +7,6 @@ import io.github.justedlev.spawnkeeper.files.Backups.Backup;
 import io.github.justedlev.spawnkeeper.files.Backups.Kind;
 import io.github.justedlev.spawnkeeper.files.Eula;
 import io.github.justedlev.spawnkeeper.model.BackupSchedule;
-import io.github.justedlev.spawnkeeper.model.ServerProfile;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -59,7 +58,7 @@ class ServerBackupsTest {
         backups = new ServerBackups(manager, Clock.fixed(NOW, ZoneOffset.UTC));
         directory = createFolder("First", "old");
         level = directory.resolve("world/level.dat");
-        server = manager.add(ServerProfile.create("First", directory.resolve("my server.jar")));
+        server = manager.add(ProfileFactory.create("First", directory.resolve("my server.jar")));
     }
 
     @AfterEach
@@ -250,7 +249,7 @@ class ServerBackupsTest {
 
     @Test
     void snapshotShowsAutomaticBackupsOfItsServer() throws Exception {
-        Server other = manager.add(ServerProfile.create(
+        Server other = manager.add(ProfileFactory.create(
                 "Other", createFolder("Other", "other").resolve("my server.jar")));
         backups.changeSchedule(server, new BackupSchedule(6, 3));
         backups.changeSchedule(other, new BackupSchedule(12, 5));

@@ -277,16 +277,16 @@ class ServerFolderTest {
      * Unlike {@link ServerProfile#create}, keeps the path as it is.
      */
     private static ServerProfile profile(String name, Path folder) {
-        return ServerProfile.create(name, folder.resolve("server.jar")).withPaths(folder.toString(), "");
+        return ProfileFactory.create(name, folder.resolve("server.jar")).withPaths(folder.toString(), "");
     }
 
     private static ServerProfile runnable(String name, Path folder) throws IOException {
         Eula.setAccepted(folder, true);
-        return ServerProfile.create(name, FakeServer.createJar(folder));
+        return ProfileFactory.create(name, FakeServer.createJar(folder));
     }
 
     private static ServerProfile copy(String name, ServerProfile original, Path folder) {
-        return ServerProfile.create(name, original.jarPath()).withPaths(folder.toString(), "");
+        return ProfileFactory.create(name, original.jarPath()).withPaths(folder.toString(), "");
     }
 
     private static void link(Path link, Path target) throws IOException {

@@ -7,6 +7,7 @@ import io.github.justedlev.spawnkeeper.model.BackupSchedule;
 import io.github.justedlev.spawnkeeper.model.ServerProfile;
 import io.github.justedlev.spawnkeeper.model.Theme;
 import io.github.justedlev.spawnkeeper.server.FakeServer;
+import io.github.justedlev.spawnkeeper.server.ProfileFactory;
 import io.github.justedlev.spawnkeeper.server.Server;
 import io.github.justedlev.spawnkeeper.server.ServerManager;
 import javafx.application.ColorScheme;
@@ -65,7 +66,7 @@ class TransferDialogTest {
         background = new Background(workers);
         manager = new ServerManager(AppStorage.inHome(temporary.resolve("home")), Configuration.defaults().servers());
         Path folder = Files.createDirectory(temporary.resolve("First"));
-        server = manager.add(ServerProfile.create("First", FakeServer.createJar(folder)));
+        server = manager.add(ProfileFactory.create("First", FakeServer.createJar(folder)));
     }
 
     @AfterEach

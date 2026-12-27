@@ -59,7 +59,7 @@ class ServerTransferTest {
         Path folder = Files.createDirectory(temporary.resolve("First"));
         Eula.setAccepted(folder, true);
         Files.writeString(folder.resolve("server.properties"), "motd=Hi\nserver-port=25570\n");
-        ServerProfile profile = ServerProfile.create("First", FakeServer.createJar(folder));
+        ServerProfile profile = ProfileFactory.create("First", FakeServer.createJar(folder));
         original = manager.add(new ServerProfile(
                 profile.id(), "First", profile.directory(), profile.jarName(), 1024, 2048,
                 ProcessHandle.current().info().command().orElse(""), "-Da=b", "--x", false, true, true

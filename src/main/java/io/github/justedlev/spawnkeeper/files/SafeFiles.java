@@ -13,7 +13,7 @@ import java.nio.file.StandardOpenOption;
 import java.util.UUID;
 
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
-final class SafeFiles {
+public final class SafeFiles {
 
     /**
      * Puts the finished temporary file in the place of the target. Tests replace it to simulate failures.
@@ -38,7 +38,7 @@ final class SafeFiles {
      * <p>If several threads write the same file, the last one wins. Callers that read a file, change it, and write it
      * back must therefore take turns.
      */
-    static void write(Path file, byte[] content) throws IOException {
+    public static void write(Path file, byte[] content) throws IOException {
         write(file, content, ATOMIC);
     }
 

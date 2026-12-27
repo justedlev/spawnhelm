@@ -3,8 +3,8 @@ package io.github.justedlev.spawnkeeper.download;
 import io.github.justedlev.spawnkeeper.UserException;
 import io.github.justedlev.spawnkeeper.download.FakeInstaller.Behavior;
 import io.github.justedlev.spawnkeeper.download.ServerSource.Version;
-import io.github.justedlev.spawnkeeper.model.ServerProfile;
 import io.github.justedlev.spawnkeeper.server.LaunchCommand;
+import io.github.justedlev.spawnkeeper.server.ProfileFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -127,7 +127,7 @@ class QuiltCatalogTest {
             );
         }
         assertArrayEquals(MINECRAFT, Files.readAllBytes(directory.resolve("server.jar")));
-        List<String> command = LaunchCommand.of(ServerProfile.create("Quilt", download.jar()));
+        List<String> command = LaunchCommand.of(ProfileFactory.create("Quilt", download.jar()));
         assertEquals("quilt-server-launch.jar", command.get(command.indexOf("-jar") + 1));
     }
 

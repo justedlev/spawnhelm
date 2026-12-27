@@ -244,11 +244,11 @@ class ServerCoreTest {
     void savesServersAndRejectsSharedDirectory(@TempDir Path directory) throws Exception {
         AppStorage storage = AppStorage.inHome(directory);
         ServerManager manager = new ServerManager(storage, Configuration.defaults().servers());
-        Server first = manager.add(ServerProfile.create("Выживание", directory.resolve("a/server.jar")));
-        manager.add(ServerProfile.create("Second", directory.resolve("b/server.jar")));
+        Server first = manager.add(ProfileFactory.create("Выживание", directory.resolve("a/server.jar")));
+        manager.add(ProfileFactory.create("Second", directory.resolve("b/server.jar")));
         assertThrows(
                 UserException.class,
-                () -> manager.add(ServerProfile.create("Copy", directory.resolve("a/other.jar")))
+                () -> manager.add(ProfileFactory.create("Copy", directory.resolve("a/other.jar")))
         );
 
         assertEquals(manager.servers().stream().map(Server::profile).toList(), storage.loadServers());
@@ -333,9 +333,9 @@ class ServerCoreTest {
         AppStorage storage = AppStorage.portable(root);
         storage.checkWritable();
         ServerManager manager = new ServerManager(storage, Configuration.defaults().servers());
-        ServerProfile inside = ServerProfile.create("Inside", storage.serversDirectory().resolve("a/server.jar"));
+        ServerProfile inside = ProfileFactory.create("Inside", storage.serversDirectory().resolve("a/server.jar"));
         manager.add(inside.withPaths(inside.directory(), java.toString()));
-        manager.add(ServerProfile.create("Outside", outside));
+        manager.add(ProfileFactory.create("Outside", outside));
         assertEquals(manager.servers().stream().map(Server::profile).toList(), storage.loadServers());
 
         Path moved = Files.move(root, directory.resolve("new"));
@@ -362,7 +362,7 @@ class ServerCoreTest {
                 AppStorage.inHome(directory.resolve("home")),
                 Configuration.defaults().servers()
         );
-        Server server = manager.add(ServerProfile.create("A", directory.resolve("a/server.jar")));
+        Server server = manager.add(ProfileFactory.create("A", directory.resolve("a/server.jar")));
         assertFalse(manager.hasUnfinishedWork());
         server.process().reserve(true);
         assertTrue(manager.hasUnfinishedWork());
@@ -383,7 +383,7 @@ class ServerCoreTest {
                 Configuration.defaults().servers()
         );
         Eula.setAccepted(directory, true);
-        Server server = manager.add(ServerProfile.create("A", FakeServer.createJar(directory)));
+        Server server = manager.add(ProfileFactory.create("A", FakeServer.createJar(directory)));
         server.start();
         try {
             server.process().reserve(false);

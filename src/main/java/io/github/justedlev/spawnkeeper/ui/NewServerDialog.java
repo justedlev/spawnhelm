@@ -5,6 +5,7 @@ import io.github.justedlev.spawnkeeper.download.ServerSource;
 import io.github.justedlev.spawnkeeper.download.ServerSource.Download;
 import io.github.justedlev.spawnkeeper.download.ServerSource.Version;
 import io.github.justedlev.spawnkeeper.model.ServerProfile;
+import io.github.justedlev.spawnkeeper.server.ProfileFactory;
 import io.github.palexdev.materialfx.controls.MFXButton;
 import io.github.palexdev.materialfx.controls.MFXProgressBar;
 import io.github.palexdev.materialfx.controls.MFXTextField;
@@ -208,7 +209,7 @@ final class NewServerDialog extends Dialog<ServerProfile> {
     }
 
     private void finish(String serverName, Download download) {
-        setResult(ServerProfile.create(serverName, download.jar()));
+        setResult(ProfileFactory.create(serverName, download.jar()));
         close();
         int current = Runtime.version().feature();
         if (download.javaVersion() > current) {

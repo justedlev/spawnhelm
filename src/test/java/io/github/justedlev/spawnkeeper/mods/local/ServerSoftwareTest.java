@@ -1,6 +1,6 @@
 package io.github.justedlev.spawnkeeper.mods.local;
 
-import io.github.justedlev.spawnkeeper.model.ServerProfile;
+import io.github.justedlev.spawnkeeper.server.ProfileFactory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -54,7 +54,7 @@ class ServerSoftwareTest {
         );
         assertEquals(
                 new ServerSoftware("Fabric", "1.20.1"),
-                ServerSoftware.detect(ServerProfile.create("A", fabricServer(directory, "1.20.1")))
+                ServerSoftware.detect(ProfileFactory.create("A", fabricServer(directory, "1.20.1")))
         );
         write(directory.resolve("quilt/server.jar"), jar(Map.of("version.json", "{\"id\": \"1.20.1\"}")));
         Path quilt = write(
@@ -63,10 +63,10 @@ class ServerSoftwareTest {
                         manifest("org.quiltmc.loader.impl.launch.server.QuiltServerLauncher")
                 ))
         );
-        assertEquals(new ServerSoftware("Quilt", "1.20.1"), ServerSoftware.detect(ServerProfile.create("A", quilt)));
+        assertEquals(new ServerSoftware("Quilt", "1.20.1"), ServerSoftware.detect(ProfileFactory.create("A", quilt)));
         assertEquals(
                 new ServerSoftware("Forge", "1.16.5"),
-                ServerSoftware.detect(ServerProfile.create("A", directory.resolve("forge-1.16.5-36.2.34.jar")))
+                ServerSoftware.detect(ProfileFactory.create("A", directory.resolve("forge-1.16.5-36.2.34.jar")))
         );
     }
 
@@ -77,10 +77,10 @@ class ServerSoftwareTest {
         assertEquals(unknown, detect(Map.of("META-INF/MANIFEST.MF", manifest("com.example.Main"))));
         assertEquals(unknown, detect(Map.of("META-INF/versions.list", "damaged")));
         for (String file : new String[]{"missing.jar", "run.sh"}) {
-            assertEquals(unknown, ServerSoftware.detect(ServerProfile.create("A", directory.resolve(file))));
+            assertEquals(unknown, ServerSoftware.detect(ProfileFactory.create("A", directory.resolve(file))));
         }
         write(directory.resolve("server.jar"), "not a zip file");
-        assertEquals(unknown, ServerSoftware.detect(ServerProfile.create("A", directory.resolve("server.jar"))));
+        assertEquals(unknown, ServerSoftware.detect(ProfileFactory.create("A", directory.resolve("server.jar"))));
     }
 
     private static String manifest(String mainClass) {
@@ -88,6 +88,6 @@ class ServerSoftwareTest {
     }
 
     private ServerSoftware detect(Map<String, ?> files) throws IOException {
-        return ServerSoftware.detect(ServerProfile.create("A", write(directory.resolve("server.jar"), jar(files))));
+        return ServerSoftware.detect(ProfileFactory.create("A", write(directory.resolve("server.jar"), jar(files))));
     }
 }

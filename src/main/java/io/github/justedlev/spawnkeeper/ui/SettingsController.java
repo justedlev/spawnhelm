@@ -2,11 +2,11 @@ package io.github.justedlev.spawnkeeper.ui;
 
 import com.sun.management.OperatingSystemMXBean;
 import io.github.justedlev.spawnkeeper.UserException;
+import io.github.justedlev.spawnkeeper.files.HostSystem;
 import io.github.justedlev.spawnkeeper.files.ServerFiles;
-import io.github.justedlev.spawnkeeper.files.StartScript;
 import io.github.justedlev.spawnkeeper.model.ServerProfile;
-import io.github.justedlev.spawnkeeper.server.LaunchCommand;
 import io.github.justedlev.spawnkeeper.server.Server;
+import io.github.justedlev.spawnkeeper.server.StartScript;
 import io.github.palexdev.materialfx.controls.MFXButton;
 import io.github.palexdev.materialfx.controls.MFXTextField;
 import io.github.palexdev.materialfx.controls.MFXToggleButton;
@@ -89,7 +89,7 @@ public class SettingsController {
     @FXML
     void initialize() {
         initializeMemory();
-        java.setPromptText(texts.get("settings.java.prompt", LaunchCommand.defaultJava()));
+        java.setPromptText(texts.get("settings.java.prompt", HostSystem.defaultJava()));
         List<ObservableValue<?>> inputs = List.of(
                 name.textProperty(), minRam.textProperty(), maxRam.textProperty(),
                 jar.textProperty(), java.textProperty(), javaArguments.textProperty(),
