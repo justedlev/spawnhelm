@@ -4,10 +4,10 @@ import io.github.justedlev.spawnkeeper.Configuration;
 import io.github.justedlev.spawnkeeper.UserException;
 import io.github.justedlev.spawnkeeper.files.AppStorage;
 import io.github.justedlev.spawnkeeper.files.Eula;
-import io.github.justedlev.spawnkeeper.model.ServerProfile;
 import io.github.justedlev.spawnkeeper.model.Theme;
 import io.github.justedlev.spawnkeeper.server.BlockedLaunch;
 import io.github.justedlev.spawnkeeper.server.FakeServer;
+import io.github.justedlev.spawnkeeper.server.ProfileFactory;
 import io.github.justedlev.spawnkeeper.server.Server;
 import io.github.justedlev.spawnkeeper.server.ServerManager;
 import io.github.justedlev.spawnkeeper.server.ServerState;
@@ -63,7 +63,7 @@ class ExitStepsTest {
         );
         Path jar = FakeServer.createJar(Files.createDirectory(directory.resolve("server")));
         Eula.setAccepted(jar.getParent(), true);
-        server = manager.add(ServerProfile.create("First", jar));
+        server = manager.add(ProfileFactory.create("First", jar));
         exit = TestWindow.onInterface(() ->
                 new ExitSteps(
                         manager, background, new Dialogs(

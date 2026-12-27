@@ -2,23 +2,21 @@ package io.github.justedlev.spawnkeeper.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import io.github.justedlev.spawnkeeper.UserException;
-import io.github.justedlev.spawnkeeper.files.ForgeFiles;
 import io.vavr.control.Try;
 
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
  * Everything needed to launch one server.
  *
- * @param jarName         the server's {@code .jar} file, or the run script of Forge and NeoForge; see {@link ForgeFiles}
+ * @param jarName         the server's {@code .jar} file, or the run script of Forge and NeoForge, which
+ *                        {@code ForgeFiles} reads
  * @param javaPath        path of the Java executable, or an empty string for the default one
  * @param javaArguments   additional arguments for Java, as typed by the user; see {@link Arguments}
  * @param serverArguments additional arguments for the server, in the same form
@@ -55,33 +53,6 @@ public record ServerProfile(
         // Files from versions without custom arguments do not contain them.
         javaArguments = javaArguments == null ? "" : javaArguments.trim();
         serverArguments = serverArguments == null ? "" : serverArguments.trim();
-    }
-
-    /**
-     * Describes a server that was not in the list before. Forge and NeoForge servers keep their memory limits.
-     */
-    public static ServerProfile create(String name, Path jar) {
-        Path absolute = jar.toAbsolutePath().normalize();
-        int min = 1024;
-        int max = 2048;
-        if (ForgeFiles.isRunScript(absolute.getFileName().toString())) {
-            ForgeFiles.Memory memory = forgeMemory(absolute.getParent());
-            // A limit that is set wins over the default value of the other one.
-            max = memory.max() != null ? Math.max(LOWEST_RAM_MB, memory.max())
-                    : Math.max(max, memory.min() == null ? 0 : memory.min());
-            min = Math.min(max, Math.max(LOWEST_RAM_MB, memory.min() == null ? min : memory.min()));
-        }
-        return new ServerProfile(
-                UUID.randomUUID().toString(), name, absolute.getParent().toString(),
-                absolute.getFileName().toString(), min, max, "", "", "", false, false, false
-        );
-    }
-
-    private static ForgeFiles.Memory forgeMemory(Path directory) {
-        // The limits are only a suggestion, and the user sees them in the settings.
-        return Try.of(() -> ForgeFiles.memory(directory))
-                .recover(IOException.class, e -> new ForgeFiles.Memory(null, null))
-                .get();
     }
 
     public ServerProfile withPaths(String newDirectory, String newJavaPath) {

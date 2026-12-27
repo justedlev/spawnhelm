@@ -4,12 +4,10 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.justedlev.spawnkeeper.Configuration;
 import io.github.justedlev.spawnkeeper.UserException;
 import io.github.justedlev.spawnkeeper.model.BackupSchedule;
 import io.github.justedlev.spawnkeeper.model.ServerProfile;
 import io.github.justedlev.spawnkeeper.model.Theme;
-import io.github.justedlev.spawnkeeper.server.LaunchCommand;
 import io.vavr.control.Try;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
@@ -54,11 +52,15 @@ public final class AppStorage {
      */
     static final String BACKUPS = "backups.json";
     private static final String SETTINGS = "settings.json";
-    static final List<String> SETTINGS_FILES = List.of(SETTINGS, Configuration.FILE);
+    /**
+     * The technical settings, which {@code Configuration} reads.
+     */
+    public static final String CONFIGURATION = "spawnkeeper.properties";
+    static final List<String> SETTINGS_FILES = List.of(SETTINGS, CONFIGURATION);
     /**
      * All files with data, without the lock.
      */
-    static final List<String> FILES = List.of(SERVERS, BACKUPS, SETTINGS, Configuration.FILE);
+    static final List<String> FILES = List.of(SERVERS, BACKUPS, SETTINGS, CONFIGURATION);
 
     /**
      * @param language      language tag, for example {@code en}
@@ -160,7 +162,7 @@ public final class AppStorage {
         Path installation = Optional.ofNullable(System.getProperty(LAUNCHER_PROPERTY))
                 .map(launcher -> Path.of(launcher).toAbsolutePath().getParent())
                 // On Linux, the launcher is in the folder "bin".
-                .map(folder -> LaunchCommand.isWindows() ? folder : folder.getParent())
+                .map(folder -> HostSystem.isWindows() ? folder : folder.getParent())
                 .orElse(null);
         return installed(Path.of(System.getProperty("user.home")), installation);
     }
@@ -242,7 +244,7 @@ public final class AppStorage {
      * The technical settings of the user. The file does not exist unless the user creates it.
      */
     public Path configurationFile() {
-        return settingsFile(Configuration.FILE);
+        return settingsFile(CONFIGURATION);
     }
 
     /**

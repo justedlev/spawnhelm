@@ -7,7 +7,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.justedlev.spawnkeeper.Configuration;
 import io.github.justedlev.spawnkeeper.UserException;
 import io.github.justedlev.spawnkeeper.model.ServerProfile;
-import io.github.justedlev.spawnkeeper.server.LaunchCommand;
 import io.github.justedlev.spawnkeeper.server.LogScope;
 import io.github.justedlev.spawnkeeper.ui.Texts;
 import org.junit.jupiter.api.AfterEach;
@@ -282,7 +281,7 @@ class LogSystemTest {
         ProcessBuilder builder = new ProcessBuilder("/usr/bin/script", "-qec", command, "/dev/null")
                 .directory(directory.toFile()).redirectErrorStream(true).redirectInput(new File("/dev/null"));
         builder.environment().put("SHELL", "/bin/sh");
-        builder.environment().put("JAVA", LaunchCommand.defaultJava());
+        builder.environment().put("JAVA", HostSystem.defaultJava());
         builder.environment().put("CLASSES", System.getProperty("java.class.path"));
         Process process = builder.start();
         String output;
@@ -854,7 +853,7 @@ class LogSystemTest {
         Path data = directory.resolve("data");
         Path settings = Files.writeString(directory.resolve("settings.properties"), "");
         Process process = new ProcessBuilder(
-                LaunchCommand.defaultJava(), "-Xmx128m", "-cp", System.getProperty("java.class.path"),
+                HostSystem.defaultJava(), "-Xmx128m", "-cp", System.getProperty("java.class.path"),
                 EndingProcess.class.getName(), data.toString(), settings.toString(), end
         ).redirectError(errors.toFile()).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
         try {

@@ -75,25 +75,19 @@ final class ArchitectureRules {
     }
 
     /**
-     * Fails if a cycle contains a dependency against {@link #ORDER} that is not allowed, or if an allowance is not
-     * needed anymore. ArchUnit has a rule for cycles too, but it prints all dependencies of each cycle, and does not
-     * say which ones go in the wrong direction.
-     *
-     * @param allowed the known dependencies, for example {@code files.StartScript -> server.LaunchCommand}
+     * Fails if there is a cycle, and names its dependencies against {@link #ORDER}. ArchUnit has a rule for cycles too,
+     * but it prints all dependencies of each cycle, and does not say which ones go in the wrong direction.
      */
-    void checkCycles(JavaClasses classes, Set<String> allowed) {
+    void checkCycles(JavaClasses classes) {
         Set<String> unknown = parts(classes);
         ORDER.forEach(unknown::remove);
         assertTrue(unknown.isEmpty(), () -> "Add these packages to ArchitectureRules.ORDER: " + unknown + ". " + GUIDE);
 
         Set<String> found = wrongDependencies(classes);
-        String added = lines(found, allowed);
-        assertTrue(added.isEmpty(), () -> "These dependencies close a cycle between packages:" + added
-                + "\nThe class on the left must not use the one on the right, because its package comes first in "
+        assertTrue(found.isEmpty(), () -> "These dependencies close a cycle between packages:\n  "
+                + String.join("\n  ", found) + "\nThe class on the left must not use the one on the right, "
+                + "because its package comes first in "
                 + ORDER + ". " + GUIDE);
-        String unused = lines(allowed, found);
-        assertTrue(unused.isEmpty(), () -> "These dependencies are gone or no longer part of a cycle. Remove them from "
-                + "ArchitectureTest.ALLOWED:" + unused + "\n" + GUIDE);
     }
 
     Set<String> parts(JavaClasses classes) {
@@ -122,7 +116,7 @@ final class ArchitectureRules {
                 .filter(dependency -> ORDER.indexOf(dependency.fromPart()) < ORDER.indexOf(dependency.toPart()))
                 .filter(dependency -> usedBy(dependency.toPart(), used).contains(dependency.fromPart()))
                 .map(dependency -> dependency.from() + " -> " + dependency.to())
-                .collect(Collectors.toSet());
+                .collect(Collectors.toCollection(TreeSet::new));
     }
 
     /**
@@ -139,14 +133,6 @@ final class ArchitectureRules {
             found.addAll(next);
         }
         return found;
-    }
-
-    private static String lines(Set<String> dependencies, Set<String> without) {
-        return dependencies.stream()
-                .filter(Predicate.not(without::contains))
-                .sorted()
-                .map(dependency -> "\n  " + dependency)
-                .collect(Collectors.joining());
     }
 
     private DescribedPredicate<JavaClass> areNotIn(String... parts) {

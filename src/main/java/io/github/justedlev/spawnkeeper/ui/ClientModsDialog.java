@@ -3,10 +3,10 @@ package io.github.justedlev.spawnkeeper.ui;
 import io.github.justedlev.spawnkeeper.mods.local.ClientFolder;
 import io.github.justedlev.spawnkeeper.mods.local.ClientScan;
 import io.github.justedlev.spawnkeeper.mods.local.CopyPlan;
-import io.github.justedlev.spawnkeeper.mods.local.ModCopy;
 import io.github.justedlev.spawnkeeper.mods.local.ModFile;
 import io.github.justedlev.spawnkeeper.mods.local.Side;
 import io.github.justedlev.spawnkeeper.server.Server;
+import io.github.justedlev.spawnkeeper.server.ServerModCopy;
 import io.github.palexdev.materialfx.controls.MFXButton;
 import io.github.palexdev.materialfx.controls.MFXProgressBar;
 import javafx.application.Platform;
@@ -323,7 +323,7 @@ final class ClientModsDialog extends Dialog<Void> {
         copying = context.background().run(
                 Background.Load.FILES, null, () -> {
                     Platform.runLater(this::showCopying);
-                    return ModCopy.copy(server, files);
+                    return ServerModCopy.copy(server, files);
                 }, result -> {
                     close();
                     String message = texts.get("mods.copied", result.copied().size());

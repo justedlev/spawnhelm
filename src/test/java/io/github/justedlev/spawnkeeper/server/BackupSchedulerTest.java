@@ -6,7 +6,6 @@ import io.github.justedlev.spawnkeeper.files.AppStorage;
 import io.github.justedlev.spawnkeeper.files.Backups;
 import io.github.justedlev.spawnkeeper.files.Eula;
 import io.github.justedlev.spawnkeeper.model.BackupSchedule;
-import io.github.justedlev.spawnkeeper.model.ServerProfile;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -95,7 +94,7 @@ class BackupSchedulerTest {
     void setUp() throws Exception {
         manager = new ServerManager(AppStorage.inHome(home), Configuration.defaults().servers());
         Eula.setAccepted(directory, true);
-        server = manager.add(ServerProfile.create("Test", FakeServer.createJar(directory)));
+        server = manager.add(ProfileFactory.create("Test", FakeServer.createJar(directory)));
         clock.watched = server;
         Files.writeString(Files.createDirectories(directory.resolve("world")).resolve("level.dat"), "world");
         manager.updateBackups(server, SCHEDULE);
@@ -343,7 +342,7 @@ class BackupSchedulerTest {
         // The first server in the list has no world.
         Files.delete(directory.resolve("world/level.dat"));
         Eula.setAccepted(other, true);
-        Server second = manager.add(ServerProfile.create("Second", FakeServer.createJar(other)));
+        Server second = manager.add(ProfileFactory.create("Second", FakeServer.createJar(other)));
         Files.writeString(Files.createDirectories(other.resolve("world")).resolve("level.dat"), "world");
         manager.updateBackups(second, SCHEDULE);
         start();
@@ -523,7 +522,7 @@ class BackupSchedulerTest {
 
     @Test
     void savesSchedulesThatChangeAtTheSameTime(@TempDir Path other) throws Exception {
-        Server second = manager.add(ServerProfile.create("Second", FakeServer.createJar(other)));
+        Server second = manager.add(ProfileFactory.create("Second", FakeServer.createJar(other)));
         try (ExecutorService threads = Executors.newFixedThreadPool(2)) {
             for (int hours = 1; hours <= 24; hours++) {
                 BackupSchedule schedule = new BackupSchedule(hours, 2);

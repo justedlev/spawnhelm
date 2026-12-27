@@ -6,6 +6,7 @@ import io.github.justedlev.spawnkeeper.files.FolderOpener;
 import io.github.justedlev.spawnkeeper.files.ServerArchive;
 import io.github.justedlev.spawnkeeper.model.ServerProfile;
 import io.github.justedlev.spawnkeeper.model.Theme;
+import io.github.justedlev.spawnkeeper.server.ProfileFactory;
 import io.github.justedlev.spawnkeeper.server.Server;
 import io.github.justedlev.spawnkeeper.server.ServerPorts;
 import io.github.justedlev.spawnkeeper.server.ServerState;
@@ -432,7 +433,7 @@ public class MainController {
         ServerFileChooser.choose(context, chooser).ifPresent(file -> {
             Path jar = file.toPath().toAbsolutePath();
             Path folder = jar.getParent().getFileName();
-            add(ServerProfile.create(folder == null ? "Minecraft" : folder.toString(), jar), false);
+            add(ProfileFactory.create(folder == null ? "Minecraft" : folder.toString(), jar), false);
         });
     }
 

@@ -4,9 +4,9 @@ import io.github.justedlev.spawnkeeper.files.AppStorage;
 import io.github.justedlev.spawnkeeper.files.Backups;
 import io.github.justedlev.spawnkeeper.files.Eula;
 import io.github.justedlev.spawnkeeper.model.BackupSchedule;
-import io.github.justedlev.spawnkeeper.model.ServerProfile;
 import io.github.justedlev.spawnkeeper.server.BlockedLaunch;
 import io.github.justedlev.spawnkeeper.server.FakeServer;
+import io.github.justedlev.spawnkeeper.server.ProfileFactory;
 import io.github.justedlev.spawnkeeper.server.Server;
 import io.github.justedlev.spawnkeeper.server.ServerState;
 import io.github.justedlev.spawnkeeper.server.TestTimer;
@@ -555,7 +555,7 @@ class ApplicationRuntimeTest {
         Path folder = Files.createDirectories(directory.resolve(name).resolve("world")).getParent();
         Files.writeString(folder.resolve("world/level.dat"), "world");
         Eula.setAccepted(folder, true);
-        return runtime.manager().add(ServerProfile.create(name, FakeServer.createJar(folder)));
+        return runtime.manager().add(ProfileFactory.create(name, FakeServer.createJar(folder)));
     }
 
     private static void startServer(Server server) throws Exception {

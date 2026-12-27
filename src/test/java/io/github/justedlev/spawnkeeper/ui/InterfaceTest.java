@@ -16,6 +16,7 @@ import io.github.justedlev.spawnkeeper.model.Theme;
 import io.github.justedlev.spawnkeeper.server.BlockedLaunch;
 import io.github.justedlev.spawnkeeper.server.FakeServer;
 import io.github.justedlev.spawnkeeper.server.PlayerAddress;
+import io.github.justedlev.spawnkeeper.server.ProfileFactory;
 import io.github.justedlev.spawnkeeper.server.Server;
 import io.github.justedlev.spawnkeeper.server.ServerState;
 import io.github.justedlev.spawnkeeper.update.AppUpdater;
@@ -136,7 +137,7 @@ class InterfaceTest {
         ArrayNode profiles = mapper.createArrayNode();
         for (String name : names) {
             Path directory = Files.createDirectory(servers.resolve(name));
-            ObjectNode profile = mapper.valueToTree(ServerProfile.create(name, FakeServer.createJar(directory)));
+            ObjectNode profile = mapper.valueToTree(ProfileFactory.create(name, FakeServer.createJar(directory)));
             profiles.add(profile.put("minRamMb", 512).put("maxRamMb", 512));
             Eula.setAccepted(directory, true);
             PropertiesFile.update(directory.resolve("server.properties"), Map.of("motd", "Welcome to " + name));
@@ -280,7 +281,7 @@ class InterfaceTest {
         prepare(language, "First", "Other");
         AppStorage storage = AppStorage.inHome(home);
         List<ServerProfile> saved = new ArrayList<>(storage.loadServers());
-        saved.add(ServerProfile.create("Copy", servers.resolve("Other/../First/my server.jar"))
+        saved.add(ProfileFactory.create("Copy", servers.resolve("Other/../First/my server.jar"))
                 .withPaths(servers.resolve("Other/../First").toString(), ""));
         storage.saveServers(saved);
 

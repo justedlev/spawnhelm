@@ -1,6 +1,5 @@
 package io.github.justedlev.spawnkeeper.server;
 
-import io.github.justedlev.spawnkeeper.model.ServerProfile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -54,7 +53,7 @@ class JavaVersionTest {
     }
 
     private Optional<String> version(String javaPath) {
-        return JavaVersion.of(ServerProfile.create("Test", directory.resolve("server.jar"))
+        return JavaVersion.of(ProfileFactory.create("Test", directory.resolve("server.jar"))
                 .withPaths(directory.toString(), javaPath));
     }
 }

@@ -1,7 +1,7 @@
 package io.github.justedlev.spawnkeeper.files;
 
 import io.github.justedlev.spawnkeeper.UserException;
-import io.github.justedlev.spawnkeeper.model.ServerProfile;
+import io.github.justedlev.spawnkeeper.server.ProfileFactory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -91,7 +91,7 @@ class LogFolderTest {
     @ValueSource(strings = {"logs", "logs/A"})
     void leavesPlaceOfMissingServer(String folder) throws IOException {
         AppStorage storage = storage(false);
-        storage.saveServers(List.of(ServerProfile.create("A", data(false).resolve(folder).resolve("server.jar"))));
+        storage.saveServers(List.of(ProfileFactory.create("A", data(false).resolve(folder).resolve("server.jar"))));
         assertEquals(data(false).resolve("spawnkeeper-logs"), storage.logDirectory());
         assertFalse(Files.exists(data(false).resolve("logs")));
     }
@@ -100,7 +100,7 @@ class LogFolderTest {
     void leavesFolderOfLinkedServer() throws IOException {
         Path server = Files.createDirectories(home.resolve("server"));
         AppStorage storage = storage(false);
-        storage.saveServers(List.of(ServerProfile.create("A", server.resolve("server.jar"))));
+        storage.saveServers(List.of(ProfileFactory.create("A", server.resolve("server.jar"))));
         link(data(false).resolve("logs"), server);
         assertEquals(data(false).resolve("spawnkeeper-logs"), storage.logDirectory());
         assertEquals(List.of(), names(server));

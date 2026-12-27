@@ -2,9 +2,9 @@ package io.github.justedlev.spawnkeeper;
 
 import io.github.justedlev.spawnkeeper.files.AppStorage;
 import io.github.justedlev.spawnkeeper.files.Eula;
-import io.github.justedlev.spawnkeeper.model.ServerProfile;
+import io.github.justedlev.spawnkeeper.files.HostSystem;
 import io.github.justedlev.spawnkeeper.server.FakeServer;
-import io.github.justedlev.spawnkeeper.server.LaunchCommand;
+import io.github.justedlev.spawnkeeper.server.ProfileFactory;
 import io.github.justedlev.spawnkeeper.ui.Texts;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -218,7 +218,7 @@ class SpawnkeeperApplicationTest {
         prepare(storage, "en", "");
         Path jar = FakeServer.createJar(Files.createDirectory(directory.resolve("server")));
         Eula.setAccepted(jar.getParent(), true);
-        storage.saveServers(List.of(ServerProfile.create("First", jar)));
+        storage.saveServers(List.of(ProfileFactory.create("First", jar)));
         start(false);
         assertEquals(ObservedCopy.WINDOW, shown());
         copy.getOutputStream().write((ObservedCopy.START + "\n").getBytes(StandardCharsets.UTF_8));
@@ -283,7 +283,7 @@ class SpawnkeeperApplicationTest {
 
     private void start(boolean portable, String... options) throws IOException {
         List<String> command = new ArrayList<>(List.of(
-                LaunchCommand.defaultJava(), "-Xmx256m", "-Dstdout.encoding=UTF-8", "-Dglass.platform=Headless",
+                HostSystem.defaultJava(), "-Xmx256m", "-Dstdout.encoding=UTF-8", "-Dglass.platform=Headless",
                 "-Dprism.order=sw", "-Djavafx.cachedir=" + System.getProperty("javafx.cachedir"),
                 "-Djava.io.tmpdir=" + System.getProperty("java.io.tmpdir"),
                 // Also for the portable version, so that a mistake cannot reach the real data.

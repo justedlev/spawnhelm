@@ -2,7 +2,7 @@ package io.github.justedlev.spawnkeeper.ui;
 
 import io.github.justedlev.spawnkeeper.Configuration;
 import io.github.justedlev.spawnkeeper.files.AppStorage;
-import io.github.justedlev.spawnkeeper.model.ServerProfile;
+import io.github.justedlev.spawnkeeper.server.ProfileFactory;
 import io.github.justedlev.spawnkeeper.server.Server;
 import io.github.justedlev.spawnkeeper.server.ServerManager;
 import io.github.justedlev.spawnkeeper.ui.Background.Load;
@@ -296,7 +296,7 @@ class BackgroundTest {
     void findsWaitingWorkOfServer(@TempDir Path directory) throws Exception {
         ServerManager manager = new ServerManager(AppStorage.inHome(directory), Configuration.defaults().servers());
         Path jar = Files.createFile(Files.createDirectory(directory.resolve("first")).resolve("server.jar"));
-        Server server = manager.add(ServerProfile.create("First", jar));
+        Server server = manager.add(ProfileFactory.create("First", jar));
         occupy(Load.FILES);
         submit(Load.FILES, () -> "other");
         assertEquals(Optional.empty(), background.waiting(Load.FILES, server));

@@ -22,24 +22,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ArchitectureTest {
 
     private static final String ROOT = UserException.class.getPackageName();
-    /**
-     * The known dependencies in the wrong direction. Do not add new ones. See "Dependencies between packages" in
-     * {@code docs/development.md} for how to remove them.
-     */
-    private static final Set<String> ALLOWED = Set.of(
-            // Only ask for the operating system or the Java of this application.
-            "files.AppStorage -> server.LaunchCommand",
-            "download.Installation -> server.LaunchCommand",
-            "download.MavenInstallers -> server.LaunchCommand",
-            "worlds.WorldLock -> server.LaunchCommand",
-            // Writes the command that starts the server into a script.
-            "files.StartScript -> server.LaunchCommand",
-            // Reads the memory of a Forge server from its files when the server is added.
-            "model.ServerProfile -> files.ForgeFiles",
-            // Copies mods while the server is stopped, and names the server in the log.
-            "mods.local.ModCopy -> server.Server",
-            "mods.local.ModCopy -> server.LogScope"
-    );
 
     private final ArchitectureRules rules = new ArchitectureRules(ROOT);
     private final JavaClasses classes = new ClassFileImporter()
@@ -73,7 +55,7 @@ class ArchitectureTest {
     }
 
     @Test
-    void packagesHaveNoNewCycles() {
-        rules.checkCycles(classes, ALLOWED);
+    void packagesHaveNoCycles() {
+        rules.checkCycles(classes);
     }
 }
