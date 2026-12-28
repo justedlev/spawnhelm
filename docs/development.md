@@ -118,9 +118,10 @@ others, then `java` and `javax`, then static ones, with a blank line between the
 **Lombok.** `@NoArgsConstructor(access = AccessLevel.PRIVATE)` is for classes with only static methods, and
 `@RequiredArgsConstructor` for constructors that only assign fields. `@Getter` creates accessors with names like those
 of records, such as `title()`, because of `lombok.config`. That file also forbids `@SneakyThrows`. Do not use
-`@UtilityClass`: Lombok advises against it, because it breaks static imports. Data classes are records. Lombok is only
-needed to compile, so it is not part of the application. It prints a warning about `sun.misc.Unsafe`
-during the build. IntelliJ IDEA supports it without a plugin, and other editors may need one.
+`@UtilityClass`: Lombok advises against it, because it breaks static imports. Data classes are records. `@With` creates
+the methods that copy a record with one changed value, such as `withTheme`. Put it on the components that need it, or on
+the record if all do. Lombok is only needed to compile, so it is not part of the application. It prints a warning about
+`sun.misc.Unsafe` during the build. IntelliJ IDEA supports it without a plugin, and other editors may need one.
 
 **Vavr.** Only `Try` is used, and only to replace one type of exception with a default value. Write it as a chain of
 methods with one operation per line, except inside a lambda. `of` contains only the first call that can fail. Every

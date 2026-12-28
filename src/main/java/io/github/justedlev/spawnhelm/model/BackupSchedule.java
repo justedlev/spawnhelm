@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.vavr.control.Try;
+import lombok.With;
 
 import java.math.BigDecimal;
 import java.time.DayOfWeek;
@@ -32,7 +33,13 @@ import java.util.stream.StreamSupport;
  * @param keep          how many automatic backups to keep
  * @param since         when the user chose {@code time}, so that earlier times do not count as missed. Null if unknown
  */
-public record BackupSchedule(int intervalHours, LocalTime time, Set<DayOfWeek> days, int keep, Instant since) {
+public record BackupSchedule(
+        int intervalHours,
+        LocalTime time,
+        Set<DayOfWeek> days,
+        @With int keep,
+        @With Instant since
+) {
 
     public enum Mode {
         OFF, INTERVAL, DAILY, WEEKLY
@@ -120,17 +127,6 @@ public record BackupSchedule(int intervalHours, LocalTime time, Set<DayOfWeek> d
             json.put("since", since.toString());
         }
         return json;
-    }
-
-    public BackupSchedule withKeep(int keep) {
-        return new BackupSchedule(intervalHours, time, days, keep, since);
-    }
-
-    /**
-     * The same times, but those before the given moment do not count as missed.
-     */
-    public BackupSchedule withSince(Instant since) {
-        return new BackupSchedule(intervalHours, time, days, keep, since);
     }
 
     public Mode mode() {

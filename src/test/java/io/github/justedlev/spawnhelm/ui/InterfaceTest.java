@@ -3084,7 +3084,9 @@ class InterfaceTest {
         Texts texts = new Texts(language);
         prepare(language, "First");
         Path file = home.resolve("server.zip");
-        ServerProfile exported = savedServer().withPaths(servers.resolve("First").toString(), "/old/java");
+        ServerProfile exported = savedServer()
+                .withDirectory(servers.resolve("First").toString())
+                .withJavaPath("/old/java");
         ServerArchive.write(
                 new ServerProfile(
                         exported.id(), "First", exported.directory(), exported.jarName(), 512, 900_000, "/old/java",
