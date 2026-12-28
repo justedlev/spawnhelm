@@ -173,14 +173,14 @@ class ServerFolderTest {
         ServerProfile previous = second.profile();
         assertKey(
                 "error.server.duplicate",
-                () -> manager.update(second, previous.withPaths(temporary.resolve("b/../a").toString(), ""))
+                () -> manager.update(second, previous.withDirectory(temporary.resolve("b/../a").toString()))
         );
         assertEquals(previous, second.profile());
         assertEquals(previous, storage.loadServers().get(1));
 
         // Another path of its own folder is not a conflict.
-        manager.update(second, previous.withPaths(temporary.resolve("a/../b").toString(), ""));
-        manager.update(second, previous.withPaths(free.toString(), ""));
+        manager.update(second, previous.withDirectory(temporary.resolve("a/../b").toString()));
+        manager.update(second, previous.withDirectory(free.toString()));
         assertEquals(free, storage.loadServers().get(1).directoryPath());
     }
 
@@ -194,7 +194,7 @@ class ServerFolderTest {
         Files.createFile(data);
         Path free = Files.createDirectory(temporary.resolve("b"));
         assertThrows(IOException.class, () -> manager.add(profile("Second", free)));
-        assertThrows(IOException.class, () -> manager.update(first, previous.withPaths(free.toString(), "")));
+        assertThrows(IOException.class, () -> manager.update(first, previous.withDirectory(free.toString())));
         assertEquals(List.of(first), manager.servers());
         assertEquals(previous, first.profile());
 
@@ -228,7 +228,7 @@ class ServerFolderTest {
         }
         servers.get(2).whileStopped(() -> null);
         // Other changes are possible and keep both.
-        manager.update(servers.get(2), other.withPaths(other.directory(), ""));
+        manager.update(servers.get(2), other.withJavaPath(""));
         manager.updateBackups(servers.get(2), BackupSchedule.OFF);
         assertEquals(saved, storage.loadServers());
 
@@ -274,7 +274,7 @@ class ServerFolderTest {
     @Test
     void damagedPathDoesNotAffectOtherServers() throws Exception {
         ServerProfile first = profile("First", Files.createDirectory(temporary.resolve("a")));
-        storage.saveServers(List.of(first.withPaths("a\0b", ""), first));
+        storage.saveServers(List.of(first.withDirectory("a\0b"), first));
         load();
         assertEquals(List.of(), manager.findSharedFolders());
         manager.servers().get(1).whileStopped(() -> null);
@@ -298,7 +298,7 @@ class ServerFolderTest {
      * Unlike {@link ServerProfile#create}, keeps the path as it is.
      */
     private static ServerProfile profile(String name, Path folder) {
-        return ServerProfile.create(name, folder.resolve("server.jar")).withPaths(folder.toString(), "");
+        return ServerProfile.create(name, folder.resolve("server.jar")).withDirectory(folder.toString());
     }
 
     private static ServerProfile runnable(String name, Path folder) throws IOException {
@@ -307,7 +307,7 @@ class ServerFolderTest {
     }
 
     private static ServerProfile copy(String name, ServerProfile original, Path folder) {
-        return ServerProfile.create(name, original.jarPath()).withPaths(folder.toString(), "");
+        return ServerProfile.create(name, original.jarPath()).withDirectory(folder.toString());
     }
 
     private static void link(Path link, Path target) throws IOException {
