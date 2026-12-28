@@ -3,6 +3,7 @@ package io.github.justedlev.spawnhelm.ui;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.justedlev.spawnhelm.UnprotectedApplication;
 import io.github.justedlev.spawnhelm.files.AppStorage;
 import io.github.justedlev.spawnhelm.files.Eula;
 import io.github.justedlev.spawnhelm.files.PropertiesFile;
@@ -150,6 +151,7 @@ class InterfaceTest {
         try (TestWindow window = open(language, "First")) {
             window.awaitText("serverName", "First");
             window.awaitText("stateLabel", texts.get("state.STOPPED"));
+            assertFalse(window.isShown("unprotectedNotice"));
             List<String> tabs = window.read(
                     "tabs", TabPane.class,
                     pane -> pane.getTabs().stream().map(tab -> tab.getId()).toList()
@@ -176,6 +178,20 @@ class InterfaceTest {
             window.selectTab("modsTab");
             window.click("reloadButton");
             window.awaitText("notice", texts.get("error.catalog.loader"));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "ru"})
+    void warnsAboutDriveWithoutLocks(String language) throws Exception {
+        prepare(language, "First");
+        try (TestWindow window = TestWindow.open(UnprotectedApplication.create(home))) {
+            window.awaitText("unprotectedNotice", new Texts(language).get("data.unprotected"));
+            // The warning does not stop the user.
+            window.awaitText("serverName", "First");
+            window.click("dashboardButton");
+            window.await("overview", Region.class, pane -> true);
+            assertTrue(window.isShown("unprotectedNotice"));
         }
     }
 
