@@ -336,7 +336,7 @@ class InterfaceTest {
 
     private ServerProfile copyOfFirst() {
         Path folder = servers.resolve("Other/../First");
-        return ServerProfile.create("Copy", folder.resolve("server.jar")).withPaths(folder.toString(), "");
+        return ServerProfile.create("Copy", folder.resolve("server.jar")).withDirectory(folder.toString());
     }
 
     @Test
