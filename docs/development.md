@@ -22,7 +22,8 @@ an `Application` class from the class path.
 
 IntelliJ IDEA finds the shared run configuration `Spawnhelm` in `.idea/runConfigurations`. It uses `target/test-home`
 as the home folder, so it does not touch your own servers. `./mvnw clean` deletes that folder, including the servers in
-it.
+it. The path is relative to the working directory, because IntelliJ IDEA on Windows does not translate a project path
+inside a Java option when the project and its JDK are in WSL.
 
 To keep test data away from your own servers, use another home folder:
 

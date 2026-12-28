@@ -67,6 +67,14 @@ class AppStorageLockTest {
         );
     }
 
+    @Test
+    void relativeHomeGivesAbsoluteFolders() {
+        AppStorage storage = AppStorage.inHome(Path.of("target", "test-home"));
+        Path home = Path.of("").toAbsolutePath().resolve("target").resolve("test-home");
+        assertEquals(home.resolve(".spawnhelm"), storage.logDirectory());
+        assertEquals(home.resolve("Spawnhelm"), storage.serversDirectory());
+    }
+
     private Process start(String version, Path folder) throws IOException {
         Process copy = new ProcessBuilder(
                 LaunchCommand.defaultJava(), "-cp", System.getProperty("java.class.path"),
