@@ -12,6 +12,7 @@ import io.github.justedlev.spawnhelm.model.Theme;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
+import lombok.With;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.File;
@@ -67,6 +68,7 @@ public final class AppStorage {
      * @param showPlayers   whether the list of players next to the console is open
      * @param showServers   whether the list of servers is open, and not only a narrow bar
      */
+    @With
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Settings(
             String language,
@@ -86,34 +88,6 @@ public final class AppStorage {
             wrapLines = wrapLines == null || wrapLines;
             showPlayers = showPlayers == null || showPlayers;
             showServers = showServers == null || showServers;
-        }
-
-        public Settings withLanguage(String language) {
-            return new Settings(language, shortcuts, checkReleases, theme, wrapLines, showPlayers, showServers);
-        }
-
-        public Settings withShortcuts(Map<String, String> shortcuts) {
-            return new Settings(language, shortcuts, checkReleases, theme, wrapLines, showPlayers, showServers);
-        }
-
-        public Settings withCheckReleases(boolean checkReleases) {
-            return new Settings(language, shortcuts, checkReleases, theme, wrapLines, showPlayers, showServers);
-        }
-
-        public Settings withTheme(Theme theme) {
-            return new Settings(language, shortcuts, checkReleases, theme, wrapLines, showPlayers, showServers);
-        }
-
-        public Settings withWrapLines(boolean wrapLines) {
-            return new Settings(language, shortcuts, checkReleases, theme, wrapLines, showPlayers, showServers);
-        }
-
-        public Settings withShowPlayers(boolean showPlayers) {
-            return new Settings(language, shortcuts, checkReleases, theme, wrapLines, showPlayers, showServers);
-        }
-
-        public Settings withShowServers(boolean showServers) {
-            return new Settings(language, shortcuts, checkReleases, theme, wrapLines, showPlayers, showServers);
         }
     }
 
@@ -334,7 +308,7 @@ public final class AppStorage {
     private static ServerProfile withPaths(ServerProfile server, UnaryOperator<String> change) {
         // An empty Java path means the default Java.
         String java = server.javaPath().isEmpty() ? "" : change.apply(server.javaPath());
-        return server.withPaths(change.apply(server.directory()), java);
+        return server.withDirectory(change.apply(server.directory())).withJavaPath(java);
     }
 
     private String toPortable(String path) {

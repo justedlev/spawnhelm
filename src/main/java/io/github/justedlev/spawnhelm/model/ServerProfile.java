@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.files.ForgeFiles;
 import io.vavr.control.Try;
+import lombok.With;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -24,11 +25,11 @@ import java.util.UUID;
 public record ServerProfile(
         String id,
         String name,
-        String directory,
+        @With String directory,
         String jarName,
         int minRamMb,
         int maxRamMb,
-        String javaPath,
+        @With String javaPath,
         String javaArguments,
         String serverArguments,
         boolean serverWindow,
@@ -76,13 +77,6 @@ public record ServerProfile(
         return Try.of(() -> ForgeFiles.memory(directory))
                 .recover(IOException.class, e -> new ForgeFiles.Memory(null, null))
                 .get();
-    }
-
-    public ServerProfile withPaths(String newDirectory, String newJavaPath) {
-        return new ServerProfile(
-                id, name, newDirectory, jarName, minRamMb, maxRamMb, newJavaPath,
-                javaArguments, serverArguments, serverWindow, skipOutdatedWarning, autoRestart
-        );
     }
 
     /**

@@ -334,7 +334,7 @@ class ServerCoreTest {
         storage.checkWritable();
         ServerManager manager = new ServerManager(storage, Configuration.defaults());
         ServerProfile inside = ServerProfile.create("Inside", storage.serversDirectory().resolve("a/server.jar"));
-        manager.add(inside.withPaths(inside.directory(), java.toString()));
+        manager.add(inside.withJavaPath(java.toString()));
         manager.add(ServerProfile.create("Outside", outside));
         assertEquals(manager.servers().stream().map(Server::profile).toList(), storage.loadServers());
 

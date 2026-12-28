@@ -8,6 +8,7 @@ import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.model.BackupSchedule;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
 import lombok.RequiredArgsConstructor;
+import lombok.With;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -86,8 +87,8 @@ public record ServerArchive(Path file, Settings settings, int entries, long size
     public record Settings(
             String name,
             String jarName,
-            int minRamMb,
-            int maxRamMb,
+            @With int minRamMb,
+            @With int maxRamMb,
             String javaArguments,
             String serverArguments,
             boolean serverWindow,
@@ -115,10 +116,7 @@ public record ServerArchive(Path file, Settings settings, int entries, long size
         public Settings withMemoryUpTo(int limitMb) {
             int max = Math.clamp(maxRamMb, ServerProfile.LOWEST_RAM_MB, Math.max(ServerProfile.LOWEST_RAM_MB, limitMb));
             int min = Math.clamp(minRamMb, ServerProfile.LOWEST_RAM_MB, max);
-            return new Settings(
-                    name, jarName, min, max, javaArguments, serverArguments, serverWindow,
-                    skipOutdatedWarning, autoRestart, backups
-            );
+            return withMinRamMb(min).withMaxRamMb(max);
         }
 
         /**
