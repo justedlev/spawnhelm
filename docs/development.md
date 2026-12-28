@@ -345,12 +345,28 @@ meanwhile, as during a backup.
 their technical message.
 
 **Application log.** It is set up as in Spring Boot. Classes with `@Slf4j` get the field `LOG` from Lombok. SLF4J passes
-the messages to [Log4j](https://logging.apache.org/log4j/2.x/), which writes them to `latest.log` in the data
-folder and keeps one older file. `log4j2-spawnhelm.xml` contains the pattern of the lines and the files. `LogSystem`
-passes it the values of `spawnhelm.properties` as system properties, and starts it. The shutdown hook of Log4j is
-turned off in `log4j2.component.properties`, so that stopping the servers at the end is still logged. Messages of
-libraries only go to the standard error stream. Until the data folder is locked, all messages only go there, with
-`log4j2-spawnhelm-console.xml`, because another copy may be writing the files.
+the messages to [Logback](https://logback.qos.ch/). `logback.xml` contains the pattern of the lines and sends the
+messages to the standard error stream. Logback loads it by itself. When the data folder is locked, `LogSystem` adds
+`latest.log` in that folder, with the values of `spawnhelm.properties`. Before that, another copy may be writing the
+file. `LogSystem` sets the path in Java, because Logback would replace variables such as `${name}` in its own
+configuration. Logback has no shutdown hook here, so that stopping the servers at the end is still logged. Messages of
+libraries only go to the standard error stream.
+
+**Log archives.** `LogArchives` is the rolling policy of Logback's `RollingFileAppender`. It moves a full file to a name
+such as `spawnhelm-2026-01-15-1.log`, and compresses it in the background into an archive with the same name and `.gz`.
+
+- **Why not a policy of Logback.** This was checked with Logback 1.6.10. If the process ends before the archive exists,
+  `SizeAndTimeBasedRollingPolicy` can use the same number again and replace the full file on Linux. It misses archives
+  that are more than about a month older than the limit, for example after the user has chosen a shorter time. Its
+  deletions can run at the same time, although they share a calendar that is not thread-safe.
+- **Interruptions.** An archive gets its name only when it is complete, and then the full file is deleted. Nothing waits
+  for this when the process ends. The next start compresses the files that are left. After a failed start, closing the
+  log waits for the archives, because another copy can then use the folder.
+- **Limits.** They are checked at the start and after each new archive. The newest archive can be larger than
+  `logging.total-size-mb`, or it would be deleted at once.
+- **Files of the user.** Only regular files with exactly these names are compressed or deleted. A text file next to its
+  archive stays, because the user has extracted it. Files with a number after the name, such as `latest.log.1` from
+  builds between versions 1.2.1 and 1.3.0, also stay, because they could belong to the user.
 
 - **Events.** Log the main events with `info`, and failures that Spawnhelm handles with `warn`. Use `debug` for
   details that only help to find an error. The setting `logging.level` decides what is written.

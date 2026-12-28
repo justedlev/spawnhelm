@@ -124,7 +124,8 @@ class ClientImportDialogTest {
                 service.uri(), service.uri(), service.uri(), Duration.ofSeconds(30), defaults.releaseCheckTimeout(),
                 defaults.saveTimeout(), defaults.backupRetryDelay(), defaults.automaticRestarts(),
                 defaults.stableUptime(), defaults.consoleLines(), defaults.usageInterval(), defaults.folderTimeout(),
-                defaults.logFileName(), defaults.logFileSize(), defaults.logFiles(), defaults.logLevel()
+                defaults.logFileName(), defaults.logFileSize(), defaults.logHistoryDays(), defaults.logTotalSize(),
+                defaults.logLevel()
         );
         TestWindow.onInterface(() -> {
             Themes themes = new Themes(

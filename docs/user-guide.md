@@ -742,18 +742,23 @@ Some values that rarely need a change are not in the window. To change them:
 | `console.lines` | 5000 | How many lines the console shows |
 | `usage.interval-millis` | 1000 | Time between two measurements of the resource usage |
 | `folder.open-timeout-seconds` | 10 | How long to wait on Linux for the program that opens a folder |
-| `logging.file-name` | `latest.log` | Name of the current log file. Older files have a number after this name |
-| `logging.file-size-kb` | 1024 | Size of one log file |
-| `logging.files` | 2 | Number of log files, including the current one |
+| `logging.file-name` | `latest.log` | Name of the current log file |
+| `logging.file-size-kb` | 1024 | Size that the current log file can reach before it is compressed into an archive |
+| `logging.history-days` | 30 | How many days the archives are kept, from 1 to 365 |
+| `logging.total-size-mb` | 20 | Size that all archives can have together, from 10 to 10000. The oldest ones are deleted first |
 | `logging.level` | `INFO` | The lowest level that is written to the log file: `ERROR`, `WARN`, `INFO`, or `DEBUG`. `DEBUG` writes the most |
 
 If a name is wrong or a value cannot be used, Spawnhelm uses the default and writes a warning to its log file. The
-[default file](../src/main/resources/spawnhelm.properties) shows which values are allowed. The names `log.level`,
-`log.files`, and `log.file-size-kb` from version 1.1.0 and earlier still work.
+[default file](../src/main/resources/spawnhelm.properties) shows which values are allowed. The names `log.level`
+and `log.file-size-kb` from version 1.1.0 and earlier still work.
 
-The name of the log file must work on Windows and Linux. It cannot contain a folder, end with a dot and a number, or be
-the name of another file of Spawnhelm, such as `servers.json`. After you change it, the files with the previous name
-stay, and you can delete them.
+The setting `logging.files`, or `log.files`, for the number of log files no longer has an effect. If your file contains
+it, Spawnhelm writes a warning to its log. Remove the line, and use `logging.history-days` and `logging.total-size-mb`
+instead.
+
+The name of the log file must work on Windows and Linux. It cannot contain a folder, or be the name of
+another file of Spawnhelm, such as `servers.json` or a log archive. After you change it, the file with the previous name
+stays, and you can delete it. The names of the archives do not change.
 
 **Only enter addresses you trust.** The services decide which server files are downloaded, and these programs run on
 your computer. Addresses must start with `https://`. Mod files always come from Modrinth's own file server.
@@ -779,16 +784,29 @@ the same server from both at once.
 
 ## Solve problems
 
-**Report a problem.** Spawnhelm writes what it does and unexpected errors to `latest.log`. Older messages are in
-`latest.log.1`, which you can open with any text editor. [Where your data is](#where-your-data-is) shows the folder.
-Each file can grow to about 1 MB, and the oldest messages are then deleted. Add the part about the problem to your
+**Report a problem.** Spawnhelm writes what it does and unexpected errors to `latest.log`, which you can open with any
+text editor. [Where your data is](#where-your-data-is) shows the folder. Add the part about the problem to your
 [report](https://github.com/justedlev/spawnhelm/issues/new/choose), but check it for private data first, because
 reports are public. Spawnhelm leaves out console commands, server output, player names, IP addresses, server names,
 and folders, but lines from older versions can contain folder names, which often include your user name.
 
+**Read older messages.** When `latest.log` reaches about 1 MB, Spawnhelm compresses it into an archive, such as
+`spawnhelm-2026-01-15-1.log.gz`, and starts a new file. The name shows the day on which the file was full, and a number
+that starts at 1 each day. Archives are deleted after 30 days, or earlier if all of them together are larger than 20 MB.
+To read an archive:
+
+- **Windows 11:** double-click it. Current versions open it like a folder. Copy the file inside to another folder, and
+  open it with a text editor.
+- **Windows 10, or if that does not work:** extract it with a program such as [7-Zip](https://www.7-zip.org/).
+- **Linux:** open it with the archive manager, or show it with `zless` in a terminal.
+
+A file such as `spawnhelm-2026-01-15-1.log` without an archive of the same name was not compressed yet, for example
+because Spawnhelm was closed at that moment. The next start does it. Extract archives to another folder if you want to
+keep the text, because Spawnhelm treats a file with such a name as its own once the archive is deleted.
+
 In version 1.2.1, the log files were called `spawnhelm.0.log` and `spawnhelm.1.log`, and in version 1.2.0 and earlier
-`spawnkeeper.0.log` and `spawnkeeper.1.log`. Spawnhelm no longer uses or deletes them. If you do not need them to report
-a problem from before the update, you can delete them.
+`spawnkeeper.0.log` and `spawnkeeper.1.log`. Spawnhelm no longer uses, compresses, or deletes them. If you do not
+need them to report a problem from before the update, you can delete them.
 
 Each line shows the time, the level, the process ID, the thread, the part of Spawnhelm, and the message:
 
