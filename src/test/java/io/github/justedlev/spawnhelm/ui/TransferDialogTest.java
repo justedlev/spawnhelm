@@ -85,7 +85,7 @@ class TransferDialogTest {
         }, true, wrap -> {
         }, true, show -> {
         }, true, show -> {
-        }, themes, null
+        }, themes, null, false
         );
     }
 

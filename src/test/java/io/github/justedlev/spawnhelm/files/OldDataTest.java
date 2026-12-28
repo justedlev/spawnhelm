@@ -131,7 +131,7 @@ class OldDataTest {
     void renamesConfigurationOfPortableVersion() throws Exception {
         write("data/spawnkeeper.properties", "console.lines=300");
         write(".spawnkeeper/servers.json", "[]");
-        AppStorage.portable(home).moveOldData();
+        AppStorage.portable(home).renameConfiguration();
         assertEquals(
                 Map.of("data/spawnhelm.properties", "console.lines=300", ".spawnkeeper/servers.json", "[]"), content()
         );
@@ -145,12 +145,12 @@ class OldDataTest {
         Set<PosixFilePermission> before = protect(home.resolve("data"));
         try {
             assertEquals(
-                    "error.data.move-file", assertThrows(UserException.class, portable::moveOldData).key()
+                    "error.data.move-file", assertThrows(UserException.class, portable::renameConfiguration).key()
             );
         } finally {
             Files.setPosixFilePermissions(home.resolve("data"), before);
         }
-        portable.moveOldData();
+        portable.renameConfiguration();
         assertEquals(Map.of("data/spawnhelm.properties", "console.lines=300"), content());
     }
 
@@ -164,7 +164,9 @@ class OldDataTest {
     }
 
     private void move() throws UserException {
-        AppStorage.inHome(home).moveOldData();
+        AppStorage storage = AppStorage.inHome(home);
+        storage.moveOldFolder();
+        storage.renameConfiguration();
     }
 
     private void assertRefused(String key) {

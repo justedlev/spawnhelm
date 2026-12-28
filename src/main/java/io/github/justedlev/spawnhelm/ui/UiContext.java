@@ -20,6 +20,7 @@ import java.util.function.Consumer;
  * @param showServers      whether the list of servers is open, and not only a narrow bar
  * @param themes           the look of the windows
  * @param releaseNotice    tells about a newer version of the application
+ * @param unprotected      whether a second copy could use the same data, because the drive does not support locks
  */
 public record UiContext(
         Configuration configuration,
@@ -41,6 +42,7 @@ public record UiContext(
         boolean showServers,
         Consumer<Boolean> saveShowServers,
         Themes themes,
-        ReleaseNotice releaseNotice
+        ReleaseNotice releaseNotice,
+        boolean unprotected
 ) {
 }

@@ -61,7 +61,11 @@ final class TestWindow implements AutoCloseable {
     }
 
     static TestWindow open(Path home) throws Exception {
-        TestWindow window = new TestWindow(createApplication(home));
+        return open(createApplication(home));
+    }
+
+    static TestWindow open(SpawnhelmApplication application) throws Exception {
+        TestWindow window = new TestWindow(application);
         try {
             onInterface(() -> {
                 window.stage = new Stage();
