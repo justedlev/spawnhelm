@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * The list of managed servers. Every change is saved immediately. All methods are thread-safe.
@@ -72,17 +73,14 @@ public final class ServerManager {
     }
 
     private synchronized void register(Server server, BackupSchedule schedule) throws IOException {
-        servers.add(server);
-        try {
-            if (!schedule.equals(BackupSchedule.OFF)) {
-                // Saved first: settings without a server are ignored, but a server without its settings has no backups.
-                storage.saveBackupSchedules(AutomaticBackups.schedules(servers));
-            }
-            save();
-        } catch (IOException e) {
-            servers.remove(server);
-            throw e;
+        List<Server> all = Stream.concat(servers.stream(), Stream.of(server)).toList();
+        if (!schedule.equals(BackupSchedule.OFF)) {
+            // Saved first: settings without a server are ignored, but a server without its settings has no backups.
+            storage.saveBackupSchedules(AutomaticBackups.schedules(all));
         }
+        // Saved before the window can show the server, because this does not run on the interface thread.
+        storage.saveServers(all.stream().map(Server::profile).toList());
+        servers.add(server);
         LOG.info(server.profile().logName() + ": added to the list");
     }
 
