@@ -139,7 +139,7 @@ class ClientImportDialogTest {
             }, true, wrap -> {
             }, true, show -> {
             }, true, show -> {
-            }, themes, null
+            }, themes, null, false
             ));
             dialog.show();
             dialog.useClient(client);

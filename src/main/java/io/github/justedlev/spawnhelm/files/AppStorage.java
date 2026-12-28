@@ -12,16 +12,21 @@ import io.github.justedlev.spawnhelm.model.Theme;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 import java.io.File;
 import java.io.IOException;
 import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
+import java.nio.channels.OverlappingFileLockException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
@@ -31,8 +36,15 @@ import java.util.stream.Stream;
  * <p>The portable version keeps everything in its own folder. Paths inside that folder are saved relative to it, so
  * they stay correct when the folder is moved.
  */
+@Slf4j
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class AppStorage {
+
+    /**
+     * Channels that were refused because this process already has the lock. On Linux, closing one of them would release
+     * that lock, and unreachable channels are closed too.
+     */
+    private static final Queue<FileChannel> REFUSED = new ConcurrentLinkedQueue<>();
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
     /**
@@ -116,10 +128,28 @@ public final class AppStorage {
      * The folder of the portable version, or null if the application is installed.
      */
     private final Path portableRoot;
+    private final Locking locking;
     /**
-     * Kept for as long as this object exists, because an unreachable channel is closed and loses its lock.
+     * Holds the lock, or null if there is none. An unreachable channel is closed and loses its lock.
      */
     private FileChannel lockChannel;
+    /**
+     * Why the drive cannot lock the data, or null. The data is used without a lock then.
+     */
+    @Getter
+    private IOException lockProblem;
+
+    /**
+     * How a file is locked, so that tests can act like a drive that does not support it.
+     */
+    @FunctionalInterface
+    interface Locking {
+
+        /**
+         * Returns null if another process has the lock.
+         */
+        FileLock tryLock(FileChannel channel) throws IOException;
+    }
 
     /**
      * The storage for this copy of the application: its own folder if it is portable, or the home folder.
@@ -130,27 +160,38 @@ public final class AppStorage {
     }
 
     public static AppStorage inHome(Path home) {
+        return inHome(home, FileChannel::tryLock);
+    }
+
+    static AppStorage inHome(Path home, Locking locking) {
         // The shared run configuration uses a relative home folder, but the paths of servers must be absolute.
         Path absolute = home.toAbsolutePath().normalize();
-        return new AppStorage(absolute.resolve(".spawnhelm"), absolute.resolve("Spawnhelm"), null);
+        return new AppStorage(absolute.resolve(".spawnhelm"), absolute.resolve("Spawnhelm"), null, locking);
     }
 
     public static AppStorage portable(Path folder) {
         Path root = folder.toAbsolutePath().normalize();
-        return new AppStorage(root.resolve("data"), root.resolve("servers"), root);
+        return new AppStorage(root.resolve("data"), root.resolve("servers"), root, FileChannel::tryLock);
     }
 
     /**
-     * Takes over the data of Spawnkeeper, as the application was called up to version 1.2.0. Call it before all other
-     * methods, because they use or create the new data folder.
+     * Takes over the data folder of Spawnkeeper, as the application was called up to version 1.2.0. Call it before all
+     * other methods, because they use or create the new data folder.
      *
      * @throws UserException if this is not possible. Do not create the data folder then, or the next start could not
      *                       repeat the move
      */
-    public void moveOldData() throws UserException {
+    public void moveOldFolder() throws UserException {
         if (portableRoot == null) {
             OldData.moveFolder(directory.resolveSibling(OldData.DIRECTORY), directory);
         }
+    }
+
+    /**
+     * Gives the technical settings of Spawnkeeper their new name. Call it after {@link #lock}, because another copy may
+     * be using the folder.
+     */
+    public void renameConfiguration() throws UserException {
         OldData.renameConfiguration(directory);
     }
 
@@ -207,10 +248,14 @@ public final class AppStorage {
     }
 
     /**
-     * Reserves the data for this copy of the application until its process ends. Call it once, before reading any data.
+     * Reserves the data for this copy of the application until {@link #unlock} or the end of its process. Call it
+     * before reading or changing any data, and before opening the log files.
      *
      * <p>The operating system releases the lock, also after a crash. The file itself stays: if it were deleted, two
      * copies could lock different files with the same name.
+     *
+     * <p>Some network drives do not support locks. Refusing to start there would lock users out of their servers, so
+     * the data is used without one, and {@link #lockProblem} is not null.
      *
      * @throws UserException if another copy uses the data, or if the lock file cannot be created
      */
@@ -222,16 +267,40 @@ public final class AppStorage {
         } catch (IOException e) {
             throw new UserException("error.data.read-only", directory);
         }
-        lockChannel = channel;
         boolean locked;
         try {
-            locked = channel.tryLock() != null;
+            locked = locking.tryLock(channel) != null;
+        } catch (OverlappingFileLockException e) {
+            REFUSED.add(channel);
+            throw new UserException("error.already-open", directory);
         } catch (IOException e) {
-            // Some network drives do not support locks. Refusing to start there would lock users out of their servers.
-            locked = true;
+            close(channel);
+            lockProblem = e;
+            return;
         }
         if (!locked) {
+            close(channel);
             throw new UserException("error.already-open", directory);
+        }
+        lockChannel = channel;
+    }
+
+    /**
+     * Lets another copy use the data, after a start that failed. Does nothing if the data is not reserved.
+     */
+    public void unlock() {
+        if (lockChannel != null) {
+            close(lockChannel);
+            lockChannel = null;
+        }
+    }
+
+    private static void close(FileChannel channel) {
+        try {
+            channel.close();
+        } catch (IOException e) {
+            // Nothing was written, and the lock ends with the process at the latest.
+            LOG.warn("The lock file was not closed", e);
         }
     }
 

@@ -706,7 +706,8 @@ import servers that Spawnhelm has exported. Spawnhelm can import those from Spaw
 Only one copy of Spawnhelm can use the same data at a time. The installed version and portable versions in different
 folders have separate data, so they can be open together.
 
-Some network drives do not support this check. If your data is on one, do not open Spawnhelm twice.
+Some network drives do not support this check. Spawnhelm still starts there, but shows a warning at the bottom of the
+window. If you see it, do not open Spawnhelm twice: the copies could overwrite each other's changes.
 
 ## Technical settings
 

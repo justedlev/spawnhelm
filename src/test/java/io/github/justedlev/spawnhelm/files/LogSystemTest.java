@@ -343,6 +343,29 @@ class LogSystemTest {
     }
 
     @Test
+    void consoleLeavesFilesAlone() throws Exception {
+        file = new LogFile(directory);
+        LogSystem.startConsole();
+        LOG.error("before");
+        onThread(
+                "worker", () -> {
+                    throw new IllegalStateException();
+                }
+        );
+        try (Stream<Path> list = Files.list(directory)) {
+            assertEquals(List.of(), list.toList());
+        }
+        LogSystem.start(directory, Configuration.defaults());
+        LOG.info("reserved");
+        LogSystem.startConsole();
+        LOG.error("after");
+        assertEquals(1, log().lines().count(), log());
+        assertTrue(log().endsWith(": reserved" + System.lineSeparator()), log());
+        // Windows can only delete the file after it is closed.
+        Files.delete(directory.resolve("latest.log"));
+    }
+
+    @Test
     void portableVersionLogsToItsFolder() {
         assertEquals(directory.resolve(".spawnhelm"), AppStorage.inHome(directory).logDirectory());
         assertEquals(directory.toAbsolutePath().resolve("data"), AppStorage.portable(directory).logDirectory());

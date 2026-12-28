@@ -149,6 +149,8 @@ public class MainController {
     @FXML
     private Hyperlink newVersionLink;
     @FXML
+    private Label unprotectedNotice;
+    @FXML
     private VBox emptyPane;
     @FXML
     private VBox serverPane;
@@ -244,6 +246,8 @@ public class MainController {
         );
 
         showNewVersion();
+        unprotectedNotice.setVisible(context.unprotected());
+        unprotectedNotice.setManaged(context.unprotected());
         serverList.setCellFactory(list -> new ServerCell(texts, contextMenu::server, () -> !serversShown));
         showServers(context.showServers());
         serverList.getSelectionModel().selectedItemProperty().addListener((property, old, server) -> select(server));

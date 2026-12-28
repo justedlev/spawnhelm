@@ -144,7 +144,7 @@ class NewServerDialogTest {
             }, true, show -> {
             }, true, show -> {
             },
-                    themes, null
+                    themes, null, false
             ));
             dialog.show();
             return null;
