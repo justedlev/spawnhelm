@@ -18,15 +18,18 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.RandomAccessFile;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.FileSystemException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.MissingResourceException;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
@@ -48,6 +51,10 @@ class LogSystemTest {
      */
     private static final String START = "\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}(?:Z|[+-]\\d\\d:\\d\\d) ";
     private static final String ARCHIVE = "spawnhelm-(\\d{4}-\\d\\d-\\d\\d)-(\\d{1,9})\\.log\\.gz";
+    /**
+     * Stands for private data.
+     */
+    private static final String MARKER = "Marker225";
     private static final Logger LOG = LoggerFactory.getLogger(LogSystemTest.class);
 
     @TempDir
@@ -95,6 +102,32 @@ class LogSystemTest {
         assertEquals(2, lines.size());
     }
 
+    /**
+     * The name of a thread can come from a library or contain data of the user.
+     */
+    @Test
+    void writesOnlyKnownThreadNames() throws Exception {
+        start("");
+        List<String> known = List.of(
+                "main", "JavaFX-Launcher", "background", "server-output", "resource-usage", "log-archives", "Thread-12"
+        );
+        for (String name : known) {
+            onThread(name, () -> LOG.info("known"));
+        }
+        List<String> unknown = List.of(MARKER, "main " + MARKER, MARKER + "\nmain", "Thread-" + MARKER, "");
+        for (String name : unknown) {
+            onThread(name, () -> LOG.info("unknown"));
+        }
+        List<String> expected = Stream.concat(known.stream(), unknown.stream().map(name -> "other"))
+                .map(name -> "[%15s]".formatted(name))
+                .toList();
+        List<String> lines = log().lines().toList();
+        assertEquals(expected.size(), lines.size(), log());
+        IntStream.range(0, expected.size())
+                .forEach(i -> assertTrue(lines.get(i).contains(expected.get(i)), lines.get(i)));
+        assertFalse(log().contains(MARKER), log());
+    }
+
     @Test
     void writesOnlyChosenLevels() throws IOException {
         start("logging.level=warn");
@@ -118,7 +151,7 @@ class LogSystemTest {
     @Test
     void keepsMessageInOneLine() throws IOException {
         start("");
-        LOG.info("first\nsecond\r\n2026-01-01T00:00:00.000Z  INFO forged\u001b[31m");
+        LOG.info("first\nsecond\r\n2026-01-01T00:00:00.000Z  INFO forged\u001b[31m\u0085\u2028\u2029");
         List<String> lines = log().lines().toList();
         assertEquals(1, lines.size());
         assertTrue(
@@ -193,19 +226,108 @@ class LogSystemTest {
     @Test
     void keepsHarmlessMessages() {
         assertEquals(
-                "java.nio.file.FileSystemException: The disk is full",
-                SafeThrowableConverter.describe(new FileSystemException("/home/player", null, "The disk is full"))
+                "java.nio.file.FileSystemException: No space left on device",
+                SafeThrowableConverter.describe(new FileSystemException(MARKER, null, "No space left on device"))
+        );
+        // The usual reason on Windows why a file cannot be changed.
+        String used = "The process cannot access the file because it is being used by another process";
+        assertEquals(
+                "java.nio.file.FileSystemException: " + used,
+                SafeThrowableConverter.describe(new FileSystemException(MARKER, MARKER, used))
         );
         assertEquals(
                 "java.io.IOException: No space left on device",
                 SafeThrowableConverter.describe(new IOException("No space left on device"))
         );
         assertEquals(
-                "java.lang.NullPointerException: name",
-                SafeThrowableConverter.describe(new NullPointerException("name"))
+                "java.lang.OutOfMemoryError: Java heap space",
+                SafeThrowableConverter.describe(new OutOfMemoryError("Java heap space"))
         );
         assertEquals("java.io.IOException", SafeThrowableConverter.describe(new IOException()));
         assertEquals("error.eula", SafeThrowableConverter.describe(new UserException("error.eula")));
+    }
+
+    /**
+     * The type of an error does not tell who wrote its message.
+     */
+    @Test
+    void leavesOutMessagesOfAllTypes() {
+        for (Throwable error : List.of(
+                new NullPointerException(MARKER), new IndexOutOfBoundsException(MARKER), new ClassCastException(MARKER),
+                new MissingResourceException(MARKER, MARKER, MARKER), new NoClassDefFoundError(MARKER),
+                new OutOfMemoryError(MARKER), new IllegalArgumentException(MARKER),
+                new FileSystemException("a", "b", MARKER), new FileSystemException("HTTP 503"),
+                new IOException("HTTP 5030"), new IOException("HTTP 503" + MARKER), new IOException("error=123456"),
+                new IOException("Broken pipe " + MARKER), new IOException(MARKER + " HTTP 503")
+        )) {
+            assertEquals(error.getClass().getName() + " (message left out)", SafeThrowableConverter.describe(error));
+        }
+    }
+
+    @Test
+    void leavesOutUnknownTextKeys() throws IOException {
+        start("");
+        String type = UserException.class.getName();
+        assertEquals(type, SafeThrowableConverter.describe(new UserException(MARKER)));
+        assertEquals(type, SafeThrowableConverter.describe(new UserException(null)));
+        LOG.warn("Failed", new UserException(MARKER));
+        assertTrue(log().contains(": Failed: " + type + " (LogSystemTest.java:"), log());
+        assertFalse(log().contains(MARKER), log());
+    }
+
+    @Test
+    void leavesPrivateDataOutOfNestedErrors() throws IOException {
+        start("");
+        IOException error = new IOException("HTTP 503: " + MARKER, new NullPointerException(MARKER));
+        error.addSuppressed(new IOException("CreateProcess error=2, " + MARKER, new UncheckedIOException(
+                MARKER, new NoSuchFileException(MARKER, MARKER, MARKER)
+        )));
+        error.addSuppressed(new UserException("error.java.missing", MARKER));
+        error.getCause().addSuppressed(error);
+        LOG.error("Failed", error);
+        String log = log();
+        assertFalse(log.contains(MARKER), log);
+        assertTrue(log.contains("\njava.io.IOException: HTTP 503" + System.lineSeparator() + "\tat "), log);
+        assertTrue(log.contains("\tSuppressed: java.io.IOException: CreateProcess error=2"), log);
+        assertTrue(log.contains("\tCaused by: java.io.UncheckedIOException (message left out)"), log);
+        assertTrue(log.contains("\tCaused by: java.nio.file.NoSuchFileException (message left out)"), log);
+        assertTrue(log.contains("\tSuppressed: error.java.missing"), log);
+        assertTrue(log.contains("\nCaused by: java.lang.NullPointerException (message left out)"), log);
+        assertTrue(log.contains("CIRCULAR REFERENCE: java.io.IOException: HTTP 503"), log);
+        assertTrue(log.contains("(LogSystemTest.java:"), log);
+    }
+
+    /**
+     * The user needs the details to solve the problem, so only the log leaves them out.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "ru"})
+    void windowKeepsDetails(String language) throws IOException {
+        start("");
+        Texts texts = new Texts(language);
+        assertEquals(
+                texts.get("error.java.missing", MARKER), texts.describe(new UserException("error.java.missing", MARKER))
+        );
+        assertEquals(
+                texts.get("error.unexpected", "NullPointerException: " + MARKER),
+                texts.describe(new NullPointerException(MARKER))
+        );
+        assertFalse(log().contains(MARKER), log());
+    }
+
+    /**
+     * The user can edit both files by hand.
+     */
+    @Test
+    void leavesOutTextFromEditedFiles() throws IOException {
+        start("");
+        ServerProfile profile = new ObjectMapper().readValue("{\"id\": \"" + MARKER + "\"}", ServerProfile.class);
+        LOG.info(profile.logName() + ": started");
+        Path settings = Files.writeString(directory.resolve("edited.properties"), MARKER + " password\n");
+        Configuration.load(settings).problems().forEach(LOG::warn);
+        assertFalse(log().contains(MARKER), log());
+        assertTrue(Pattern.compile(": Server [0-9a-f]{8}: started").matcher(log()).find(), log());
+        assertTrue(log().contains(": spawnhelm.properties: 1 unknown setting"), log());
     }
 
     @Test
@@ -221,12 +343,12 @@ class LogSystemTest {
     void logsUncaughtExceptions() throws Exception {
         start("");
         onThread(
-                "worker", () -> {
+                "background", () -> {
                     throw new StackOverflowError();
                 }
         );
         String log = log();
-        assertTrue(log.contains("[         worker] "), log);
+        assertTrue(log.contains("[     background] "), log);
         assertTrue(log.contains(": Uncaught exception"), log);
         assertTrue(log.contains("java.lang.StackOverflowError"), log);
     }
@@ -579,6 +701,54 @@ class LogSystemTest {
         assertDoesNotThrow(() -> LOG.error("Unexpected error", new IOException("test")));
         assertDoesNotThrow(() -> LOG.info("test"));
         assertEquals(0, Files.size(blocked));
+    }
+
+    /**
+     * In another process, because Logback keeps the standard error stream that it finds first.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"folder", "file"})
+    void consoleLeavesPrivateDataOut(String blocked) throws Exception {
+        Path data = directory.resolve(MARKER);
+        if (blocked.equals("folder")) {
+            Files.createFile(data);
+        } else {
+            Files.createDirectories(data.resolve("latest.log"));
+        }
+        Path output = directory.resolve("output.txt");
+        Process process = new ProcessBuilder(
+                LaunchCommand.defaultJava(), "-Xmx128m", "-cp", System.getProperty("java.class.path"),
+                BlockedProcess.class.getName(), data.toString()
+        ).redirectErrorStream(true).redirectOutput(output.toFile()).start();
+        try {
+            assertTrue(process.waitFor(60, TimeUnit.SECONDS));
+        } finally {
+            process.destroyForcibly().waitFor();
+        }
+        String text = Files.readString(output);
+        assertFalse(text.contains(MARKER), text);
+        // The reason stays without the path.
+        assertTrue(
+                Pattern.compile(
+                        " WARN .*: The log file cannot be written\\R[\\w.]+Exception \\(message left out\\)\\R\\tat "
+                ).matcher(text).find(), text
+        );
+        assertTrue(text.contains("java.io.IOException: HTTP 503"), text);
+        assertTrue(text.contains("[          other] "), text);
+        assertTrue(text.contains(": Uncaught exception"), text);
+        assertEquals(1, process.exitValue(), text);
+    }
+
+    /**
+     * Cannot open its log file, and ends with an uncaught exception.
+     */
+    static final class BlockedProcess {
+
+        public static void main(String[] arguments) throws Exception {
+            LogSystem.start(Path.of(arguments[0]), Configuration.defaults());
+            onThread(MARKER, () -> LOG.error("Failed", new IOException("HTTP 503: " + MARKER)));
+            throw new IllegalStateException(MARKER);
+        }
     }
 
     @Test

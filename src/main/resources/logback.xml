@@ -6,9 +6,13 @@
     <!-- Do not use %ex, which writes private data. -->
     <conversionRule conversionWord="safeEx" class="io.github.justedlev.spawnhelm.files.SafeThrowableConverter"/>
 
+    <!-- Only names that Spawnhelm and Java give to threads. Others can contain private data. -->
+    <property scope="context" name="thread"
+              value="%15.15replace(%thread){'^(?!(main|JavaFX Application Thread|JavaFX-Launcher|background|server-output|resource-usage|log-archives|Thread-\d+)\z)[\s\S]*', 'other'}"/>
+
     <!-- The message stays in one line, so that no text can look like an entry of its own. -->
     <property scope="context" name="pattern"
-              value="%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %5level ${pid:-} --- [%15.15thread] %-40.40logger{1} : %replace(%replace(%replace(%msg){'\r', '\\r'}){'\n', '\\n'}){'[\x00-\x1F\x7F]', ''}%safeEx%n"/>
+              value="%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %5level ${pid:-} --- [${thread}] %-40.40logger{1} : %replace(%replace(%replace(%msg){'\r', '\\r'}){'\n', '\\n'}){'[\x00-\x1F\x7F-\x9F\u2028\u2029]', ''}%safeEx%n"/>
 
     <appender name="console" class="ch.qos.logback.core.ConsoleAppender">
         <target>System.err</target>

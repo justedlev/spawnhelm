@@ -60,7 +60,8 @@ folder can change single values. It is only read, never written.
 
 Classes receive `Configuration`, or the values they need, through their constructor. A wrong value or an unknown name
 must not prevent the start: the default is used, and the log gets a warning. The warning does not contain the value,
-because an address can include a password and log files are shared.
+because an address can include a password and log files are shared. Unknown names are only counted, because a line
+without a separator becomes a name with everything in it.
 
 To add a setting, add it to the file, to `Configuration`, to the test of the defaults, and to the table in the
 [user guide](user-guide.md#technical-settings). Do not make a value configurable if changing it can lose data or
@@ -350,7 +351,8 @@ messages to the standard error stream. Logback loads it by itself. When the data
 `latest.log` in that folder, with the values of `spawnhelm.properties`. Before that, another copy may be writing the
 file. `LogSystem` sets the path in Java, because Logback would replace variables such as `${name}` in its own
 configuration. Logback has no shutdown hook here, so that stopping the servers at the end is still logged. Messages of
-libraries only go to the standard error stream.
+libraries only go to the standard error stream. If the file cannot be opened, `LogSystem` logs the error that Logback
+has collected. Do not print the status messages of Logback, because they contain the path.
 
 **Log archives.** `LogArchives` is the rolling policy of Logback's `RollingFileAppender`. It moves a full file to a name
 such as `spawnhelm-2026-01-15-1.log`, and compresses it in the background into an archive with the same name and `.gz`.
@@ -375,8 +377,14 @@ such as `spawnhelm-2026-01-15-1.log`, and compresses it in the background into a
   `UserException` is logged as its text key, without a stack trace.
 - **Private data.** Users attach this file to public reports. Never log passwords, console commands, server output,
   player names, IP addresses, server names, or paths. Use `ServerProfile.logName` for a server and `Backups.logName` for
-  a backup, and only names from Modrinth for mods. The names of threads are in the file too.
-  `SafeThrowableConverter` leaves out the messages of exceptions, except for a few that are known to be harmless.
+  a backup, and only names from Modrinth for mods. Nothing checks the text of a message, so check each value that you
+  add to one. The same rules apply to the standard error stream, which uses the same pattern.
+- **Threads.** The log contains only the names of threads that `logback.xml` lists, and `other` for the rest. Add the
+  name of a new thread there and to `LogSystemTest`.
+- **Messages of exceptions.** `SafeThrowableConverter` leaves them out, also those of causes and suppressed exceptions.
+  The type, the stack trace, known text keys, codes such as `HTTP 503` or `error=2`, and a list of fixed messages of the
+  system stay. Do not allow the messages of a whole type, such as `NullPointerException`, because any code can create one
+  with its own text. The window still shows the full message.
 
 **Names of the log files.** The user can change `latest.log` with `logging.file-name`. `LogFileName` accepts only names
 that work on Windows and Linux and that nothing else uses. When Spawnhelm begins to use another file in the data folder,

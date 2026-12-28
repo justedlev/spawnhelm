@@ -748,7 +748,8 @@ Some values that rarely need a change are not in the window. To change them:
 | `logging.total-size-mb` | 20 | Size that all archives can have together, from 10 to 10000. The oldest ones are deleted first |
 | `logging.level` | `INFO` | The lowest level that is written to the log file: `ERROR`, `WARN`, `INFO`, or `DEBUG`. `DEBUG` writes the most |
 
-If a name is wrong or a value cannot be used, Spawnhelm uses the default and writes a warning to its log file. The
+If a name is wrong or a value cannot be used, Spawnhelm uses the default and writes a warning to its log file. For
+wrong names, the warning contains only their number, because such a line could contain private data. The
 [default file](../src/main/resources/spawnhelm.properties) shows which values are allowed. The names `log.level`
 and `log.file-size-kb` from version 1.1.0 and earlier still work.
 
@@ -815,7 +816,11 @@ Each line shows the time, the level, the process ID, the thread, the part of Spa
 ```
 
 A server appears as `Server` with 8 characters, for example `Server 3f2a9c1e`. To find out which one it is, search for
-these characters in `servers.json` in the same folder. The `id` of the server begins with them.
+these characters in `servers.json` in the same folder. The `id` of the server begins with them. If you changed the
+`id` by hand to another form, the log shows characters that are calculated from it instead.
+
+The log leaves out most of the technical details that Spawnhelm shows in its window, because they can contain a path or
+other private data. If you add a screenshot of an error to your report, check it too.
 
 **"This server needs a newer version of Java."** Install the version the server needs, then choose its `java` program
 (`java.exe` on Windows) in **Launch settings**.
