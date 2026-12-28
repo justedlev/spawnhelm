@@ -36,8 +36,8 @@ import java.util.function.UnaryOperator;
  * they stay correct when the folder is moved.
  */
 @Slf4j
-@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
-public final class AppStorage {
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
+public class AppStorage {
 
     /**
      * Channels that were refused because this process already has the lock. On Linux, closing one of them would release
@@ -127,7 +127,6 @@ public final class AppStorage {
      * The folder of the portable version, or null if the application is installed.
      */
     private final Path portableRoot;
-    private final Locking locking;
     /**
      * Holds the lock, or null if there is none. An unreachable channel is closed and loses its lock.
      */
@@ -139,18 +138,6 @@ public final class AppStorage {
     private IOException lockProblem;
 
     /**
-     * How a file is locked, so that tests can act like a drive that does not support it.
-     */
-    @FunctionalInterface
-    interface Locking {
-
-        /**
-         * Returns null if another process has the lock.
-         */
-        FileLock tryLock(FileChannel channel) throws IOException;
-    }
-
-    /**
      * The storage for this copy of the application: its own folder if it is portable, or the home folder.
      */
     public static AppStorage create() {
@@ -159,18 +146,14 @@ public final class AppStorage {
     }
 
     public static AppStorage inHome(Path home) {
-        return inHome(home, FileChannel::tryLock);
-    }
-
-    static AppStorage inHome(Path home, Locking locking) {
         // The shared run configuration uses a relative home folder, but the paths of servers must be absolute.
         Path absolute = home.toAbsolutePath().normalize();
-        return new AppStorage(absolute.resolve(".spawnhelm"), absolute.resolve("Spawnhelm"), null, locking);
+        return new AppStorage(absolute.resolve(".spawnhelm"), absolute.resolve("Spawnhelm"), null);
     }
 
     public static AppStorage portable(Path folder) {
         Path root = folder.toAbsolutePath().normalize();
-        return new AppStorage(root.resolve("data"), root.resolve("servers"), root, FileChannel::tryLock);
+        return new AppStorage(root.resolve("data"), root.resolve("servers"), root);
     }
 
     /**
@@ -259,7 +242,7 @@ public final class AppStorage {
         }
         boolean locked;
         try {
-            locked = locking.tryLock(channel) != null;
+            locked = tryLock(channel) != null;
         } catch (OverlappingFileLockException e) {
             REFUSED.add(channel);
             throw new UserException("error.already-open", directory);
@@ -273,6 +256,13 @@ public final class AppStorage {
             throw new UserException("error.already-open", directory);
         }
         lockChannel = channel;
+    }
+
+    /**
+     * Returns null if another process has the lock. Tests override this to act like a drive without locks.
+     */
+    FileLock tryLock(FileChannel channel) throws IOException {
+        return channel.tryLock();
     }
 
     /**
