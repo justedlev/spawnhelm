@@ -250,8 +250,13 @@ class ServerDeletionTest {
     void recognizesSharedFolderBehindLink() throws Exception {
         Server server = add(createFiles("real/a"));
         link(temporary.resolve("alias"), temporary.resolve("real"));
-        add(temporary.resolve("alias/a"));
-        assertRefused("error.delete.shared", server);
+        // The list can only contain both if an older version has saved it.
+        storage.saveServers(List.of(
+                server.profile(), ServerProfile.create("Alias", temporary.resolve("alias/a/server.jar"))));
+        manager = new ServerManager(storage, Configuration.defaults());
+        for (Server shared : manager.servers()) {
+            assertRefused("error.delete.shared", shared);
+        }
     }
 
     @ParameterizedTest

@@ -315,6 +315,23 @@ from starting. A replacement never keeps fewer backups than the default, and nev
 from the list, and restarts wait until the work ends. Closing the window also waits, because an interrupted restore could
 leave the server without its world.
 
+**One server per folder.** Two servers in one folder would damage the same world. `ServerFolder` decides whether two
+paths lead to the same folder, and `ServerManager` is the only place that uses it:
+
+- **Comparison.** If both folders are available, the file system decides, so links, `..`, and different cases are
+  recognized. If one is missing or its drive is not connected, only equal paths count. `Server.checkFolder` compares
+  the folders before each start, backup, and operation on a stopped server. Restarts do not compare again.
+- **Adding and changing.** `add` always compares, and `update` only if the folder changes. A lock for folders covers the
+  comparison and the registration. It is separate from the lock for saving, so a slow drive does not block the window.
+- **Saved lists.** The list can already contain a folder twice. Such servers are loaded and saved unchanged.
+  `findSharedFolders` finds them in the background after the start, and the window tells the user. `Server.start`,
+  `Server.whileStopped`, and `WorldBackup` refuse to work with them until all but one are removed from the list.
+
+Comparing reads the folders of all servers, so do it in the background. A link can change between operations, so a
+successful comparison is never cached. `MainController` calls `Server.checkFolder` in the background, then asks about the
+port and the EULA, and starts the server with `Server.startChecked` on the JavaFX thread. Launching there means that the
+application cannot exit at the same moment and leave a server running.
+
 **Deleting a server.** `ServerFiles` deletes only names it knows, because an added server can be in a folder with other
 things. Add names there if servers begin to use new ones; anything unknown stays. Most names only count next to
 `server.properties`, which is therefore deleted last. `ServerManager` refuses folders that contain another server or

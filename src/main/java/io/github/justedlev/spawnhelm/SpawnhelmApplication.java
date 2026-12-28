@@ -126,6 +126,17 @@ public class SpawnhelmApplication extends Application {
         Timeline backups = new Timeline(new KeyFrame(javafx.util.Duration.seconds(10), event -> checkBackups()));
         backups.setCycleCount(Animation.INDEFINITE);
         backups.play();
+        checkFolders();
+    }
+
+    /**
+     * Not before the window opens, because a drive that is not connected can take long to answer.
+     */
+    private void checkFolders() {
+        background.run(
+                manager::findSharedFolders, shared -> controller.showSharedFolders(shared),
+                error -> LOG.error("The folders of the servers were not compared", error)
+        );
     }
 
     private void checkBackups() {

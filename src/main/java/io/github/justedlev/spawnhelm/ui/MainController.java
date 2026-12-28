@@ -44,11 +44,14 @@ import javafx.util.Duration;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 public class MainController {
@@ -61,6 +64,10 @@ public class MainController {
     // Server threads update their own state; the window reads it at a fixed rate, however much a server logs.
     private final Timeline refresh = new Timeline(new KeyFrame(Duration.millis(200), event -> refresh()));
     private final ExitSteps exit;
+    /**
+     * Servers whose folders are being compared before they start.
+     */
+    private final Set<Server> starting = new HashSet<>();
     private List<ServerState> shownStates = List.of();
     private List<Boolean> shownBackupProblems = List.of();
     /**
@@ -227,7 +234,7 @@ public class MainController {
         Stream.of(Theme.values()).forEach(theme -> addTheme(theme, themes));
         shortcuts = new Shortcuts(appMenu.getItems(), context.shortcuts());
         rules = Map.of(
-                startItem, server -> isIdle(server) && !exit.isAccepted(),
+                startItem, server -> isIdle(server) && !exit.isAccepted() && !starting.contains(server),
                 stopItem, MainController::canStop,
                 restartItem, MainController::canStop,
                 killItem, server -> server.process().state() == ServerState.STOPPING,
@@ -428,7 +435,31 @@ public class MainController {
     @FXML
     void start() {
         Server server = selected();
-        if (!confirmPort(server, "port.start")) {
+        if (!starting.add(server)) {
+            return;
+        }
+        refresh();
+        // Before any question, and in the background, because this reads the folders of all servers.
+        context.background().run(
+                () -> {
+                    server.checkFolder();
+                    return null;
+                }, done -> {
+                    try {
+                        startChecked(server);
+                    } finally {
+                        starting.remove(server);
+                    }
+                }, error -> {
+                    starting.remove(server);
+                    context.dialogs().error(error);
+                }
+        );
+    }
+
+    private void startChecked(Server server) {
+        // The user can exit or remove the server while its folder is compared.
+        if (exit.isAccepted() || !context.manager().servers().contains(server) || !confirmPort(server, "port.start")) {
             return;
         }
         Path directory = server.profile().directoryPath();
@@ -439,8 +470,10 @@ public class MainController {
                 }
                 Eula.setAccepted(directory, true);
             }
-            server.start();
-            openTab(consoleTab);
+            server.startChecked();
+            if (server == shown) {
+                openTab(consoleTab);
+            }
             refresh();
         } catch (UserException | IOException e) {
             context.dialogs().error(e);
@@ -651,6 +684,24 @@ public class MainController {
         context.openDocument().accept(PROJECT + "/releases/tag/v" + context.releaseNotice().newVersion().get());
     }
 
+    /**
+     * Tells which servers cannot be used because they have the same folder.
+     *
+     * @param shared the servers of each such folder
+     */
+    public void showSharedFolders(List<List<Server>> shared) {
+        if (shared.isEmpty()) {
+            return;
+        }
+        String folders = shared.stream()
+                .map(servers -> servers.stream()
+                        .map(Server::profile)
+                        .map(profile -> texts.get("folder.shared.server", profile.name(), profile.directory()))
+                        .collect(Collectors.joining("\n")))
+                .collect(Collectors.joining("\n\n"));
+        context.dialogs().info(texts.get("folder.shared", folders));
+    }
+
     @FXML
     void changeReleaseCheck() {
         context.releaseNotice().setEnabled(checkReleasesItem.isSelected());
@@ -708,19 +759,40 @@ public class MainController {
         add(profile, true);
     }
 
-    private void add(ServerProfile profile, boolean created) {
-        try {
-            Server server = context.manager().add(profile);
-            try {
-                if (created) {
-                    ServerPorts.assignFree(server, context.manager().servers());
-                }
-            } finally {
-                reloadServers(server);
-            }
-        } catch (UserException | IOException e) {
-            context.dialogs().error(e);
+    void add(ServerProfile profile, boolean created) {
+        context.background().run(
+                () -> {
+                    Server server = context.manager().add(profile);
+                    if (created) {
+                        try {
+                            ServerPorts.assignFree(server, context.manager().servers());
+                        } catch (IOException e) {
+                            // Registration already succeeded. The server must still appear in the list.
+                            return new Added(server, e);
+                        }
+                    }
+                    return new Added(server, null);
+                }, this::showAdded, context.dialogs()::error
+        );
+    }
+
+    /**
+     * @param portError null if the port did not need changing or was assigned successfully
+     */
+    private record Added(Server server, IOException portError) {
+    }
+
+    private void showAdded(Added added) {
+        Server server = added.server();
+        // The list may have been loaded again meanwhile.
+        if (!serverList.getItems().contains(server)) {
+            serverList.getItems().add(server);
         }
+        if (added.portError() != null) {
+            context.dialogs().error(added.portError());
+        }
+        // Asks first if the user has begun to edit another server meanwhile.
+        leaveFor(server);
     }
 
     private Stage stage() {
@@ -852,10 +924,13 @@ public class MainController {
     }
 
     /**
-     * A deletion ends in the background, possibly after this window has replaced the one where it began.
+     * Adding and deleting end in the background, possibly after this window has replaced the one where they began.
      */
-    private void dropDeletedServers() {
+    private void updateServerList() {
         List<Server> servers = context.manager().servers();
+        servers.stream()
+                .filter(server -> !serverList.getItems().contains(server))
+                .forEach(serverList.getItems()::add);
         if (servers.containsAll(serverList.getItems())) {
             return;
         }
@@ -891,7 +966,7 @@ public class MainController {
         if (exit.isAccepted() && exit.proceed()) {
             return;
         }
-        dropDeletedServers();
+        updateServerList();
         List<ServerState> states = serverList.getItems().stream().map(item -> item.process().state()).toList();
         if (!states.equals(shownStates)) {
             shownStates = states;
@@ -919,7 +994,7 @@ public class MainController {
         setShown(stopButton, canStop);
         setShown(restartButton, canStop);
         setShown(killButton, state == ServerState.STOPPING);
-        startButton.setDisable(exit.isAccepted() || server.isBusy());
+        startButton.setDisable(exit.isAccepted() || starting.contains(server) || server.isBusy());
         consoleController.refresh();
         settingsController.refresh();
         backupsController.refreshState();
