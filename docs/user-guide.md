@@ -132,6 +132,9 @@ Click **Add existing** and choose the server's `.jar` file. The files stay where
 Servers that start from one `.jar` file should work, including Vanilla, Paper, Folia, Purpur, Fabric, and Quilt. For
 Quilt, choose `quilt-server-launch.jar`, not `server.jar`, which is Minecraft without Quilt.
 
+Each folder can be in the list only once, because two servers would damage the same world. Spawnhelm also recognizes a
+folder that you choose through a link or another path.
+
 ### Forge and NeoForge
 
 Spawnhelm can [create a Forge or NeoForge server](#create-a-server) for you. To add another one,
@@ -820,6 +823,12 @@ in the folder that the message shows.
 
 **"There are two folders with data."** Your home folder contains `.spawnkeeper` with a list of servers, and `.spawnhelm`
 without one. Move `.spawnhelm` to another place. The next start then takes over `.spawnkeeper`.
+
+**"These servers use the same folder."** The list has two or more entries for one folder, for example from an older
+version or through a link. Spawnhelm changes nothing by itself, but you cannot start, back up, or export these servers,
+change their mods, or delete them with their files. Decide which entry has the settings you want to keep, select each of
+the others, and choose **Remove from list**. This does not touch the files. The message appears at every start until
+only one entry is left. Your other servers work as usual.
 
 **Spawnhelm is already open.** Another copy uses the same data. Look for its window, also on other desktops. A copy that
 is still stopping its servers counts as open. If there is no window, end the Spawnhelm process in Task Manager on

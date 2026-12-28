@@ -281,6 +281,64 @@ class InterfaceTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "ru"})
+    void serversWithSameFolderWaitForDecision(String language) throws Exception {
+        Texts texts = new Texts(language);
+        prepare(language, "First", "Other");
+        AppStorage storage = AppStorage.inHome(home);
+        List<ServerProfile> saved = new ArrayList<>(storage.loadServers());
+        saved.add(copyOfFirst());
+        storage.saveServers(saved);
+
+        try (TestWindow window = TestWindow.open(home)) {
+            TestWindow.answer("Spawnhelm", texts.get("action.close"));
+            assertEquals(saved, storage.loadServers());
+
+            window.awaitText("serverName", "First");
+            window.click("startButton");
+            TestWindow.answer(texts.get("error.title"), texts.get("action.close"));
+            window.awaitText("stateLabel", texts.get("state.STOPPED"));
+
+            window.selectServer("Copy");
+            window.awaitText("serverName", "Copy");
+            window.fireMenuItem("removeServer");
+            TestWindow.answer("Spawnhelm", texts.get("settings.remove"));
+            window.awaitText("serverName", "First");
+            assertEquals(saved.subList(0, 2), storage.loadServers());
+            window.click("startButton");
+            window.awaitText("stateLabel", texts.get("state.RUNNING"));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "ru"})
+    void addsEachFolderOnlyOnce(String language) throws Exception {
+        Texts texts = new Texts(language);
+        Path folder = Files.createDirectory(servers.resolve("Added"));
+        ServerProfile added = ServerProfile.create("Added", FakeServer.createJar(folder));
+        try (TestWindow window = open(language, "First", "Other")) {
+            MainController main = window.main();
+            Platform.runLater(() -> main.add(copyOfFirst(), false));
+            TestWindow.answer(texts.get("error.title"), texts.get("action.close"));
+            window.awaitText("serverName", "First");
+            assertEquals(2, AppStorage.inHome(home).loadServers().size());
+
+            Platform.runLater(() -> main.add(added, true));
+            window.awaitText("serverName", "Added");
+            assertEquals(added, AppStorage.inHome(home).loadServers().get(2));
+            // The other servers use the default port.
+            assertEquals("25566", PropertiesFile.read(folder.resolve("server.properties")).get("server-port"));
+            int shown = window.read("serverList", ListView.class, list -> list.getItems().size());
+            assertEquals(3, shown);
+        }
+    }
+
+    private ServerProfile copyOfFirst() {
+        Path folder = servers.resolve("Other/../First");
+        return ServerProfile.create("Copy", folder.resolve("server.jar")).withPaths(folder.toString(), "");
+    }
+
     @Test
     void opensWithoutServers() throws Exception {
         try (TestWindow window = open("en")) {

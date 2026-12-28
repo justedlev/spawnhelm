@@ -246,10 +246,13 @@ class ServerCoreTest {
         ServerManager manager = new ServerManager(storage, Configuration.defaults());
         Server first = manager.add(ServerProfile.create("Выживание", directory.resolve("a/server.jar")));
         manager.add(ServerProfile.create("Second", directory.resolve("b/server.jar")));
-        assertThrows(
-                UserException.class,
-                () -> manager.add(ServerProfile.create("Copy", directory.resolve("a/other.jar")))
-        );
+        for (String jar : List.of("a/other.jar", "b/../a/server.jar")) {
+            UserException error = assertThrows(
+                    UserException.class,
+                    () -> manager.add(ServerProfile.create("Copy", directory.resolve(jar)))
+            );
+            assertEquals("error.server.duplicate", error.key());
+        }
 
         assertEquals(manager.servers().stream().map(Server::profile).toList(), storage.loadServers());
         manager.remove(first);
