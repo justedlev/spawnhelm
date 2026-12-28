@@ -207,6 +207,10 @@ The buttons next to the server name show only icons. Point to a button to see it
 
 If you close Spawnhelm while servers are running, it offers to stop them first. Servers do not keep running without
 it. If a world is being backed up or restored, or a server is being deleted, Spawnhelm finishes that before it closes.
+While it closes, you cannot start servers or begin other work with them. Downloads are canceled.
+
+Close Spawnhelm before you shut down the computer or log out. Otherwise, Spawnhelm tries to stop the servers in the same
+way, but the system may not give it enough time.
 
 ### Menu of a server
 

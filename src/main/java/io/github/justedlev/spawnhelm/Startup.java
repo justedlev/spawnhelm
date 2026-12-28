@@ -83,8 +83,8 @@ final class Startup implements AutoCloseable {
     }
 
     /**
-     * Lets another copy use the data after a failed start. The log files are closed first, because they belong to the
-     * data. After a successful start, the end of the process does both, so that the last messages are still written.
+     * Lets another copy use the data. The log files are closed first, because they belong to the data. After a
+     * successful start, call it only when all servers have stopped, so that the last messages are still written.
      */
     @Override
     public void close() {

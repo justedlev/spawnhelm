@@ -545,14 +545,51 @@ class InterfaceTest {
     void changesLanguage() throws Exception {
         try (TestWindow window = open("en", "First")) {
             window.awaitText("stateLabel", new Texts("en").get("state.STOPPED"));
+            window.click("startButton");
+            window.awaitText("stateLabel", new Texts("en").get("state.RUNNING"));
+            Server server = window.server();
+            TestWindow.awaitTrue("The server is not measured", () -> !server.usage().points().isEmpty());
+            var first = server.usage().points().getFirst();
             var russian = window.menuItem(item -> Texts.languages().get("ru").equals(item.getText()));
             TestWindow.onInterface(() -> {
                 russian.fire();
                 return null;
             });
-            window.awaitText("stateLabel", new Texts("ru").get("state.STOPPED"));
+            window.awaitText("stateLabel", new Texts("ru").get("state.RUNNING"));
             window.awaitText("serverName", "First");
             assertEquals("ru", AppStorage.inHome(home).loadSettings().language());
+            // Still the same server with its history.
+            assertSame(server, window.server());
+            assertSame(first, server.usage().points().getFirst());
+        }
+    }
+
+    /**
+     * A new window would not know that it has to end the application.
+     */
+    @Test
+    void keepsLanguageWhileExiting() throws Exception {
+        Texts texts = new Texts("en");
+        try (TestWindow window = open("en", "First")) {
+            window.click("startButton");
+            window.awaitText("stateLabel", texts.get("state.RUNNING"));
+            window.server().process().send("ignore stop");
+            window.fireMenuItem("exit");
+            TestWindow.answer("Spawnhelm", texts.get("exit.stop"));
+            try {
+                window.awaitText("stateLabel", texts.get("state.STOPPING"));
+                var english = (RadioMenuItem) window.menuItem(
+                        item -> Texts.languages().get("en").equals(item.getText()));
+                var russian = window.menuItem(item -> Texts.languages().get("ru").equals(item.getText()));
+                TestWindow.onInterface(() -> {
+                    russian.fire();
+                    return null;
+                });
+                TestWindow.awaitTrue("The choice was not reset", english::isSelected);
+                assertEquals("en", AppStorage.inHome(home).loadSettings().language());
+            } finally {
+                window.stopApplication();
+            }
         }
     }
 

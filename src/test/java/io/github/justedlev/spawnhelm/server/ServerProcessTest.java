@@ -387,4 +387,36 @@ class ServerProcessTest {
         assertEquals(List.of(), Backups.list(directory));
         assertFalse(server.isBusy());
     }
+
+    @Test
+    void refusesNewWorkWhileClosing() throws Exception {
+        server = new Server(profile(true), Configuration.defaults());
+        server.start();
+        awaitState(ServerState.RUNNING);
+        server.process().beginClosing();
+        assertFalse(server.process().reserveRunning());
+        assertEquals("error.closing", assertThrows(UserException.class, () -> server.process().reserve(false)).key());
+        server.restart();
+        assertEquals(ServerState.RUNNING, server.process().state());
+        server.process().send("crash");
+        awaitState(ServerState.CRASHED);
+        assertEquals("error.closing", assertThrows(UserException.class, server::start).key());
+        assertEquals(1, launches());
+    }
+
+    @Test
+    void closingGivesUpWaitingRestart() throws Exception {
+        server.start();
+        awaitState(ServerState.RUNNING);
+        server.process().reserve(false);
+        server.restart();
+        awaitState(ServerState.STOPPED);
+        server.process().beginClosing();
+        // The work that has already begun can still end.
+        assertTrue(server.isBusy());
+        server.process().release();
+        assertFalse(server.isBusy());
+        assertEquals(ServerState.STOPPED, server.process().state());
+        assertEquals(1, launches());
+    }
 }

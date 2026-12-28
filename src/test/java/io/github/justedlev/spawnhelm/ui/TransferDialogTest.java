@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -78,7 +79,8 @@ class TransferDialogTest {
         }
         );
         return new UiContext(
-                Configuration.defaults(), manager, temporary.resolve("servers"), null, null, new Background(), texts,
+                Configuration.defaults(), manager, temporary.resolve("servers"), null, null,
+                new Background(Executors.newVirtualThreadPerTaskExecutor()), texts,
                 new Dialogs(null, texts, themes), address -> {
         }, language -> {
         }, Map.of(), shortcuts -> {

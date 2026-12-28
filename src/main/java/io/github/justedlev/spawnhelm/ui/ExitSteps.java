@@ -38,6 +38,7 @@ final class ExitSteps {
                     texts.get(active ? "exit.stop" : "exit.backup.finish")
             )) {
                 accepted = true;
+                manager.beginClosing();
                 return true;
             }
         } else if (!active) {
