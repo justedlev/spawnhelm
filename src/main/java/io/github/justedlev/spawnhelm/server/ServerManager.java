@@ -260,14 +260,9 @@ public final class ServerManager {
     }
 
     private synchronized void forget(Server server) throws IOException {
-        int index = servers.indexOf(server);
+        // Saved first, so the window never shows a server as removed while it is still in the saved list.
+        storage.saveServers(servers.stream().filter(other -> other != server).map(Server::profile).toList());
         servers.remove(server);
-        try {
-            save();
-        } catch (IOException e) {
-            servers.add(index, server);
-            throw e;
-        }
     }
 
     /**

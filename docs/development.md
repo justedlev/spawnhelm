@@ -348,7 +348,8 @@ the messages to [Log4j](https://logging.apache.org/log4j/2.x/), which writes the
 folder and keeps one older file. `log4j2-spawnhelm.xml` contains the pattern of the lines and the files. `LogSystem`
 passes it the values of `spawnhelm.properties` as system properties, and starts it. The shutdown hook of Log4j is
 turned off in `log4j2.component.properties`, so that stopping the servers at the end is still logged. Messages of
-libraries only go to the standard error stream.
+libraries only go to the standard error stream. Until the data folder is locked, all messages only go there, with
+`log4j2-spawnhelm-console.xml`, because another copy may be writing the files.
 
 - **Events.** Log the main events with `info`, and failures that Spawnhelm handles with `warn`. Use `debug` for
   details that only help to find an error. The setting `logging.level` decides what is written.
@@ -390,16 +391,27 @@ survives a power failure still depends on the file system and the disk. Otherwis
 saves the servers and the backup schedules only in synchronized methods. The settings and the properties of the servers
 in the list are only changed on the JavaFX thread.
 
-**One copy per data folder.** `AppStorage.lock` locks `spawnhelm.lock` in the data folder before any data is read, and
-holds it until the process ends. A second copy with the same folder shows a message and exits. The operating system
-releases the lock after a crash, so the file is never deleted. If the file system does not support locks, the
-application starts without this protection.
+**One copy per data folder.** `AppStorage.lock` locks `spawnhelm.lock` in the data folder before any data is read or
+changed and before a log file is opened. A second copy with the same folder shows a message and exits, without changing
+the data or the log files of the first one. The operating system releases the lock after a crash, so the file is never
+deleted.
+
+- **Start.** `Startup` holds the storage and the settings of one start, which are loaded only once. `main` lets it take
+  the lock and start the log before JavaFX, so that a failure of JavaFX is logged too. `SpawnhelmApplication` shows the
+  reason if the data cannot be used. Tests create the application without `main`, so it takes the lock itself and
+  starts no log.
+- **Release.** If the saved data cannot be read, `Startup.close` closes the log files and then releases the lock, so the
+  user can try again while the message is still open. Otherwise, the end of the process releases both, because servers
+  are still stopped and logged while Java shuts down.
+- **Drives without locks.** Some network drives do not support locks. Refusing to start there would lock users out of
+  their servers, so the application starts without this protection. It logs a warning, and the main window shows one.
+  Only this case is allowed: a lock file that cannot be created is an error.
 
 **Data of Spawnkeeper.** The application was called Spawnkeeper up to version 1.2.0. `OldData` renames its data folder
 in one step, so nothing is copied and an interruption cannot leave a part of it. This happens in
-`SpawnhelmApplication.prepare`, before the technical settings are read and the log is opened, because both use the data
-folder. If it fails, the window shows the error, and nothing may create the new folder, not even the log: the next start
-would find two folders and stop.
+`Startup.reserve`, before the lock is taken, because the lock file is in the new folder. If it fails, the window shows
+the error, and nothing may create the new folder, not even the log: the next start would find two folders and stop. The
+file with the technical settings gets its new name only after the lock is taken.
 
 **Portable version.** The launcher of the portable version sets `spawnhelm.portable` to the application folder.
 `AppStorage` then saves data there instead of the home folder, and saves paths inside that folder as relative paths. The

@@ -39,29 +39,22 @@ import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 
 @Slf4j
 public class SpawnhelmApplication extends Application {
 
     /**
-     * Why the data of an older version could not be taken over, or null. JavaFX creates this class itself, so the
-     * problem cannot be passed to it.
+     * What {@link #main} has prepared, because JavaFX creates this class itself. Null in tests, which do not call it.
      */
-    private static UserException dataProblem;
+    private static Startup prepared;
 
-    private final AppStorage storage = AppStorage.create();
-    /**
-     * Mistakes in the file have already been logged at the start of the program.
-     */
-    private final Configuration configuration = Configuration.load(storage.configurationFile()).configuration();
-    private final VersionCatalog catalog = new VersionCatalog(configuration);
-    private final ServerMods mods = new ServerMods(new ModCatalog(configuration));
+    private final Startup startup;
+    private final AppStorage storage;
+    private final Configuration configuration;
+    private final VersionCatalog catalog;
+    private final ServerMods mods;
     private final Background background = new Background();
-    private final BackupScheduler scheduler = new BackupScheduler(
-            Clock.systemDefaultZone(),
-            configuration.backupRetryDelay()
-    );
+    private final BackupScheduler scheduler;
     private ServerManager manager;
     private UsageMonitor usage;
     private MainController controller;
@@ -70,19 +63,30 @@ public class SpawnhelmApplication extends Application {
     private Stage stage;
     private AppStorage.Settings settings;
 
+    public SpawnhelmApplication() {
+        this(prepared == null ? Startup.reserve(AppStorage.create()) : prepared);
+    }
+
+    SpawnhelmApplication(Startup startup) {
+        this.startup = startup;
+        storage = startup.storage();
+        configuration = startup.configuration();
+        catalog = new VersionCatalog(configuration);
+        mods = new ServerMods(new ModCatalog(configuration));
+        scheduler = new BackupScheduler(Clock.systemDefaultZone(), configuration.backupRetryDelay());
+    }
+
     @Override
     public void start(Stage primaryStage) throws IOException {
         stage = primaryStage;
         try {
-            if (dataProblem != null) {
-                throw dataProblem;
-            }
-            storage.checkWritable();
-            storage.lock();
+            startup.checkReserved();
             settings = storage.loadSettings();
             manager = new ServerManager(storage, configuration);
         } catch (IOException e) {
             LOG.error("The application cannot start", e);
+            // The user can solve the problem and start again while the message is still open.
+            startup.close();
             // Continuing with an empty list would overwrite the saved servers.
             Texts texts = new Texts("en");
             new Dialogs(null, texts, createThemes(Theme.DARK)).error(texts.get("error.startup", e.getMessage()));
@@ -183,7 +187,8 @@ public class SpawnhelmApplication extends Application {
                 shortcuts -> saveOrShowError(settings.withShortcuts(shortcuts)), settings.wrapLines(),
                 wrap -> saveOrShowError(settings.withWrapLines(wrap)), settings.showPlayers(),
                 show -> saveOrShowError(settings.withShowPlayers(show)), settings.showServers(),
-                show -> saveOrShowError(settings.withShowServers(show)), themes, releaseNotice
+                show -> saveOrShowError(settings.withShowServers(show)), themes, releaseNotice,
+                startup.isUnprotected()
         );
         FXMLLoader loader = new FXMLLoader(getClass().getResource("/gui/main.fxml"), texts.bundle());
         loader.setControllerFactory(type -> create(type, context));
@@ -243,34 +248,10 @@ public class SpawnhelmApplication extends Application {
     }
 
     public static void main(String[] args) {
-        dataProblem = prepare(AppStorage.create()).orElse(null);
+        LogSystem.startConsole();
+        prepared = Startup.reserve(AppStorage.create());
+        // Before JavaFX, so that its failures are in the file too.
+        prepared.startLog();
         launch(args);
-    }
-
-    /**
-     * Takes over the data of an older version and starts the log. The log file needs the data folder, so there is none
-     * if this fails: the new folder would stop the next attempt.
-     *
-     * @return the problem that the window has to show instead of the servers
-     */
-    static Optional<UserException> prepare(AppStorage storage) {
-        try {
-            storage.moveOldData();
-        } catch (UserException e) {
-            return Optional.of(e);
-        }
-        startLog(storage);
-        return Optional.empty();
-    }
-
-    static void startLog(AppStorage storage) {
-        Configuration.Loaded loaded = Configuration.load(storage.configurationFile());
-        LogSystem.start(storage.logDirectory(), loaded.configuration());
-        // Only the packaged jar file knows its version.
-        String version = SpawnhelmApplication.class.getPackage().getImplementationVersion();
-        LOG.info("Spawnhelm " + (version == null ? "(development version)" : version) + " started, Java "
-                + System.getProperty("java.version") + ", " + System.getProperty("os.name") + " "
-                + System.getProperty("os.version"));
-        loaded.problems().forEach(LOG::warn);
     }
 }

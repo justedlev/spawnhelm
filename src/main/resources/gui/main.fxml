@@ -167,4 +167,7 @@
             </VBox>
         </StackPane>
     </center>
+    <bottom>
+        <Label fx:id="unprotectedNotice" text="%data.unprotected" styleClass="notice" wrapText="true" maxWidth="Infinity" minHeight="-Infinity"><BorderPane.margin><Insets top="8" right="16" bottom="16" left="16"/></BorderPane.margin></Label>
+    </bottom>
 </BorderPane>
