@@ -13,6 +13,7 @@ import lombok.extern.slf4j.Slf4j;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
@@ -88,16 +89,12 @@ public final class ServerManager {
     /**
      * Changes the automatic backups of a server. Existing backups are not touched until the next one is made.
      */
-    public void updateBackups(Server server, BackupSchedule schedule) throws IOException {
-        AutomaticBackups automatic = server.automaticBackups();
-        BackupSchedule previous = automatic.schedule();
-        automatic.setSchedule(schedule);
-        try {
-            storage.saveBackupSchedules(AutomaticBackups.schedules(servers));
-        } catch (IOException e) {
-            automatic.setSchedule(previous);
-            throw e;
-        }
+    public synchronized void updateBackups(Server server, BackupSchedule schedule) throws IOException {
+        // A running backup must never prune old copies using a limit that failed to save.
+        Map<String, BackupSchedule> schedules = AutomaticBackups.schedules(servers);
+        schedules.replace(server.profile().id(), schedule);
+        storage.saveBackupSchedules(schedules);
+        server.automaticBackups().setSchedule(schedule);
     }
 
     /**
