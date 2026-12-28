@@ -24,8 +24,14 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -164,6 +170,19 @@ class BackupSchedulerTest {
     private String failure() {
         AutomaticBackups.Result result = server.automaticBackups().result();
         return result == null || result.error() == null ? null : ((UserException) result.error()).key();
+    }
+
+    @Test
+    void failedDisableKeepsThePreviousWarning() throws Exception {
+        var failed = new AutomaticBackups.Result(clock.now, null, new IOException());
+        server.automaticBackups().setResult(failed);
+        Path file = home.resolve(".spawnhelm/backups.json");
+        Files.delete(file);
+        Files.createDirectories(file.resolve("folder"));
+        assertThrows(IOException.class, () -> manager.updateBackups(server, BackupSchedule.OFF));
+        assertEquals(SCHEDULE, server.automaticBackups().schedule());
+        assertSame(failed, server.automaticBackups().result());
+        assertTrue(server.automaticBackups().hasProblem());
     }
 
     @Test
@@ -423,6 +442,32 @@ class BackupSchedulerTest {
         // Starting with empty settings would overwrite the saved ones.
         Files.writeString(home.resolve(".spawnhelm/backups.json"), "{");
         assertThrows(IOException.class, () -> new ServerManager(AppStorage.inHome(home), Configuration.defaults()));
+    }
+
+    @Test
+    void savesSchedulesThatChangeAtTheSameTime(@TempDir Path other) throws Exception {
+        Server second = manager.add(ServerProfile.create("Second", FakeServer.createJar(other)));
+        try (ExecutorService threads = Executors.newFixedThreadPool(2)) {
+            for (int hours = 1; hours <= 24; hours++) {
+                BackupSchedule schedule = new BackupSchedule(hours, 2);
+                CyclicBarrier together = new CyclicBarrier(2);
+                List<Future<?>> changes = new ArrayList<>();
+                for (Server changed : List.of(server, second)) {
+                    changes.add(threads.submit(() -> {
+                        together.await();
+                        manager.updateBackups(changed, schedule);
+                        return null;
+                    }));
+                }
+                for (Future<?> change : changes) {
+                    change.get();
+                }
+                assertEquals(
+                        Map.of(server.profile().id(), schedule, second.profile().id(), schedule),
+                        AppStorage.inHome(home).loadBackupSchedules()
+                );
+            }
+        }
     }
 
     @Test
