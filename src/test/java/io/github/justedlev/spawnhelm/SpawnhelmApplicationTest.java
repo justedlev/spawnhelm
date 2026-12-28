@@ -45,7 +45,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @Timeout(120)
 class SpawnhelmApplicationTest {
 
-    private static final String LOG = "spawnhelm.0.log";
+    private static final String LOG = "latest.log";
 
     @TempDir
     Path home;
@@ -72,8 +72,8 @@ class SpawnhelmApplicationTest {
             Files.writeString(data.resolve("backups.json"), "{}");
             // Full, so the next line would start a new file and delete the oldest one.
             Files.writeString(data.resolve(LOG), "x".repeat(70_000));
-            Files.writeString(data.resolve("spawnhelm.1.log"), "older");
-            Files.writeString(data.resolve("spawnhelm.2.log"), "oldest");
+            Files.writeString(data.resolve("latest.log.1"), "older");
+            Files.writeString(data.resolve("latest.log.2"), "oldest");
             Map<String, String> before = files(data);
 
             start(portable);

@@ -12,15 +12,15 @@
         <Console name="console" target="SYSTEM_ERR">
             <PatternLayout pattern="${pattern}"/>
         </Console>
-        <!-- The newest messages are in the file with the number 0. -->
-        <RollingFile name="file" fileName="${sys:spawnhelm.logging.directory}/spawnhelm.0.log"
-                     filePattern="${sys:spawnhelm.logging.older-directory}/spawnhelm.%i.log">
+        <!-- The older files have a number after the whole name, and 1 is the newest of them. -->
+        <RollingFile name="file" fileName="${sys:spawnhelm.logging.directory}/${sys:spawnhelm.logging.file-name}"
+                     filePattern="${sys:spawnhelm.logging.older-files}.%i">
             <PatternLayout pattern="${pattern}" charset="UTF-8"/>
             <SizeBasedTriggeringPolicy size="${sys:spawnhelm.logging.file-size}"/>
             <DefaultRolloverStrategy fileIndex="min" max="${sys:spawnhelm.logging.highest-index}">
                 <!-- Also deletes files that are left when the user chooses a lower number of files. -->
                 <Delete basePath="${sys:spawnhelm.logging.directory}">
-                    <IfFileName regex="spawnhelm\.(${sys:spawnhelm.logging.unwanted-indexes})\.log"/>
+                    <IfFileName regex="${sys:spawnhelm.logging.unwanted-files}"/>
                 </Delete>
             </DefaultRolloverStrategy>
         </RollingFile>

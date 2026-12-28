@@ -12,6 +12,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * Takes over the data of version 1.2.0 and earlier, when the application was called Spawnkeeper. Do not change the old
@@ -24,6 +26,10 @@ final class OldData {
     static final String SERVERS_DIRECTORY = "Spawnkeeper";
     private static final String CONFIGURATION = "spawnkeeper.properties";
     private static final String LOCK = "spawnkeeper.lock";
+    /**
+     * Until version 1.2.1, the log files had these names, first with the old name of the application.
+     */
+    private static final Pattern LOG = Pattern.compile("spawn(keeper|helm)\\.\\d+\\.log", Pattern.CASE_INSENSITIVE);
 
     /**
      * Gives the old data folder its new name, in a single step, so an interruption cannot leave a part of the data.
@@ -46,6 +52,13 @@ final class OldData {
         } catch (IOException e) {
             throw new UserException("error.data.move", old, current);
         }
+    }
+
+    /**
+     * Whether an older version used this name for a file in the data folder, where it may still be.
+     */
+    static boolean isFile(String name) {
+        return Stream.of(CONFIGURATION, LOCK).anyMatch(name::equalsIgnoreCase) || LOG.matcher(name).matches();
     }
 
     private static boolean hasServers(Path directory) {
