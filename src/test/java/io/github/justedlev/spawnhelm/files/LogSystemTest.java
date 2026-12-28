@@ -20,6 +20,7 @@ import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -237,7 +238,7 @@ class LogSystemTest {
         assertTrue(log().contains("message 999"));
         List<Path> files;
         try (Stream<Path> list = Files.list(directory)) {
-            files = list.filter(path -> path.toString().endsWith(".log")).toList();
+            files = list.filter(path -> path.getFileName().toString().startsWith("latest.log")).toList();
         }
         assertEquals(2, files.size());
         for (Path path : files) {
@@ -249,38 +250,80 @@ class LogSystemTest {
     @ParameterizedTest
     @ValueSource(ints = {1, 2, 4})
     void keepsChosenNumberOfFiles(int count) throws IOException {
+        assertKeepsFiles("latest.log", "logging.files=" + count, count);
+    }
+
+    /**
+     * These characters have a special meaning in regular expressions, or in the file names of Log4j.
+     */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {"spawnhelm.log", "log", "100%i %d{yyyy} [a+b] (c)$&{d}^.log", "$1.log", "my.log.gz", "00"}
+    )
+    void keepsChosenNumberOfFilesWithOtherName(String name) throws IOException {
+        assertKeepsFiles(name, "logging.files=3\nlogging.file-name=" + name, 3);
+    }
+
+    private void assertKeepsFiles(String name, String settings, int count) throws IOException {
         // Both signs have a special meaning in the file names of Log4j.
-        Path data = directory.resolve("100% ${new}");
-        Path settings = Files.writeString(directory.resolve("test.properties"), "logging.files=" + count);
-        // Left from a higher number of files, and a file of the user.
-        Files.createDirectories(data);
-        Files.writeString(data.resolve("spawnhelm.9.log"), "old");
-        Files.writeString(data.resolve("other.9.log"), "user");
-        file = new LogFile(data);
-        LogSystem.start(data, Configuration.load(settings).configuration(), 2000);
+        Path data = Files.createDirectories(directory.resolve("100% ${new}"));
+        Path file = Files.writeString(directory.resolve("test.properties"), settings);
+        Configuration.Loaded loaded = Configuration.load(file);
+        assertEquals(List.of(), loaded.problems());
+        // Files of the user and of older versions, with names that are close to those of the log files.
+        Set<String> others = Set.of(
+                "spawnhelm.0.log", "spawnhelm.1.log", "spawnhelm.9.log", "spawnkeeper.0.log", "spawnkeeper.1.log",
+                "latest-log.9", "latest.9.log",
+                "other.log.9", "x" + name + ".9", name + ".9.txt", name + ".9x", name + "-9", name + ".old"
+        );
+        for (String other : others) {
+            Files.writeString(data.resolve(other), "user");
+        }
+        // Left from a higher number of files.
+        Files.writeString(data.resolve(name + ".9"), "old");
+        Files.writeString(data.resolve(name + ".19"), "old");
+        this.file = new LogFile(data);
+        LogSystem.start(data, loaded.configuration(), 2000);
         for (int i = 0; i < 200; i++) {
             LOG.info("message " + i);
         }
         // Waits until Log4j has deleted the old files, which it does in the background.
         stop();
-        assertEquals("user", Files.readString(data.resolve("other.9.log")));
+        for (String other : others) {
+            assertEquals("user", Files.readString(data.resolve(other)), other);
+        }
         try (Stream<Path> list = Files.list(data)) {
             assertEquals(
-                    IntStream.range(0, count).mapToObj(i -> "spawnhelm." + i + ".log").toList(),
+                    Stream.concat(Stream.of(name), IntStream.range(1, count).mapToObj(i -> name + "." + i)).toList(),
                     list.map(path -> path.getFileName().toString())
-                            .filter(name -> name.startsWith("spawnhelm"))
+                            .filter(found -> !others.contains(found))
                             .sorted()
                             .toList()
             );
         }
-        assertTrue(log().endsWith(": message 199" + System.lineSeparator()), log());
-        assertTrue(Files.size(data.resolve("spawnhelm.0.log")) < 4000);
+        String current = Files.readString(data.resolve(name));
+        assertTrue(current.endsWith(": message 199" + System.lineSeparator()), current);
+        assertTrue(Files.size(data.resolve(name)) < 4000);
+        if (count > 1) {
+            // The file with the number 1 is the newest of the older ones.
+            String first = current.lines().findFirst().orElseThrow().replaceFirst(".*: message ", "");
+            String older = Files.readString(data.resolve(name + ".1"));
+            assertTrue(older.endsWith(": message " + (Integer.parseInt(first) - 1) + System.lineSeparator()), older);
+        }
+    }
+
+    @Test
+    void writesToFileWithChosenName() throws IOException {
+        start("logging.file-name=my log.txt");
+        LOG.info("Ready");
+        assertTrue(Files.readString(directory.resolve("my log.txt")).endsWith(": Ready" + System.lineSeparator()));
+        assertFalse(Files.exists(directory.resolve("latest.log")));
     }
 
     @Test
     void continuesFileInOldFormat() throws IOException {
         String old = "2026-01-15 12:00:00 INFO Spawnhelm 1.0.0\n";
-        Files.writeString(directory.resolve("spawnhelm.0.log"), old);
+        Files.writeString(directory.resolve("latest.log"), old);
         start("");
         LOG.info("first");
         stop();

@@ -1,5 +1,6 @@
 package io.github.justedlev.spawnhelm;
 
+import io.github.justedlev.spawnhelm.files.LogFileName;
 import lombok.RequiredArgsConstructor;
 
 import java.io.IOException;
@@ -28,6 +29,7 @@ import java.util.function.Function;
  * <p>Rules that protect data or check downloads do not belong here.
  *
  * @param stableUptime after this time without a crash, the automatic restarts are counted from the beginning
+ * @param logFileName  the current log file, see {@link LogFileName}
  * @param logFileSize  in bytes
  * @param logLevel     the lowest level that is written to the log file
  */
@@ -51,6 +53,7 @@ public record Configuration(
         int consoleLines,
         Duration usageInterval,
         Duration folderTimeout,
+        String logFileName,
         int logFileSize,
         int logFiles,
         LogLevel logLevel
@@ -166,6 +169,11 @@ public record Configuration(
                     number("console.lines", 100, 100_000),
                     Duration.ofMillis(number("usage.interval-millis", 250, 60_000)),
                     Duration.ofSeconds(number("folder.open-timeout-seconds", 1, 60)),
+                    value(
+                            "logging.file-name",
+                            "a plain file name for Windows and Linux that Spawnhelm does not use for another file",
+                            LogFileName::parse
+                    ),
                     number("logging.file-size-kb", 64, 102_400) * 1024,
                     number("logging.files", 1, 20),
                     value(

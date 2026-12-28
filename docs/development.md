@@ -327,7 +327,7 @@ meanwhile, as during a backup.
 their technical message.
 
 **Application log.** It is set up as in Spring Boot. Classes with `@Slf4j` get the field `LOG` from Lombok. SLF4J passes
-the messages to [Log4j](https://logging.apache.org/log4j/2.x/), which writes them to `spawnhelm.0.log` in the data
+the messages to [Log4j](https://logging.apache.org/log4j/2.x/), which writes them to `latest.log` in the data
 folder and keeps one older file. `log4j2-spawnhelm.xml` contains the pattern of the lines and the files. `LogSystem`
 passes it the values of `spawnhelm.properties` as system properties, and starts it. The shutdown hook of Log4j is
 turned off in `log4j2.component.properties`, so that stopping the servers at the end is still logged. Messages of
@@ -342,6 +342,14 @@ libraries only go to the standard error stream.
   player names, IP addresses, server names, or paths. Use `ServerProfile.logName` for a server and `Backups.logName` for
   a backup, and only names from Modrinth for mods. The names of threads are in the file too.
   `SafeThrowableConverter` leaves out the messages of exceptions, except for a few that are known to be harmless.
+
+**Names of the log files.** The user can change `latest.log` with `logging.file-name`. `LogFileName` accepts only names
+that work on Windows and Linux and that nothing else uses. When Spawnhelm begins to use another file in the data folder,
+add it to `AppStorage.isDataFile`, or the log could be written into it. Older files have a number after the whole name,
+such as `latest.log.1`.
+
+Log files with the names from before (`spawnhelm.N.log` in version 1.2.1, and `spawnkeeper.N.log` until 1.2.0) stay
+untouched. They can still be needed to report a problem from before the update, and they do not grow any more.
 
 **Export and import.** `ServerTransfer` exports a stopped server and imports it. `ServerArchive` contains the format: a
 zip file with `spawnhelm-server.json`, always first, and the folder of the server as `server/`.

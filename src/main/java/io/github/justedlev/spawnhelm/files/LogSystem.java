@@ -11,6 +11,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -42,17 +43,20 @@ public final class LogSystem {
     static void start(Path directory, Configuration configuration, int maxFileSize) {
         Thread.setDefaultUncaughtExceptionHandler((thread, error) -> LOG.error("Uncaught exception", error));
         set("level", configuration.logLevel());
+        String name = configuration.logFileName();
         set("directory", directory);
+        set("file-name", name);
         // A percent sign has a special meaning in the names of older files.
-        set("older-directory", directory.toString().replace("%", "%%"));
+        set("older-files", directory.resolve(name).toString().replace("%", "%%"));
         set("file-size", maxFileSize);
         // Log4j always keeps one older file, so a single file needs the list below.
         set("highest-index", Math.max(1, configuration.logFiles() - 1));
         set(
-                "unwanted-indexes",
+                "unwanted-files",
                 IntStream.rangeClosed(configuration.logFiles(), MAX_FILES)
                         .mapToObj(String::valueOf)
-                        .collect(Collectors.joining("|"))
+                        // The name can contain characters with a special meaning in a regular expression.
+                        .collect(Collectors.joining("|", Pattern.quote(name + ".") + "(", ")"))
         );
         IOException problem = null;
         try {
