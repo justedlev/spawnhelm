@@ -129,7 +129,9 @@ public final class AppStorage {
     }
 
     public static AppStorage inHome(Path home) {
-        return new AppStorage(home.resolve(".spawnhelm"), home.resolve("Spawnhelm"), null);
+        // The shared run configuration uses a relative home folder, but the paths of servers must be absolute.
+        Path absolute = home.toAbsolutePath().normalize();
+        return new AppStorage(absolute.resolve(".spawnhelm"), absolute.resolve("Spawnhelm"), null);
     }
 
     public static AppStorage portable(Path folder) {
