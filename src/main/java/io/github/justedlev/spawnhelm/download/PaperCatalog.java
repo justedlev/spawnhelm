@@ -3,7 +3,6 @@ package io.github.justedlev.spawnhelm.download;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import io.github.justedlev.spawnhelm.Configuration;
 import io.github.justedlev.spawnhelm.UserException;
 import lombok.RequiredArgsConstructor;
 
@@ -55,8 +54,8 @@ public final class PaperCatalog implements ServerSource {
     private final URI service;
     private final Downloader downloader;
 
-    public PaperCatalog(Project project, Configuration configuration) {
-        this(project, configuration.paper(), configuration.stallTimeout());
+    public PaperCatalog(Project project, DownloadSettings settings) {
+        this(project, settings.paper(), settings.stallTimeout());
     }
 
     PaperCatalog(Project project, URI service, Duration stallTimeout) {

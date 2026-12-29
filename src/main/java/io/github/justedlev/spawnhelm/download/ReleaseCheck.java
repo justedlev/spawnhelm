@@ -1,7 +1,6 @@
 package io.github.justedlev.spawnhelm.download;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.justedlev.spawnhelm.Configuration;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 
@@ -36,8 +35,8 @@ public final class ReleaseCheck {
     private final URI releases;
     private final Duration timeLimit;
 
-    public ReleaseCheck(Configuration configuration) {
-        this(configuration.releases(), configuration.releaseCheckTimeout());
+    public ReleaseCheck(DownloadSettings settings) {
+        this(settings.releases(), settings.releaseCheckTimeout());
     }
 
     /**

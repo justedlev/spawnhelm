@@ -55,7 +55,7 @@ class ServerTransferTest {
     @BeforeEach
     void setUp() throws Exception {
         storage = AppStorage.inHome(temporary.resolve("home"));
-        manager = new ServerManager(storage, Configuration.defaults());
+        manager = new ServerManager(storage, Configuration.defaults().servers());
         Path folder = Files.createDirectory(temporary.resolve("First"));
         Eula.setAccepted(folder, true);
         Files.writeString(folder.resolve("server.properties"), "motd=Hi\nserver-port=25570\n");
@@ -113,7 +113,7 @@ class ServerTransferTest {
         assertEquals("Hi", properties().get("motd"));
 
         // Everything is saved, and nothing runs or stays busy.
-        ServerManager reloaded = new ServerManager(storage, Configuration.defaults());
+        ServerManager reloaded = new ServerManager(storage, Configuration.defaults().servers());
         assertEquals(List.of(old, profile), reloaded.servers().stream().map(Server::profile).toList());
         assertEquals(schedule, reloaded.servers().getLast().automaticBackups().schedule());
         assertFalse(manager.hasUnfinishedWork());

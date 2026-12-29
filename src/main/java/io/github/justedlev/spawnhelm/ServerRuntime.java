@@ -91,9 +91,9 @@ final class ServerRuntime implements AutoCloseable {
     ServerRuntime(Startup startup, Limits limits) {
         this.startup = startup;
         this.limits = limits;
-        catalog = new VersionCatalog(configuration());
-        mods = new ServerMods(new ModCatalog(configuration()));
-        scheduler = new BackupScheduler(Clock.systemDefaultZone(), configuration().backupRetryDelay());
+        catalog = new VersionCatalog(configuration().downloads());
+        mods = new ServerMods(new ModCatalog(configuration().downloads()));
+        scheduler = new BackupScheduler(Clock.systemDefaultZone(), configuration().servers().backupRetryDelay());
     }
 
     AppStorage storage() {
@@ -121,8 +121,8 @@ final class ServerRuntime implements AutoCloseable {
         try {
             startup.checkReserved();
             AppStorage.Settings settings = storage().loadSettings();
-            manager = new ServerManager(storage(), configuration());
-            usage = new UsageMonitor(configuration().usageInterval(), manager::servers);
+            manager = new ServerManager(storage(), configuration().servers());
+            usage = new UsageMonitor(configuration().servers().usageInterval(), manager::servers);
             Runtime.getRuntime().addShutdownHook(hook);
             return settings;
         } catch (UserException e) {

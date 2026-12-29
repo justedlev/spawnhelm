@@ -1,6 +1,5 @@
 package io.github.justedlev.spawnhelm.server;
 
-import io.github.justedlev.spawnhelm.Configuration;
 import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.files.Eula;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
@@ -26,7 +25,7 @@ import java.util.TreeSet;
 @Slf4j
 public final class ServerProcess {
 
-    private final Configuration configuration;
+    private final ServerSettings settings;
     @Getter
     private final ConsoleLog log;
     private final TreeSet<String> players = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
@@ -51,9 +50,9 @@ public final class ServerProcess {
     private int crashes;
     private int automaticRestarts;
 
-    ServerProcess(Configuration configuration) {
-        this.configuration = configuration;
-        log = new ConsoleLog(configuration.consoleLines());
+    ServerProcess(ServerSettings settings) {
+        this.settings = settings;
+        log = new ConsoleLog(settings.consoleLines());
     }
 
     public synchronized ServerState state() {
@@ -332,7 +331,7 @@ public final class ServerProcess {
     private synchronized void exited(int code) {
         boolean crashed = state != ServerState.STOPPING && code != 0;
         crashes += crashed ? 1 : 0;
-        boolean stable = uptime().compareTo(configuration.stableUptime()) > 0;
+        boolean stable = uptime().compareTo(settings.stableUptime()) > 0;
         state = crashed ? ServerState.CRASHED : ServerState.STOPPED;
         players.clear();
         log.add("[Spawnhelm] Exit code: " + code);
@@ -346,9 +345,9 @@ public final class ServerProcess {
 
         if (crashed && profile.autoRestart() && !unsupportedJava && !closing) {
             restartsInRow = stable ? 1 : restartsInRow + 1;
-            restartRequested = restartsInRow <= configuration.automaticRestarts();
+            restartRequested = restartsInRow <= settings.automaticRestarts();
             LOG.info(profile.logName() + (restartRequested ? ": automatic restart " + restartsInRow + " of "
-                    + configuration.automaticRestarts() : ": no automatic restart, too many crashes in a row"));
+                    + settings.automaticRestarts() : ": no automatic restart, too many crashes in a row"));
         }
         restartIfRequested();
     }

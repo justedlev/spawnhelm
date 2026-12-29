@@ -276,7 +276,7 @@ public class ConsoleController {
             added.add(last);
         }
         all.addAll(added);
-        all.subList(0, Math.max(0, all.size() - context.configuration().consoleLines())).clear();
+        all.subList(0, Math.max(0, all.size() - context.serverSettings().consoleLines())).clear();
         empty.set(false);
         long oldest = all.getFirst().number();
         List<ConsoleLine> shown = added.stream().filter(this::isShown).toList();
@@ -508,7 +508,7 @@ public class ConsoleController {
         File folder = logs(server);
         context.background().run(
                 () -> {
-                    FolderOpener.open(folder.toPath(), context.configuration().folderTimeout());
+                    FolderOpener.open(folder.toPath(), context.folderTimeout());
                     return null;
                 }, done -> {
                 }, context.dialogs()::error

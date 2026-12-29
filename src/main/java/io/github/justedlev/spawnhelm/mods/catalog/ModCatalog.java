@@ -2,8 +2,8 @@ package io.github.justedlev.spawnhelm.mods.catalog;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.justedlev.spawnhelm.Configuration;
 import io.github.justedlev.spawnhelm.UserException;
+import io.github.justedlev.spawnhelm.download.DownloadSettings;
 import io.github.justedlev.spawnhelm.download.Downloader;
 import io.github.justedlev.spawnhelm.files.Checksums;
 import io.github.justedlev.spawnhelm.mods.catalog.ModVersion.Dependency;
@@ -63,8 +63,8 @@ public final class ModCatalog {
     private final URI files;
     private final Downloader downloader;
 
-    public ModCatalog(Configuration configuration) {
-        this(configuration.modrinth(), FILES, new Downloader(USER_AGENT, configuration.stallTimeout()));
+    public ModCatalog(DownloadSettings settings) {
+        this(settings.modrinth(), FILES, new Downloader(USER_AGENT, settings.stallTimeout()));
     }
 
     /**
