@@ -243,11 +243,27 @@ public class ModsController {
     }
 
     private void chooseClient() {
+        if (lastClientFolder == null) {
+            chooseClient(null);
+            return;
+        }
+        Server target = server;
+        InitialFolder.find(
+                context, lastClientFolder.toPath(), folder -> {
+                    if (server == target) {
+                        chooseClient(folder);
+                    }
+                }
+        );
+    }
+
+    /**
+     * @param folder where the dialog opens, or null
+     */
+    private void chooseClient(File folder) {
         DirectoryChooser chooser = new DirectoryChooser();
         chooser.setTitle(texts.get("catalog.sync.choose"));
-        if (lastClientFolder != null && lastClientFolder.isDirectory()) {
-            chooser.setInitialDirectory(lastClientFolder);
-        }
+        chooser.setInitialDirectory(folder);
         File chosen = chooser.showDialog(context.dialogs().owner());
         if (chosen != null) {
             lastClientFolder = chosen;

@@ -8,6 +8,7 @@ import io.github.justedlev.spawnhelm.files.Eula;
 import io.github.justedlev.spawnhelm.model.BackupSchedule;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
 import io.github.justedlev.spawnhelm.server.FakeServer;
+import io.github.justedlev.spawnhelm.server.ProcessGate;
 import io.github.justedlev.spawnhelm.server.Server;
 import io.github.justedlev.spawnhelm.server.ServerState;
 import io.github.justedlev.spawnhelm.server.Workers;
@@ -244,6 +245,49 @@ class ServerRuntimeTest {
         assertEquals(ServerState.STOPPING, server.process().state());
         assertEquals(1, log(server).stream().filter("> stop"::equals).count());
         assertTrue(isReserved());
+    }
+
+    /**
+     * With a real pipe that is full. The other server comes later in the list.
+     */
+    @Test
+    void serverThatDoesNotReadHoldsUpNoOther() throws Exception {
+        start(new ServerRuntime.Limits(SHORT, Duration.ofSeconds(5), SHORT, SHORT));
+        Server blocked = add("blocked");
+        Server other = add("other");
+        startServer(blocked);
+        startServer(other);
+        blocked.process().send("block input");
+        await(() -> log(blocked).contains("Input blocked"));
+        blocked.process().send("x".repeat(4 << 20));
+        CompletableFuture.runAsync(runtime::close).get(15, TimeUnit.SECONDS);
+        assertEquals(ServerState.STOPPED, other.process().state());
+        assertTrue(log(other).contains("[Spawnhelm] Exit code: 0"), log(other)::toString);
+        assertEquals(ServerState.STOPPING, blocked.process().state());
+        assertTrue(isReserved());
+    }
+
+    @Test
+    void launchThatHasNotCreatedItsProcessIsGivenUp() throws Exception {
+        start(new ServerRuntime.Limits(LONG, LONG, LONG, LONG));
+        Server server = add("server");
+        try (ProcessGate gate = ProcessGate.beforeLaunch(server, 1)) {
+            FutureTask<Void> launch = new FutureTask<>(() -> {
+                server.start();
+                return null;
+            });
+            runtime.workers().run(launch);
+            gate.awaitReached();
+            CompletableFuture<Void> closed = CompletableFuture.runAsync(runtime::close);
+            await(() -> runtime.manager().closing());
+            assertTrue(isReserved());
+            gate.open();
+            closed.get();
+            launch.get();
+            assertEquals(ServerState.STOPPED, server.process().state());
+            assertEquals(Optional.empty(), server.process().lastStart());
+            assertFalse(isReserved());
+        }
     }
 
     /**

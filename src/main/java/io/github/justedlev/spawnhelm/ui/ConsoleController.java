@@ -1,5 +1,6 @@
 package io.github.justedlev.spawnhelm.ui;
 
+import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.files.FolderOpener;
 import io.github.justedlev.spawnhelm.server.ConsoleLog;
 import io.github.justedlev.spawnhelm.server.Server;
@@ -337,13 +338,26 @@ public class ConsoleController {
         String text = command.getText().trim();
         // Commands typed in the game start with a slash, but console commands do not.
         String line = text.startsWith("/") ? text.substring(1) : text;
-        if (!line.isBlank()) {
-            server.process().send(line);
+        // After a failure, the command stays in the field for another attempt.
+        if (!line.isBlank() && send(line)) {
             history.add(text);
             historyIndex = history.size();
             command.clear();
             refresh();
             scroll.toEnd();
+        }
+    }
+
+    /**
+     * Returns whether the server will get the command, and tells the user otherwise.
+     */
+    private boolean send(String line) {
+        try {
+            server.process().send(line);
+            return true;
+        } catch (UserException e) {
+            context.dialogs().error(e);
+            return false;
         }
     }
 
@@ -645,7 +659,7 @@ public class ConsoleController {
 
         private MenuItem item(String key, String prefix) {
             MenuItem item = new MenuItem(texts.get(key));
-            item.setOnAction(event -> server.process().send(prefix + getItem()));
+            item.setOnAction(event -> send(prefix + getItem()));
             return item;
         }
 
@@ -654,7 +668,7 @@ public class ConsoleController {
             item.setOnAction(event -> {
                 String player = getItem();
                 if (context.dialogs().confirm(texts.get("player.ban.confirm", player), texts.get("player.ban"))) {
-                    server.process().send("ban " + player);
+                    send("ban " + player);
                 }
             });
             return item;
