@@ -126,6 +126,11 @@ class EventLogTest {
         Eula.setAccepted(folder, false);
         server.process().send("crash");
         await(() -> server.process().state() == ServerState.CRASHED);
+        // The state changes first, and the message follows without the lock of the process.
+        long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+        while (!log.read().contains(": the restart failed") && System.nanoTime() < deadline) {
+            Thread.sleep(20);
+        }
         assertLogged("WARN", "ServerProcess", "the restart failed: error.eula");
     }
 
