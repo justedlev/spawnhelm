@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.justedlev.spawnhelm.Configuration;
 import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
+import io.github.justedlev.spawnhelm.server.LaunchCommand;
 import io.github.justedlev.spawnhelm.ui.Texts;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -15,15 +16,24 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.RandomAccessFile;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import java.util.zip.GZIPInputStream;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -37,6 +47,7 @@ class LogSystemTest {
      * The time at the start of each line.
      */
     private static final String START = "\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d\\.\\d{3}(?:Z|[+-]\\d\\d:\\d\\d) ";
+    private static final String ARCHIVE = "spawnhelm-(\\d{4}-\\d\\d-\\d\\d)-(\\d{1,9})\\.log\\.gz";
     private static final Logger LOG = LoggerFactory.getLogger(LogSystemTest.class);
 
     @TempDir
@@ -227,88 +238,315 @@ class LogSystemTest {
         assertFalse(log().contains("library"), log());
     }
 
-    @Test
-    void limitsSize() throws IOException {
-        int limit = 20_000;
-        file = new LogFile(directory);
-        LogSystem.start(directory, Configuration.defaults(), limit);
-        for (int i = 0; i < 1000; i++) {
-            LOG.info("message " + i);
-        }
-        assertTrue(log().contains("message 999"));
-        List<Path> files;
-        try (Stream<Path> list = Files.list(directory)) {
-            files = list.filter(path -> path.getFileName().toString().startsWith("latest.log")).toList();
-        }
-        assertEquals(2, files.size());
-        for (Path path : files) {
-            // A file is replaced after the message that exceeds the limit.
-            assertTrue(Files.size(path) < 2 * limit, path + ": " + Files.size(path));
-        }
+    /**
+     * Starts the log with small files, so that the messages of a test fill several of them.
+     */
+    private void startSmall(Path data, String settings) throws IOException {
+        Configuration.Loaded loaded = Configuration.load(
+                Files.writeString(directory.resolve("test.properties"), settings)
+        );
+        assertEquals(List.of(), loaded.problems());
+        file = new LogFile(data);
+        LogSystem.start(data, loaded.configuration(), 2000);
     }
 
-    @ParameterizedTest
-    @ValueSource(ints = {1, 2, 4})
-    void keepsChosenNumberOfFiles(int count) throws IOException {
-        assertKeepsFiles("latest.log", "logging.files=" + count, count);
+    private static void logMessages(int from, int to) {
+        IntStream.range(from, to).forEach(i -> LOG.info("message " + i));
     }
 
     /**
-     * These characters have a special meaning in regular expressions, or in the file names of Log4j.
+     * The numbers of the messages in the archives, from the oldest to the newest, and in the current file.
+     */
+    private static List<Integer> messages(Path data, String name) throws IOException {
+        List<String> lines = new ArrayList<>();
+        for (Path archive : archives(data)) {
+            lines.addAll(unpack(archive));
+        }
+        lines.addAll(Files.readAllLines(data.resolve(name)));
+        return numbersOf(lines);
+    }
+
+    private static List<Integer> numbersOf(List<String> lines) {
+        return lines.stream()
+                .map(line -> Integer.valueOf(line.replaceFirst(".*message ", "")))
+                .toList();
+    }
+
+    private static List<String> unpack(Path archive) throws IOException {
+        try (InputStream input = new GZIPInputStream(Files.newInputStream(archive))) {
+            return new String(input.readAllBytes(), StandardCharsets.UTF_8).lines().toList();
+        }
+    }
+
+    private static List<Path> archives(Path data) throws IOException {
+        // The date comes first, because a test can run at midnight.
+        return names(data).stream()
+                .filter(name -> name.matches(ARCHIVE))
+                .sorted(Comparator.comparing((String name) -> name.replaceFirst(ARCHIVE, "$1"))
+                        .thenComparing(name -> Integer.valueOf(name.replaceFirst(ARCHIVE, "$2"))))
+                .map(data::resolve)
+                .toList();
+    }
+
+    private static Set<String> names(Path data) throws IOException {
+        try (Stream<Path> list = Files.list(data)) {
+            return list.map(path -> path.getFileName().toString()).collect(Collectors.toSet());
+        }
+    }
+
+    private static List<Integer> numbers(int from, int to) {
+        return IntStream.range(from, to).boxed().toList();
+    }
+
+    private static String archive(int daysAgo, int number) {
+        return full(daysAgo, number) + ".gz";
+    }
+
+    private static String full(int daysAgo, int number) {
+        return "spawnhelm-" + LocalDate.now().minusDays(daysAgo) + "-" + number + ".log";
+    }
+
+    private void write(String name, String text) throws IOException {
+        Files.writeString(directory.resolve(name), text);
+    }
+
+    @Test
+    void compressesFullFiles() throws IOException {
+        startSmall(directory, "");
+        logMessages(0, 100);
+        stop();
+        assertEquals(numbers(0, 100), messages(directory, "latest.log"));
+        assertTrue(Files.size(directory.resolve("latest.log")) < 2500);
+        List<Path> archives = archives(directory);
+        assertTrue(archives.size() > 2, archives::toString);
+        for (Path archive : archives) {
+            assertTrue(Files.size(archive) < 1000, archive::toString);
+        }
+        // Nothing else is left.
+        assertEquals(archives.size() + 2, names(directory).size());
+    }
+
+    @Test
+    void usesChosenSizeOfFile() throws IOException {
+        start("logging.file-size-kb=64");
+        String text = "x".repeat(1000);
+        IntStream.range(0, 70).forEach(i -> LOG.info(text));
+        stop();
+        assertEquals(1, archives(directory).size());
+    }
+
+    @Test
+    void continuesNumbersAfterRestart() throws IOException {
+        for (int i = 0; i < 300; i += 100) {
+            startSmall(directory, "");
+            logMessages(i, i + 100);
+            stop();
+        }
+        // More than nine, so the numbers cannot be compared as text.
+        assertTrue(archives(directory).size() > 10, () -> assertDoesNotThrow(() -> names(directory)).toString());
+        assertEquals(numbers(0, 300), messages(directory, "latest.log"));
+    }
+
+    /**
+     * These characters have a special meaning in the names of files, or for Logback.
      */
     @ParameterizedTest
     @ValueSource(
-            strings = {"spawnhelm.log", "log", "100%i %d{yyyy} [a+b] (c)$&{d}^.log", "$1.log", "my.log.gz", "00"}
+            strings = {"spawnhelm.log", "log", "100%i %d{yyyy} [a+b] (c)$&{d}^.log", "$1.log", "${user.name}.log",
+                    "a}b{c.log", "my.log.gz", "00", "latest.log.1"}
     )
-    void keepsChosenNumberOfFilesWithOtherName(String name) throws IOException {
-        assertKeepsFiles(name, "logging.files=3\nlogging.file-name=" + name, 3);
+    void archivesFileWithOtherName(String name) throws IOException {
+        archivesFile(Files.createDirectory(directory.resolve("data")), name);
     }
 
-    private void assertKeepsFiles(String name, String settings, int count) throws IOException {
-        // Both signs have a special meaning in the file names of Log4j.
-        Path data = Files.createDirectories(directory.resolve("100% ${new}"));
-        Path file = Files.writeString(directory.resolve("test.properties"), settings);
-        Configuration.Loaded loaded = Configuration.load(file);
-        assertEquals(List.of(), loaded.problems());
-        // Files of the user and of older versions, with names that are close to those of the log files.
+    @ParameterizedTest
+    @ValueSource(strings = {"100%", "100% ${new}", "${user.name}", "$$ $1", "%d{yyyy} %i", "a{b", "a}b", "[a+b] 'c'"})
+    void archivesFileInOtherFolder(String name) throws IOException {
+        archivesFile(directory.resolve(name), "latest.log");
+    }
+
+    private void archivesFile(Path data, String name) throws IOException {
+        Files.writeString(Files.createDirectories(data).resolve(archive(40, 1)), "old");
+        startSmall(data, "logging.file-name=" + name);
+        logMessages(0, 100);
+        stop();
+        assertFalse(Files.exists(data.resolve(archive(40, 1))));
+        int archives = archives(data).size();
+        assertTrue(archives > 2, () -> "" + archives);
+        assertEquals(numbers(0, 100), messages(data, name));
+        assertEquals(archives + 1, names(data).size());
+    }
+
+    /**
+     * Also those that are much older, for example after the user chose a lower number, and without a new archive.
+     */
+    @Test
+    void deletesOldArchivesAtStart() throws IOException {
+        for (int days : List.of(1, 9, 10, 11, 12, 40, 400)) {
+            write(archive(days, 1), "old");
+        }
+        write(full(11, 2), "interrupted");
+        startSmall(directory, "logging.history-days=10");
+        stop();
+        assertEquals(
+                Set.of(archive(1, 1), archive(9, 1), archive(10, 1), "latest.log", "test.properties"),
+                names(directory)
+        );
+    }
+
+    @Test
+    void limitsSizeOfAllArchives() throws IOException {
+        for (String name : List.of(archive(1, 10), archive(1, 9), archive(2, 1), archive(3, 1))) {
+            writeLarge(name, 4);
+        }
+        // Small enough, but older than an archive that has to go.
+        write(archive(4, 1), "old");
+        startSmall(directory, "logging.total-size-mb=10");
+        stop();
+        assertEquals(
+                Set.of(archive(1, 10), archive(1, 9), "latest.log", "test.properties"), names(directory)
+        );
+    }
+
+    /**
+     * Otherwise a low limit and a large file would delete the messages from just before a problem.
+     */
+    @Test
+    void keepsNewestArchiveOfAnySize() throws IOException {
+        writeLarge(archive(1, 2), 11);
+        write(archive(1, 1), "old");
+        startSmall(directory, "logging.total-size-mb=10");
+        stop();
+        assertEquals(Set.of(archive(1, 2), "latest.log", "test.properties"), names(directory));
+    }
+
+    private void writeLarge(String name, int megabytes) throws IOException {
+        try (RandomAccessFile large = new RandomAccessFile(directory.resolve(name).toFile(), "rw")) {
+            large.setLength(megabytes * 1024L * 1024);
+        }
+    }
+
+    @Test
+    void leavesOtherFilesAlone() throws IOException {
+        String old = full(40, 1).replace(".log", "");
         Set<String> others = Set.of(
-                "spawnhelm.0.log", "spawnhelm.1.log", "spawnhelm.9.log", "spawnkeeper.0.log", "spawnkeeper.1.log",
-                "latest-log.9", "latest.9.log",
-                "other.log.9", "x" + name + ".9", name + ".9.txt", name + ".9x", name + "-9", name + ".old"
+                "spawnhelm.0.log", "spawnhelm.1.log", "spawnkeeper.0.log", "spawnkeeper.1.log",
+                "latest.log.1", "latest.log.9", "latest.log.1.gz", "x" + old + ".log.gz",
+                old.replace("spawnhelm-", "") + ".log.gz", old.replace("spawnhelm", "other") + ".log.gz",
+                "spawnhelm-1.log.gz", old.replaceFirst("-1$", "") + ".log.gz", old.replaceFirst("1$", "01") + ".log.gz",
+                "spawnhelm-2020-02-30-1.log.gz", "spawnhelm-2020-02-20-9999999999.log.gz", old + " (2).log.gz",
+                old + " - Copy.log.gz", old + ".log.gz.bak", old + ".log.txt", old + ".zip"
         );
         for (String other : others) {
-            Files.writeString(data.resolve(other), "user");
+            write(other, "user");
         }
-        // Left from a higher number of files.
-        Files.writeString(data.resolve(name + ".9"), "old");
-        Files.writeString(data.resolve(name + ".19"), "old");
-        this.file = new LogFile(data);
-        LogSystem.start(data, loaded.configuration(), 2000);
-        for (int i = 0; i < 200; i++) {
-            LOG.info("message " + i);
-        }
-        // Waits until Log4j has deleted the old files, which it does in the background.
+        Path folder = Files.createDirectory(directory.resolve(archive(40, 2)));
+        startSmall(directory, "logging.history-days=1");
+        logMessages(0, 100);
         stop();
         for (String other : others) {
-            assertEquals("user", Files.readString(data.resolve(other)), other);
+            assertEquals("user", Files.readString(directory.resolve(other)), other);
         }
-        try (Stream<Path> list = Files.list(data)) {
-            assertEquals(
-                    Stream.concat(Stream.of(name), IntStream.range(1, count).mapToObj(i -> name + "." + i)).toList(),
-                    list.map(path -> path.getFileName().toString())
-                            .filter(found -> !others.contains(found))
-                            .sorted()
-                            .toList()
-            );
+        assertTrue(Files.isDirectory(folder));
+        assertTrue(Files.exists(directory.resolve(archive(0, 1))));
+    }
+
+    /**
+     * The user can extract an archive and remove private data from the text before attaching it to a report.
+     */
+    @Test
+    void leavesExtractedArchiveAlone() throws IOException {
+        write(archive(0, 1), "archive");
+        write(full(0, 1), "extracted");
+        startSmall(directory, "");
+        logMessages(0, 25);
+        stop();
+        assertEquals("archive", Files.readString(directory.resolve(archive(0, 1))));
+        assertEquals("extracted", Files.readString(directory.resolve(full(0, 1))));
+        assertTrue(Files.exists(directory.resolve(archive(0, 2))));
+    }
+
+    /**
+     * The process ended before the archive was complete.
+     */
+    @Test
+    void finishesInterruptedCompression() throws IOException {
+        write(full(0, 3), "message 0\n");
+        write(archive(0, 3) + ".tmp", "damaged");
+        startSmall(directory, "");
+        logMessages(1, 100);
+        stop();
+        assertEquals(numbers(0, 100), messages(directory, "latest.log"));
+        assertEquals(directory.resolve(archive(0, 3)), archives(directory).getFirst());
+        assertFalse(Files.exists(directory.resolve(full(0, 3))));
+        assertFalse(Files.exists(directory.resolve(archive(0, 3) + ".tmp")));
+    }
+
+    /**
+     * For example because the disk is full.
+     */
+    @Test
+    void failedCompressionKeepsFullFile() throws Exception {
+        write(full(0, 1), "message 0\n");
+        // Nothing can be written to a file with this name.
+        Path blocked = Files.createDirectories(directory.resolve(archive(0, 1) + ".tmp/x"));
+        startSmall(directory, "");
+        // The file is closed before the background work, so a message that comes later would be lost.
+        for (int i = 0; i < 100 && log().isEmpty(); i++) {
+            Thread.sleep(50);
         }
-        String current = Files.readString(data.resolve(name));
-        assertTrue(current.endsWith(": message 199" + System.lineSeparator()), current);
-        assertTrue(Files.size(data.resolve(name)) < 4000);
-        if (count > 1) {
-            // The file with the number 1 is the newest of the older ones.
-            String first = current.lines().findFirst().orElseThrow().replaceFirst(".*: message ", "");
-            String older = Files.readString(data.resolve(name + ".1"));
-            assertTrue(older.endsWith(": message " + (Integer.parseInt(first) - 1) + System.lineSeparator()), older);
+        stop();
+        assertEquals("message 0\n", Files.readString(directory.resolve(full(0, 1))));
+        assertTrue(log().contains(" WARN ") && log().contains(": A full log file cannot be compressed"), log());
+        assertFalse(log().contains(directory.getFileName().toString()), log());
+        Files.delete(blocked);
+        Files.delete(blocked.getParent());
+        startSmall(directory, "");
+        stop();
+        assertEquals(List.of("message 0"), unpack(directory.resolve(archive(0, 1))));
+    }
+
+    /**
+     * Nothing waits for the compression, and the servers are stopped while Java shuts down.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"halt", "exit"})
+    void endOfProcessLosesNoMessages(String end) throws Exception {
+        Path errors = directory.resolve("errors.txt");
+        Path data = directory.resolve("data");
+        Process process = new ProcessBuilder(
+                LaunchCommand.defaultJava(), "-Xmx128m", "-cp", System.getProperty("java.class.path"),
+                EndingProcess.class.getName(), data.toString(), end
+        ).redirectError(errors.toFile()).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+        try {
+            assertTrue(process.waitFor(60, TimeUnit.SECONDS));
+        } finally {
+            process.destroyForcibly().waitFor();
+        }
+        assertEquals(3, process.exitValue(), Files.readString(errors));
+        // The next start finishes what was interrupted.
+        startSmall(data, "");
+        stop();
+        assertEquals(numbers(0, EndingProcess.MESSAGES), messages(data, "latest.log"));
+        assertEquals(archives(data).size() + 1, names(data).size());
+    }
+
+    /**
+     * Fills many files and ends while they are still being compressed.
+     */
+    static final class EndingProcess {
+
+        static final int MESSAGES = 1000;
+
+        public static void main(String[] arguments) {
+            LogSystem.start(Path.of(arguments[0]), Configuration.defaults(), 5000);
+            if (arguments[1].equals("halt")) {
+                logMessages(0, MESSAGES);
+                Runtime.getRuntime().halt(3);
+            }
+            Runtime.getRuntime().addShutdownHook(new Thread(() -> logMessages(MESSAGES / 2, MESSAGES)));
+            logMessages(0, MESSAGES / 2);
+            System.exit(3);
         }
     }
 
@@ -340,6 +578,7 @@ class LogSystemTest {
         assertDoesNotThrow(() -> LogSystem.start(blocked, Configuration.defaults()));
         assertDoesNotThrow(() -> LOG.error("Unexpected error", new IOException("test")));
         assertDoesNotThrow(() -> LOG.info("test"));
+        assertEquals(0, Files.size(blocked));
     }
 
     @Test

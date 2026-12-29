@@ -4,6 +4,7 @@ import io.github.justedlev.spawnhelm.files.AppStorage;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.net.URI;
@@ -42,7 +43,7 @@ class ConfigurationTest {
                         URI.create("https://api.github.com/repos/justedlev/spawnhelm/releases?per_page=20"),
                         Duration.ofSeconds(30), Duration.ofSeconds(15), Duration.ofSeconds(60), Duration.ofHours(1),
                         3, Duration.ofMinutes(10), 5000, Duration.ofSeconds(1), Duration.ofSeconds(10),
-                        "latest.log", 1024 * 1024, 2, Configuration.LogLevel.INFO
+                        "latest.log", 1024 * 1024, 30, 20L * 1024 * 1024, Configuration.LogLevel.INFO
                 ), Configuration.defaults()
         );
     }
@@ -82,13 +83,13 @@ class ConfigurationTest {
                     "service.paper.url=https://a b/secret", "service.paper.url="}
     )
     void reportsWrongValuesAndUsesDefaults(String line) {
-        Configuration.Loaded loaded = Configuration.parse(line + "\nlog.files=5\n");
+        Configuration.Loaded loaded = Configuration.parse(line + "\nlog.file-size-kb=64\n");
         assertEquals(1, loaded.problems().size());
         String problem = loaded.problems().get(0);
         assertTrue(problem.contains(line.substring(0, line.indexOf('='))), problem);
         // The log can become public.
         assertFalse(problem.contains("secret"), problem);
-        assertEquals(5, loaded.configuration().logFiles());
+        assertEquals(64 * 1024, loaded.configuration().logFileSize());
         assertEquals(Configuration.defaults().consoleLines(), loaded.configuration().consoleLines());
         assertEquals(Configuration.defaults().automaticRestarts(), loaded.configuration().automaticRestarts());
         assertEquals(Configuration.defaults().paper(), loaded.configuration().paper());
@@ -116,7 +117,8 @@ class ConfigurationTest {
     @ParameterizedTest
     @ValueSource(
             strings = {"spawnhelm.log", " my log.txt ", "log", ".hidden", "100% [a+b] (c)$&{d}.log", "log.1.txt",
-                    "servers.json.log", "console.log", "com10.log", "null.log", "2026-01-15"}
+                    "servers.json.log", "console.log", "com10.log", "null.log", "2026-01-15", "${hostName}.log",
+                    "latest.log.1", "spawnhelm-2026.log", "my-spawnhelm-2026-01-15-1.log"}
     )
     void readsNameOfLogFile(String value) {
         Configuration.Loaded loaded = Configuration.parse("logging.file-name=" + value + "\n");
@@ -133,9 +135,10 @@ class ConfigurationTest {
                     "logs\\\\secret.log", "C:secret.log", "secret?.log", "secret*.log", "<secret>.log", "secret|.log",
                     "\"secret\".log", "CON", "con.log", "Nul.secret.log", "aux .log", "prn", "COM1", "lpt9.log",
                     "com\\u00B9.log", "CONOUT$", "servers.json", "Servers.JSON", "backups.json", "settings.json",
-                    "spawnhelm.lock", "spawnhelm.properties", "latest.log.1", "secret.20", "spawnhelm.0.log",
-                    "Spawnhelm.1.LOG", "spawnkeeper.0.log", "Spawnkeeper.12.Log",
-                    "spawnkeeper.properties", "Spawnkeeper.lock", "${hostName}.log", "secret\\u0000.log",
+                    "spawnhelm.lock", "spawnhelm.properties", "spawnhelm.0.log", "Spawnhelm.1.LOG", "spawnkeeper.0.log",
+                    "Spawnkeeper.12.Log", "spawnkeeper.properties", "Spawnkeeper.lock",
+                    "spawnhelm-2026-01-15-1.log", "Spawnhelm-2026-01-15-12.LOG.gz",
+                    "spawnhelm-2026-01-15-1.log.gz.tmp", "secret\\u0000.log",
                     "secret\\n.log", "secret\\u007F.log", "secret.log\\u2003"}
     )
     void usesDefaultForWrongNameOfLogFile(String value) {
@@ -162,13 +165,48 @@ class ConfigurationTest {
 
     @Test
     void readsOldNamesOfLogSettings() {
-        Configuration.Loaded old = Configuration.parse("log.level=DEBUG\nlog.files=5\nlog.file-size-kb=64\n");
+        Configuration.Loaded old = Configuration.parse("log.level=DEBUG\nlog.file-size-kb=64\n");
         assertEquals(List.of(), old.problems());
         assertEquals(Configuration.LogLevel.DEBUG, old.configuration().logLevel());
-        assertEquals(5, old.configuration().logFiles());
         assertEquals(64 * 1024, old.configuration().logFileSize());
         Configuration.Loaded both = Configuration.parse("log.level=DEBUG\nlogging.level=WARN\n");
         assertEquals(Configuration.LogLevel.WARN, both.configuration().logLevel());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"history-days, 1, 365", "total-size-mb, 10, 10000"})
+    void limitsArchives(String name, int lowest, int highest) {
+        for (int allowed : List.of(lowest, highest)) {
+            assertEquals(List.of(), Configuration.parse("logging." + name + "=" + allowed).problems());
+        }
+        for (int wrong : List.of(lowest - 1, highest + 1)) {
+            Configuration.Loaded loaded = Configuration.parse("logging." + name + "=" + wrong);
+            assertEquals(1, loaded.problems().size());
+            assertEquals(Configuration.defaults(), loaded.configuration());
+        }
+    }
+
+    @Test
+    void readsLimitsOfArchives() {
+        Configuration changed = Configuration.parse("logging.history-days=7\nlogging.total-size-mb=10000")
+                .configuration();
+        assertEquals(7, changed.logHistoryDays());
+        // More bytes than an int can count.
+        assertEquals(10_000L * 1024 * 1024, changed.logTotalSize());
+    }
+
+    /**
+     * Until version 1.2.1, the user could choose the number of files. The first name is from version 1.1.0.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"log.files", "logging.files"})
+    void explainsRemovedNumberOfFiles(String name) {
+        Configuration.Loaded loaded = Configuration.parse(name + "=5\nlogging.level=DEBUG");
+        assertEquals(
+                List.of("spawnhelm.properties: logging.files has no effect anymore, "
+                        + "use logging.history-days and logging.total-size-mb"), loaded.problems()
+        );
+        assertEquals(Configuration.LogLevel.DEBUG, loaded.configuration().logLevel());
     }
 
     @Test
@@ -183,11 +221,11 @@ class ConfigurationTest {
         assertEquals(Configuration.defaults(), Configuration.load(directory).configuration());
         assertEquals(1, Configuration.load(directory).problems().size());
         Path file = directory.resolve("spawnhelm.properties");
-        byte[] content = "logging.files=5\n# caf\u00e9".getBytes(StandardCharsets.ISO_8859_1);
+        byte[] content = "console.lines=200\n# caf\u00e9".getBytes(StandardCharsets.ISO_8859_1);
         Files.write(file, content);
         assertEquals(1, Configuration.load(file).problems().size());
         assertArrayEquals(content, Files.readAllBytes(file));
-        Configuration.Loaded damaged = Configuration.parse("logging.files=5\nconsole.lines=\\uZZZZ\n");
+        Configuration.Loaded damaged = Configuration.parse("logging.level=DEBUG\nconsole.lines=\\uZZZZ\n");
         assertEquals(Configuration.defaults(), damaged.configuration());
         assertEquals(1, damaged.problems().size());
     }

@@ -30,7 +30,8 @@ import java.util.function.Function;
  *
  * @param stableUptime after this time without a crash, the automatic restarts are counted from the beginning
  * @param logFileName  the current log file, see {@link LogFileName}
- * @param logFileSize  in bytes
+ * @param logFileSize  in bytes, before the current log file is compressed into an archive
+ * @param logTotalSize how many bytes all archives can have together
  * @param logLevel     the lowest level that is written to the log file
  */
 public record Configuration(
@@ -55,14 +56,15 @@ public record Configuration(
         Duration folderTimeout,
         String logFileName,
         int logFileSize,
-        int logFiles,
+        int logHistoryDays,
+        long logTotalSize,
         LogLevel logLevel
 ) {
 
     public static final String FILE = "spawnhelm.properties";
 
     /**
-     * The levels of the log file. Log4j has levels with the same names.
+     * The levels of the log file. Logback has levels with the same names.
      */
     public enum LogLevel {
         ERROR, WARN, INFO, DEBUG
@@ -128,6 +130,10 @@ public record Configuration(
     private static final class Values {
 
         private static final Properties DEFAULTS = readDefaults();
+        /**
+         * Until version 1.2.1, the number of log files. It cannot be converted to an age or a size.
+         */
+        private static final String REMOVED = "logging.files";
 
         private final Properties custom;
         private final List<String> problems = new ArrayList<>();
@@ -148,7 +154,10 @@ public record Configuration(
         private Configuration configuration() {
             new TreeSet<>(custom.stringPropertyNames()).stream()
                     .filter(key -> !DEFAULTS.containsKey(key))
-                    .forEach(key -> problems.add(FILE + ": unknown setting " + key));
+                    .map(key -> key.equals(REMOVED)
+                            ? REMOVED + " has no effect anymore, use logging.history-days and logging.total-size-mb"
+                            : "unknown setting " + key)
+                    .forEach(problem -> problems.add(FILE + ": " + problem));
             return new Configuration(
                     address("service.mojang.url"),
                     folder("service.paper.url"),
@@ -175,7 +184,8 @@ public record Configuration(
                             LogFileName::parse
                     ),
                     number("logging.file-size-kb", 64, 102_400) * 1024,
-                    number("logging.files", 1, 20),
+                    number("logging.history-days", 1, 365),
+                    number("logging.total-size-mb", 10, 10_000) * 1024L * 1024,
                     value(
                             "logging.level", "ERROR, WARN, INFO, or DEBUG",
                             text -> Optional.of(LogLevel.valueOf(text.toUpperCase(Locale.ROOT)))

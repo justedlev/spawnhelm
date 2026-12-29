@@ -34,10 +34,11 @@ its own license. The "licenses" folder contains the license texts that the compo
   Used under the Apache License 2.0. Each jar file contains its license in META-INF.
   https://github.com/java-native-access/jna
 
-* Apache Log4j (log4j-api, log4j-core, and log4j-slf4j2-impl)
-  Copyright 1999-2026 The Apache Software Foundation
-  Used under the Apache License 2.0. Each jar file contains its license and notices in META-INF.
-  https://logging.apache.org/log4j/2.x/
+* Logback (logback-classic and logback-core)
+  Copyright 1999-2026 QOS.ch
+  Used under the Eclipse Public License 2.0. See licenses/EPL-2.0.txt.
+  Spawnhelm uses these libraries unmodified. Source code: https://github.com/qos-ch/logback
+  https://logback.qos.ch/
 
 * SLF4J (slf4j-api)
   Copyright 2004-2023 QOS.ch
