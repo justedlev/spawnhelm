@@ -261,7 +261,7 @@ class ServerCoreTest {
 
     @Test
     void loadsServersSavedWithoutArguments(@TempDir Path directory) throws Exception {
-        Path file = Files.createDirectories(directory.resolve(".spawnhelm")).resolve("servers.json");
+        Path file = Files.createDirectories(directory.resolve(".config/spawnhelm")).resolve("servers.json");
         Files.writeString(
                 file, """
                         [ {

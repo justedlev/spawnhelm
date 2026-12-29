@@ -260,7 +260,10 @@ class ServerDeletionTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"home", "home/.spawnhelm", "home/Spawnhelm", "home/Spawnkeeper", "home/Downloads", "."})
+    @ValueSource(strings = {
+            "home", "home/.config", "home/.config/spawnhelm", "home/.spawnhelm", "home/.spawnkeeper", "home/Spawnhelm",
+            "home/Spawnkeeper", "home/Downloads", "."
+    })
     void refusesBroadFolders(String name) throws Exception {
         Server server = add(createFiles(name));
         assertRefused("error.delete.folder", server);
@@ -374,7 +377,7 @@ class ServerDeletionTest {
     void keepsServerInListIfItCannotBeSaved() throws Exception {
         Server server = add(createFiles("a"));
         ServerFiles.Contents contents = manager.inspectFiles(server);
-        Path data = home.resolve(".spawnhelm");
+        Path data = home.resolve(".config/spawnhelm");
         Files.delete(data.resolve("servers.json"));
         Files.delete(data);
         Files.createFile(data);

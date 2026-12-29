@@ -597,11 +597,26 @@ deleted.
   their servers, so the application starts without this protection. It logs a warning, and the main window shows one.
   Only this case is allowed: a lock file that cannot be created is an error.
 
-**Data of Spawnkeeper.** The application was called Spawnkeeper up to version 1.2.0. `OldData` renames its data folder
-in one step, so nothing is copied and an interruption cannot leave a part of it. This happens in
-`Startup.reserve`, before the lock is taken, because the lock file is in the new folder. If it fails, the window shows
-the error, and nothing may create the new folder, not even the log: the next start would find two folders and stop. The
-file with the technical settings gets its new name only after the lock is taken.
+**Place of the data.** The installed version keeps its data in `~/.config/spawnhelm`, also on Windows, and creates new
+servers in `~/Spawnhelm`. Do not use `AppData/Local/Spawnhelm`: that is the installation folder, and the installer of
+`jpackage` deletes it with everything in it during each update.
+
+**Data of older versions.** Version 1.2.1 used `~/.spawnhelm`, and up to version 1.2.0, when the application was called
+Spawnkeeper, it was `~/.spawnkeeper`. `OldData` moves the files in `Startup.reserve`, after the lock is taken and before
+anything is loaded or logged. Losing the list of servers is the worst that can happen, so keep these rules:
+
+- **Order.** Copy, compare the copy, and only then delete the original. The list of servers comes last. An interruption
+  leaves the original or two equal files, and the next start continues.
+- **Errors.** If a file cannot be read, written, or deleted, the application does not start. A file that may exist counts
+  as existing. Never treat a failure as "not there", or the list would be empty.
+- **Conflicts.** Two different lists stop the start before anything has changed. Different settings do not: the current
+  ones count, the old ones stay, and the log says so. A list of Spawnkeeper is ignored if there is a newer one, as in
+  version 1.2.1.
+- **Lock.** Older versions only know the lock in their own folder, so it is held during the move.
+- **Links.** One folder or file can be a link to the other. The same file is never moved, because deleting the original
+  would delete the only one.
+
+In the portable version, only the file with the technical settings gets its new name.
 
 **Portable version.** The launcher of the portable version sets `spawnhelm.portable` to the application folder.
 `AppStorage` then saves data there instead of the home folder, and saves paths inside that folder as relative paths. The
