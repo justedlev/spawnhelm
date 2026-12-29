@@ -15,7 +15,11 @@ import java.util.function.Function;
  */
 final class UnsavedChanges {
 
-    enum Choice {SAVE, DISCARD, STAY}
+    enum Choice {
+        SAVE,
+        DISCARD,
+        STAY
+    }
 
     /**
      * A form that can have unsaved changes.

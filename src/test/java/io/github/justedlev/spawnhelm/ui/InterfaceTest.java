@@ -151,7 +151,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void opensEveryTab(String language) throws Exception {
         Texts texts = new Texts(language);
         try (TestWindow window = open(language, "First")) {
@@ -188,7 +193,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void warnsAboutDriveWithoutLocks(String language) throws Exception {
         prepare(language, "First");
         try (TestWindow window = TestWindow.open(UnprotectedApplication.create(home))) {
@@ -202,7 +212,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void switchesBetweenDashboardAndTabs(String language) throws Exception {
         Texts texts = new Texts(language);
         try (TestWindow window = open(language, "First")) {
@@ -288,7 +303,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void serversWithSameFolderWaitForDecision(String language) throws Exception {
         Texts texts = new Texts(language);
         prepare(language, "First", "Other");
@@ -318,7 +338,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void addsEachFolderOnlyOnce(String language) throws Exception {
         Texts texts = new Texts(language);
         Path folder = Files.createDirectory(servers.resolve("Added"));
@@ -354,7 +379,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void showsBrandAndMenuInTitleBar(String language) throws Exception {
         try (TestWindow window = open(language, "First")) {
             for (int i = 0; i < 2; i++) {
@@ -408,7 +438,12 @@ class InterfaceTest {
      * The menu button is at the right edge, so its menus have no space beside a window that fills the screen.
      */
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void opensMenusOnScreen(String language) throws Exception {
         try (TestWindow window = open(language, "First")) {
             Rectangle2D screen = TestWindow.onInterface(() -> Screen.getPrimary().getVisualBounds());
@@ -471,7 +506,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void describesApplication(String language) throws Exception {
         Texts texts = new Texts(language);
         try (TestWindow window = open(language)) {
@@ -600,7 +640,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void changesTheme(String language) throws Exception {
         Texts texts = new Texts(language);
         try (TestWindow window = open(language, "First")) {
@@ -790,8 +835,10 @@ class InterfaceTest {
 
             window.type("name", "Survival");
             window.fireMenuItem("save");
-            TestWindow.awaitTrue("There is no error", () -> Window.getWindows().stream()
-                    .anyMatch(shown -> shown.getScene().getRoot() instanceof DialogPane));
+            TestWindow.awaitTrue(
+                    "There is no error", () -> Window.getWindows().stream()
+                            .anyMatch(shown -> shown.getScene().getRoot() instanceof DialogPane)
+            );
             TestWindow.onInterface(() -> {
                 List.copyOf(Window.getWindows()).stream()
                         .filter(shown -> shown.getScene().getRoot() instanceof DialogPane)
@@ -805,7 +852,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void setsMemoryWithSliderAndExactValues(String language) throws Exception {
         Texts texts = new Texts(language);
         try (TestWindow window = open(language, "First")) {
@@ -953,7 +1005,13 @@ class InterfaceTest {
      * Everything that loads another server into the forms or closes them.
      */
     private enum Leaving {
-        SELECT, SERVER_MENU, LANGUAGE, REMOVE, CREATE, IMPORT_CLIENT, EXIT
+        SELECT,
+        SERVER_MENU,
+        LANGUAGE,
+        REMOVE,
+        CREATE,
+        IMPORT_CLIENT,
+        EXIT
     }
 
     /**
@@ -1118,7 +1176,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void exitsWithoutWaitingForBlockedSave(String language) throws Exception {
         Texts texts = new Texts(language);
         try (
@@ -1268,7 +1331,12 @@ class InterfaceTest {
      * Otherwise, the server could start with the old settings, or its folder could return after it was deleted.
      */
     @ParameterizedTest
-    @ValueSource(strings = {"start", "deleteServer"})
+    @ValueSource(
+            strings = {
+                    "start",
+                    "deleteServer"
+            }
+    )
     void otherActionsWaitForRunningSave(String action) throws Exception {
         Texts texts = new Texts("en");
         try (
@@ -1356,7 +1424,12 @@ class InterfaceTest {
      * The form is already shown while the file is read again.
      */
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
+    @ValueSource(
+            booleans = {
+                    false,
+                    true
+            }
+    )
     void keepsEditsMadeDuringReading(boolean save) throws Exception {
         Texts texts = new Texts("en");
         try (TestWindow window = open("en", "First")) {
@@ -1408,7 +1481,12 @@ class InterfaceTest {
      * Real work, not a blocked file, so this also shows that saving never runs on the interface thread instead.
      */
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void keepsEditsIfSavingIsRefused(String language) throws Exception {
         Texts texts = new Texts(language);
         CountDownLatch finish = new CountDownLatch(1);
@@ -1565,7 +1643,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void showsFailedStartOfServerThatIsNotShown(String language) throws Exception {
         Texts texts = new Texts(language);
         try (TestWindow window = open(language, "First", "Second")) {
@@ -1586,7 +1669,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void asksForEulaBeforeLaunch(String language) throws Exception {
         Texts texts = new Texts(language);
         prepare(language, "First");
@@ -1649,7 +1737,12 @@ class InterfaceTest {
      * With a real pipe that is full. The window, the other server, and stopping must still work.
      */
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void serverThatDoesNotReadNeverBlocksWindow(String language) throws Exception {
         Texts texts = new Texts(language);
         try (TestWindow window = open(language, "First", "Second")) {
@@ -1717,7 +1810,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void deletesServerWithButton(String language) throws Exception {
         Texts texts = new Texts(language);
         Path first = servers.resolve("First");
@@ -1775,7 +1873,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void serverMenuRepeatsActions(String language) throws Exception {
         Texts texts = new Texts(language);
         try (TestWindow window = open(language, "First", "Second")) {
@@ -1824,7 +1927,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void deleteOptionIsRed(String language) throws Exception {
         Texts texts = new Texts(language);
         try (TestWindow window = open(language, "First")) {
@@ -1854,13 +1962,15 @@ class InterfaceTest {
         hideServerMenu();
 
         Menu server = window.menuItem(item -> "deleteServer".equals(item.getId())).getParentMenu();
-        window.read("appMenu", MenuButton.class, menu -> {
-            menu.show();
-            Event.fireEvent(shownItem(item -> item == server), new ActionEvent());
-            assertItemColors(theme, available);
-            menu.hide();
-            return null;
-        });
+        window.read(
+                "appMenu", MenuButton.class, menu -> {
+                    menu.show();
+                    Event.fireEvent(shownItem(item -> item == server), new ActionEvent());
+                    assertItemColors(theme, available);
+                    menu.hide();
+                    return null;
+                }
+        );
     }
 
     /**
@@ -2128,7 +2238,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void clearsConsole(String language) throws Exception {
         Texts texts = new Texts(language);
         try (TestWindow window = open(language, "First", "Second")) {
@@ -2177,7 +2292,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void wrapsConsoleLines(String language) throws Exception {
         Texts texts = new Texts(language);
         String words = "[12:00:03] [Server thread/INFO]: Mods: " + "fabric-api 1.2.3, ".repeat(40) + "end";
@@ -2239,7 +2359,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void collapsesPlayers(String language) throws Exception {
         Texts texts = new Texts(language);
         try (TestWindow window = open(language, "First", "Second")) {
@@ -2297,7 +2422,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void collapsesServers(String language) throws Exception {
         Texts texts = new Texts(language);
         try (TestWindow window = open(language, "First", "Second world")) {
@@ -2588,7 +2718,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
+    @ValueSource(
+            booleans = {
+                    true,
+                    false
+            }
+    )
     void consoleFollowsNewestLine(boolean wrap) throws Exception {
         try (TestWindow window = open("en", "First")) {
             window.selectTab("consoleTab");
@@ -2640,7 +2775,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void findsTextInConsole(String language) throws Exception {
         Texts texts = new Texts(language);
         try (TestWindow window = open(language, "First", "Second")) {
@@ -2707,7 +2847,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
+    @ValueSource(
+            booleans = {
+                    true,
+                    false
+            }
+    )
     void foundLineStaysInViewUntilGoingToEnd(boolean wrap) throws Exception {
         try (TestWindow window = open("en", "First")) {
             window.selectTab("consoleTab");
@@ -2755,7 +2900,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void filtersConsole(String language) throws Exception {
         Texts texts = new Texts(language);
         String error = "[12:00:03] [main/ERROR]: Broken";
@@ -2844,7 +2994,12 @@ class InterfaceTest {
     );
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void choosesConsoleLevels(String language) throws Exception {
         Texts texts = new Texts(language);
         List<String> levels = List.of("ERROR", "WARNING", "INFO", "DEBUG", "OTHER");
@@ -3063,7 +3218,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void copiesAndSavesConsole(String language) throws Exception {
         Texts texts = new Texts(language);
         try (TestWindow window = open(language, "First")) {
@@ -3094,7 +3254,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void consoleMenuRepeatsActions(String language) throws Exception {
         Texts texts = new Texts(language);
         try (TestWindow window = open(language, "First")) {
@@ -3154,7 +3319,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void consoleFitsIntoSmallestWindow(String language) throws Exception {
         List<String> buttons = List.of(
                 "findButton", "filterButton", "levelsButton", "wrapButton", "clearButton", "copyAllButton",
@@ -3302,7 +3472,14 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"playersButton, true", "playersButton, false", "serversButton, true", "serversButton, false"})
+    @CsvSource(
+            {
+                    "playersButton, true",
+                    "playersButton, false",
+                    "serversButton, true",
+                    "serversButton, false"
+            }
+    )
     void collapsingListKeepsPlace(String button, boolean wrap) throws Exception {
         try (TestWindow window = open("en", "First")) {
             window.selectTab("consoleTab");
@@ -3396,7 +3573,12 @@ class InterfaceTest {
      * The position that the list reports is an estimate, and depends on the size of the window and on its lines.
      */
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
+    @ValueSource(
+            booleans = {
+                    true,
+                    false
+            }
+    )
     void scrollingUpLeavesEnd(boolean beforeLayout) throws Exception {
         try (TestWindow window = open("en", "First")) {
             window.selectTab("consoleTab");
@@ -3607,7 +3789,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void dashboardShowsDetails(String language) throws Exception {
         Texts texts = new Texts(language);
         String unknown = "\u2013";
@@ -3657,7 +3844,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void copiesAddress(String language) throws Exception {
         Texts texts = new Texts(language);
         String previous = TestWindow.onInterface(() -> Clipboard.getSystemClipboard().getString());
@@ -3728,7 +3920,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void choosesWhenBackupsAreMade(String language) throws Exception {
         Texts texts = new Texts(language);
         try (TestWindow window = open(language, "First", "Second")) {
@@ -3782,7 +3979,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void explainsBackupsOfFolia(String language) throws Exception {
         Texts texts = new Texts(language);
         prepare(language, "First", "Second");
@@ -3834,7 +4036,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void asksWhetherToKeepReplacedWorld(String language) throws Exception {
         Texts texts = new Texts(language);
         prepare(language, "First");
@@ -3890,7 +4097,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void offersExportOfServer(String language) throws Exception {
         Texts texts = new Texts(language);
         prepare(language, "First", "Second");
@@ -3920,7 +4132,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void importsServerFromFile(String language) throws Exception {
         Texts texts = new Texts(language);
         prepare(language, "First");
@@ -3989,7 +4206,12 @@ class InterfaceTest {
      * versions would come from the internet.
      */
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void opensImportFromClient(String language) throws Exception {
         Texts texts = new Texts(language);
         String title = texts.get("client.title");
@@ -4030,7 +4252,12 @@ class InterfaceTest {
      * The mods that do not say whether a server needs them are left to the user.
      */
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void offersUndecidedModsOfClient(String language) throws Exception {
         Texts texts = new Texts(language);
         Path client = Files.createDirectories(home.resolve("client/mods")).getParent();
