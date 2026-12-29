@@ -1004,7 +1004,8 @@ class InterfaceTest {
             case REMOVE -> {
                 window.fireMenuItem("removeServer");
                 TestWindow.answerMessage(
-                        texts.get("settings.remove.confirm", "First"), texts.get("settings.remove"));
+                        texts.get("settings.remove.confirm", "First"), texts.get("settings.remove")
+                );
             }
             case CREATE -> window.fireMenuItem("createServer");
             case IMPORT_CLIENT -> window.fireMenuItem("importFromClient");
@@ -1014,7 +1015,8 @@ class InterfaceTest {
 
     private static void answerUnsaved(Texts texts, String button) throws Exception {
         TestWindow.answerMessage(
-                texts.get("unsaved.confirm", "First", texts.get("tab.properties")), texts.get(button));
+                texts.get("unsaved.confirm", "First", texts.get("tab.properties")), texts.get(button)
+        );
     }
 
     /**
@@ -1056,8 +1058,10 @@ class InterfaceTest {
     @EnumSource(Leaving.class)
     void leavesFormOnlyAfterSaving(Leaving way) throws Exception {
         Texts texts = new Texts("en");
-        try (TestWindow window = openWithEdits("en");
-             PropertiesGate gate = PropertiesGate.beforeSaving(window, properties("First"))) {
+        try (
+                TestWindow window = openWithEdits("en");
+                PropertiesGate gate = PropertiesGate.beforeSaving(window, properties("First"))
+        ) {
             leave(window, way, texts);
             answerUnsaved(texts, "action.save");
             gate.awaitReached();
@@ -1087,8 +1091,10 @@ class InterfaceTest {
     void failedSaveKeepsUserInForm(Leaving way) throws Exception {
         Texts texts = new Texts("en");
         IOException failure = new IOException("The drive is gone");
-        try (TestWindow window = openWithEdits("en");
-             PropertiesGate gate = PropertiesGate.beforeSaving(window, properties("First"))) {
+        try (
+                TestWindow window = openWithEdits("en");
+                PropertiesGate gate = PropertiesGate.beforeSaving(window, properties("First"))
+        ) {
             leave(window, way, texts);
             answerUnsaved(texts, "action.save");
             gate.awaitReached();
@@ -1096,7 +1102,8 @@ class InterfaceTest {
             window.click("dashboardButton");
             gate.fail(failure);
             TestWindow.answerMessage(
-                    texts.get("properties.failed", "First", texts.describe(failure)), texts.get("action.close"));
+                    texts.get("properties.failed", "First", texts.describe(failure)), texts.get("action.close")
+            );
             assertNotLeft(window);
             window.awaitText("status", texts.get("unsaved"));
             assertFalse(window.isDisabled("saveButton"));
@@ -1114,8 +1121,10 @@ class InterfaceTest {
     @ValueSource(strings = {"en", "ru"})
     void exitsWithoutWaitingForBlockedSave(String language) throws Exception {
         Texts texts = new Texts(language);
-        try (TestWindow window = openWithEdits(language);
-             PropertiesGate gate = PropertiesGate.beforeSaving(window, properties("First"))) {
+        try (
+                TestWindow window = openWithEdits(language);
+                PropertiesGate gate = PropertiesGate.beforeSaving(window, properties("First"))
+        ) {
             Server second = window.read("serverList", ListView.class, list -> (Server) list.getItems().get(1));
             second.process().send("ignore stop");
             window.fireMenuItem("exit");
@@ -1126,7 +1135,8 @@ class InterfaceTest {
             TestWindow.answerMessage(texts.get("exit.confirm"), texts.get("exit.stop"));
             try {
                 TestWindow.awaitTrue(
-                        "The server is not stopped", () -> second.process().state() == ServerState.STOPPING);
+                        "The server is not stopped", () -> second.process().state() == ServerState.STOPPING
+                );
                 assertTrue(window.withProperty("motd", Node::isDisabled));
                 // The step that has waited for the save must not ask again.
                 gate.open();
@@ -1145,8 +1155,10 @@ class InterfaceTest {
     @Test
     void keepsEditsMadeDuringSave() throws Exception {
         Texts texts = new Texts("en");
-        try (TestWindow window = openWithEdits("en");
-             PropertiesGate gate = PropertiesGate.beforeSaving(window, properties("First"))) {
+        try (
+                TestWindow window = openWithEdits("en");
+                PropertiesGate gate = PropertiesGate.beforeSaving(window, properties("First"))
+        ) {
             window.typeProperty("max-players", "5");
             window.click("saveButton");
             gate.awaitReached();
@@ -1182,15 +1194,18 @@ class InterfaceTest {
     void keepsEditsMadeDuringFailedSave() throws Exception {
         Texts texts = new Texts("en");
         IOException failure = new IOException("The drive is gone");
-        try (TestWindow window = openWithEdits("en");
-             PropertiesGate gate = PropertiesGate.beforeSaving(window, properties("First"))) {
+        try (
+                TestWindow window = openWithEdits("en");
+                PropertiesGate gate = PropertiesGate.beforeSaving(window, properties("First"))
+        ) {
             window.typeProperty("max-players", "5");
             window.click("saveButton");
             gate.awaitReached();
             window.typeProperty("max-players", "6");
             gate.fail(failure);
             TestWindow.answerMessage(
-                    texts.get("properties.failed", "First", texts.describe(failure)), texts.get("action.close"));
+                    texts.get("properties.failed", "First", texts.describe(failure)), texts.get("action.close")
+            );
             window.awaitText("status", texts.get("unsaved"));
             window.awaitProperty("motd", "Edited");
             window.click("saveButton");
@@ -1207,8 +1222,10 @@ class InterfaceTest {
     @Test
     void asksAgainAboutEditsMadeWhileLeaving() throws Exception {
         Texts texts = new Texts("en");
-        try (TestWindow window = openWithEdits("en");
-             PropertiesGate gate = PropertiesGate.beforeSaving(window, properties("First"))) {
+        try (
+                TestWindow window = openWithEdits("en");
+                PropertiesGate gate = PropertiesGate.beforeSaving(window, properties("First"))
+        ) {
             window.selectServer("Second");
             answerUnsaved(texts, "action.save");
             gate.awaitReached();
@@ -1227,8 +1244,10 @@ class InterfaceTest {
     @Test
     void selectingServerWaitsForRunningSave() throws Exception {
         Texts texts = new Texts("en");
-        try (TestWindow window = openWithEdits("en");
-             PropertiesGate gate = PropertiesGate.beforeSaving(window, properties("First"))) {
+        try (
+                TestWindow window = openWithEdits("en");
+                PropertiesGate gate = PropertiesGate.beforeSaving(window, properties("First"))
+        ) {
             window.click("saveButton");
             gate.awaitReached();
             window.selectServer("Second");
@@ -1252,8 +1271,10 @@ class InterfaceTest {
     @ValueSource(strings = {"start", "deleteServer"})
     void otherActionsWaitForRunningSave(String action) throws Exception {
         Texts texts = new Texts("en");
-        try (TestWindow window = openWithEdits("en");
-             PropertiesGate gate = PropertiesGate.beforeSaving(window, properties("First"))) {
+        try (
+                TestWindow window = openWithEdits("en");
+                PropertiesGate gate = PropertiesGate.beforeSaving(window, properties("First"))
+        ) {
             window.click("saveButton");
             gate.awaitReached();
             window.fireMenuItem(action);
@@ -1417,13 +1438,15 @@ class InterfaceTest {
             window.awaitText("status", texts.get("unsaved"));
             finish.countDown();
             TestWindow.awaitTrue(
-                    "The work has not ended", () -> runNothing(background).state() != Future.State.FAILED);
+                    "The work has not ended", () -> runNothing(background).state() != Future.State.FAILED
+            );
 
             window.stopApplication();
             // Does not wait, because the message appears at once.
             Platform.runLater(window.properties()::save);
             TestWindow.answerMessage(
-                    texts.get("properties.failed", "First", texts.get("error.closing")), texts.get("action.close"));
+                    texts.get("properties.failed", "First", texts.get("error.closing")), texts.get("action.close")
+            );
             window.awaitText("status", texts.get("unsaved"));
             window.awaitProperty("motd", "Edited");
             assertEquals("Welcome to First", PropertiesFile.read(properties("First")).get("motd"));

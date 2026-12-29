@@ -124,7 +124,10 @@ public class PropertiesController {
      * @param onEnd     receive whether saving has succeeded
      */
     private record Saving(
-            Server server, Map<String, String> sent, Map<String, String> originals, List<Consumer<Boolean>> onEnd
+            Server server,
+            Map<String, String> sent,
+            Map<String, String> originals,
+            List<Consumer<Boolean>> onEnd
     ) {
 
         private void end(boolean saved) {
@@ -309,7 +312,8 @@ public class PropertiesController {
         // It could return the values from before.
         stopReading();
         Saving started = new Saving(
-                server, Map.copyOf(changes), Map.copyOf(originals), new ArrayList<>(List.of(onEnd)));
+                server, Map.copyOf(changes), Map.copyOf(originals), new ArrayList<>(List.of(onEnd))
+        );
         saving = started;
         originals.putAll(changes);
         changes.clear();
@@ -356,8 +360,8 @@ public class PropertiesController {
         ended.end(false);
         // The user who exits without waiting has agreed to lose the changes, and a message would delay the exit.
         if (shown || !context.manager().closing()) {
-            context.dialogs().error(texts.get(
-                    "properties.failed", ended.server().profile().name(), texts.describe(error)));
+            String name = ended.server().profile().name();
+            context.dialogs().error(texts.get("properties.failed", name, texts.describe(error)));
         }
     }
 
