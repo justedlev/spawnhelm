@@ -126,7 +126,7 @@ class ClientImportTest {
     void setUp() throws Exception {
         client = temporary.resolve("client");
         target = temporary.resolve("servers/Survival");
-        manager = new ServerManager(AppStorage.inHome(temporary.resolve("home")), Configuration.defaults());
+        manager = new ServerManager(AppStorage.inHome(temporary.resolve("home")), Configuration.defaults().servers());
         TestMods.fabricLog(client, "1.21.4");
         Files.writeString(client.resolve("options.txt"), "");
         TestMods.fabric(client.resolve("mods"), "both", BOTH);

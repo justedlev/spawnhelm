@@ -19,9 +19,8 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The rules for the dependencies between the parts of the application. A part is a package, or one of three parts of
- * the root package: {@code UserException} and {@code Configuration} are used by other packages, and all other classes
- * start the application.
+ * The rules for the dependencies between the parts of the application. A part is a package, or one of two parts of the
+ * root package: {@code UserException} is used by other packages, and all other classes start the application.
  *
  * <p>Nested classes count as the class of their file, because that is what a developer changes.
  */
@@ -32,8 +31,8 @@ final class ArchitectureRules {
      * The parts from the lowest to the highest one. A part should only use those before it.
      */
     static final List<String> ORDER = List.of(
-            "UserException", "Configuration", "model", "files", "download", "mods.local", "worlds", "server",
-            "mods.catalog", "ui", "start"
+            "UserException", "model", "files", "download", "mods.local", "worlds", "server", "mods.catalog", "ui",
+            "start"
     );
     private static final String GUIDE = "\"Dependencies between packages\" in docs/development.md explains this rule";
 
@@ -165,7 +164,7 @@ final class ArchitectureRules {
             return name.substring(0, end);
         }
         // A new class in the root package belongs to the start, so no other package may use it.
-        return Set.of("UserException", "Configuration").contains(name) ? name : "start";
+        return name.equals("UserException") ? name : "start";
     }
 
     private Dependency dependency(JavaClass from, JavaClass to) {

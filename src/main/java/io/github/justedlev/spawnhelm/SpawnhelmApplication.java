@@ -85,7 +85,7 @@ public class SpawnhelmApplication extends Application {
             );
         }
         releaseNotice = new ReleaseNotice(
-                new ReleaseCheck(runtime.configuration()), background, settings.checkReleases(),
+                new ReleaseCheck(runtime.configuration().downloads()), background, settings.checkReleases(),
                 enabled -> saveOrShowError(settings.withCheckReleases(enabled))
         );
         themes = createThemes(settings.theme());
@@ -155,9 +155,11 @@ public class SpawnhelmApplication extends Application {
             controller.dispose();
         }
         Texts texts = new Texts(language);
+        Configuration configuration = runtime.configuration();
         UiContext context = new UiContext(
-                runtime.configuration(), runtime.manager(), runtime.storage().serversDirectory(), runtime.catalog(),
-                runtime.mods(), background, texts, new Dialogs(stage, texts, themes),
+                configuration.downloads(), configuration.servers(), configuration.folderTimeout(),
+                runtime.manager(), runtime.storage().serversDirectory(), runtime.catalog(), runtime.mods(),
+                background, texts, new Dialogs(stage, texts, themes),
                 uri -> getHostServices().showDocument(uri), this::changeLanguage, settings.shortcuts(),
                 shortcuts -> saveOrShowError(settings.withShortcuts(shortcuts)), settings.wrapLines(),
                 wrap -> saveOrShowError(settings.withWrapLines(wrap)), settings.showPlayers(),

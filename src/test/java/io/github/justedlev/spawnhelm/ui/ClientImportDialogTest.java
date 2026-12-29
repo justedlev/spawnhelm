@@ -5,6 +5,7 @@ import io.github.justedlev.spawnhelm.download.FakeInstaller;
 import io.github.justedlev.spawnhelm.download.FakeInstaller.Behavior;
 import io.github.justedlev.spawnhelm.download.FakeService;
 import io.github.justedlev.spawnhelm.download.ServerSource.Version;
+import io.github.justedlev.spawnhelm.download.DownloadSettings;
 import io.github.justedlev.spawnhelm.download.VersionCatalog;
 import io.github.justedlev.spawnhelm.files.AppStorage;
 import io.github.justedlev.spawnhelm.files.PropertiesFile;
@@ -66,7 +67,7 @@ class ClientImportDialogTest {
     @BeforeEach
     void setUp() throws Exception {
         client = Files.createDirectory(temporary.resolve("My client"));
-        manager = new ServerManager(AppStorage.inHome(temporary.resolve("home")), Configuration.defaults());
+        manager = new ServerManager(AppStorage.inHome(temporary.resolve("home")), Configuration.defaults().servers());
         service = new FakeService();
         service.serve(
                 "/manifest", "{'versions':[{'id':'1.21.4','type':'release','url':'B/minecraft'},"
@@ -119,14 +120,11 @@ class ClientImportDialogTest {
 
     private void open(Texts texts) throws Exception {
         Configuration defaults = Configuration.defaults();
-        Configuration configuration = new Configuration(
+        DownloadSettings downloads = new DownloadSettings(
                 service.uri().resolve("manifest"), service.uri(),
                 service.uri(), service.uri(), service.uri(), service.uri(), service.uri().resolve("promotions"),
-                service.uri(), service.uri(), service.uri(), Duration.ofSeconds(30), defaults.releaseCheckTimeout(),
-                defaults.saveTimeout(), defaults.backupRetryDelay(), defaults.automaticRestarts(),
-                defaults.stableUptime(), defaults.consoleLines(), defaults.usageInterval(), defaults.folderTimeout(),
-                defaults.logFileName(), defaults.logFileSize(), defaults.logHistoryDays(), defaults.logTotalSize(),
-                defaults.logLevel()
+                service.uri(), service.uri(), service.uri(), Duration.ofSeconds(30),
+                defaults.downloads().releaseCheckTimeout()
         );
         TestWindow.onInterface(() -> {
             Themes themes = new Themes(
@@ -134,7 +132,8 @@ class ClientImportDialogTest {
             }
             );
             dialog = new ClientImportDialog(new UiContext(
-                    configuration, manager, temporary.resolve("servers"), new VersionCatalog(configuration), null,
+                    downloads, defaults.servers(), defaults.folderTimeout(), manager,
+                    temporary.resolve("servers"), new VersionCatalog(downloads), null,
                     new Background(new Workers()), texts,
                     new Dialogs(null, texts, themes), address -> {
             }, language -> {

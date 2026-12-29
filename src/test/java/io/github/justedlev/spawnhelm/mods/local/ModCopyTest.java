@@ -41,7 +41,7 @@ class ModCopyTest {
         client = directory.resolve("client/mods");
         Path folder = Files.createDirectories(directory.resolve("server"));
         serverMods = folder.resolve("mods");
-        server = new ServerManager(AppStorage.inHome(directory.resolve("home")), Configuration.defaults())
+        server = new ServerManager(AppStorage.inHome(directory.resolve("home")), Configuration.defaults().servers())
                 .add(ServerProfile.create("A", FakeServer.createJar(folder)));
     }
 

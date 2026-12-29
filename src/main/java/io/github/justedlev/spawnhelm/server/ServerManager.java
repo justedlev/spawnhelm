@@ -1,6 +1,5 @@
 package io.github.justedlev.spawnhelm.server;
 
-import io.github.justedlev.spawnhelm.Configuration;
 import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.files.AppStorage;
 import io.github.justedlev.spawnhelm.files.SafeThrowableConverter;
@@ -34,7 +33,7 @@ public final class ServerManager {
      */
     private final Object folders = new Object();
     private final AppStorage storage;
-    private final Configuration configuration;
+    private final ServerSettings settings;
     private final List<Server> servers = new CopyOnWriteArrayList<>();
     /**
      * Whether no new work with the servers can begin.
@@ -42,13 +41,13 @@ public final class ServerManager {
     @Getter
     private volatile boolean closing;
 
-    public ServerManager(AppStorage storage, Configuration configuration) throws IOException {
+    public ServerManager(AppStorage storage, ServerSettings settings) throws IOException {
         this.storage = storage;
-        this.configuration = configuration;
+        this.settings = settings;
         var schedules = storage.loadBackupSchedules();
         for (ServerProfile profile : storage.loadServers()) {
             // Folders are not compared here: a disconnected drive would delay the start. See findSharedFolders.
-            Server server = new Server(profile, configuration, this::checkFolder);
+            Server server = new Server(profile, settings, this::checkFolder);
             BackupSchedule schedule = schedules.get(profile.id());
             server.automaticBackups().setSchedule(schedule == null ? BackupSchedule.OFF : schedule);
             servers.add(server);
@@ -71,7 +70,7 @@ public final class ServerManager {
         profile.validate();
         synchronized (folders) {
             checkFreeFolder(profile, null);
-            Server server = new Server(profile, configuration, this::checkFolder);
+            Server server = new Server(profile, settings, this::checkFolder);
             server.automaticBackups().setSchedule(schedule);
             register(server, schedule);
             return server;

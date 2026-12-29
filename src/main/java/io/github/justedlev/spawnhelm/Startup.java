@@ -70,7 +70,7 @@ final class Startup implements AutoCloseable {
             return;
         }
         logging = true;
-        LogSystem.start(storage.logDirectory(), configuration());
+        LogSystem.start(storage.logDirectory(), configuration().logging());
         // Only the packaged jar file knows its version.
         String version = Startup.class.getPackage().getImplementationVersion();
         LOG.info("Spawnhelm " + (version == null ? "(development version)" : version) + " started, Java "

@@ -58,7 +58,7 @@ final class FakeModrinth implements AutoCloseable {
     }
 
     ModCatalog catalog() {
-        return catalog(Configuration.defaults().stallTimeout());
+        return catalog(Configuration.defaults().downloads().stallTimeout());
     }
 
     ModCatalog catalog(Duration stallTimeout) {

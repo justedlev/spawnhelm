@@ -66,7 +66,7 @@ class WaitingWorkTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        manager = new ServerManager(AppStorage.inHome(directory.resolve("home")), Configuration.defaults());
+        manager = new ServerManager(AppStorage.inHome(directory.resolve("home")), Configuration.defaults().servers());
         server = add("First");
     }
 
@@ -93,9 +93,10 @@ class WaitingWorkTest {
                     Theme.DARK, new SimpleObjectProperty<>(ColorScheme.DARK), theme -> {
             }
             );
+            Configuration defaults = Configuration.defaults();
             UiContext context = new UiContext(
-                    Configuration.defaults(), manager, directory, null,
-                    new ServerMods(new ModCatalog(Configuration.defaults())), background, texts,
+                    defaults.downloads(), defaults.servers(), defaults.folderTimeout(), manager, directory, null,
+                    new ServerMods(new ModCatalog(defaults.downloads())), background, texts,
                     new Dialogs(new Stage(), texts, themes), address -> {
             }, code -> {
             }, Map.of(), shortcuts -> {

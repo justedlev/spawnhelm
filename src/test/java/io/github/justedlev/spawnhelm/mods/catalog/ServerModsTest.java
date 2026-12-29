@@ -53,7 +53,7 @@ class ServerModsTest {
         service = new ServerMods(modrinth.catalog());
         Path files = Files.createDirectory(directory.resolve("server"));
         mods = files.resolve("mods");
-        manager = new ServerManager(AppStorage.inHome(directory), Configuration.defaults());
+        manager = new ServerManager(AppStorage.inHome(directory), Configuration.defaults().servers());
         server = manager.add(ServerProfile.create("Test", ModTargetTest.launcher(files, "1.21.1")));
     }
 

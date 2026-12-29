@@ -1,6 +1,9 @@
 package io.github.justedlev.spawnhelm;
 
+import io.github.justedlev.spawnhelm.download.DownloadSettings;
 import io.github.justedlev.spawnhelm.files.LogFileName;
+import io.github.justedlev.spawnhelm.files.LogSettings;
+import io.github.justedlev.spawnhelm.server.ServerSettings;
 import lombok.RequiredArgsConstructor;
 
 import java.io.IOException;
@@ -27,47 +30,19 @@ import java.util.function.Function;
  *
  * <p>Rules that protect data or check downloads do not belong here.
  *
- * @param stableUptime after this time without a crash, the automatic restarts are counted from the beginning
- * @param logFileName  the current log file, see {@link LogFileName}
- * @param logFileSize  in bytes, before the current log file is compressed into an archive
- * @param logTotalSize how many bytes all archives can have together
- * @param logLevel     the lowest level that is written to the log file
+ * <p>Only the start of the application uses this record. Everything else receives the group or the single values that
+ * it needs. The groups are in the packages that use them.
+ *
+ * @param folderTimeout how long to wait on Linux for the program that opens a folder
  */
 public record Configuration(
-        URI mojang,
-        URI paper,
-        URI purpur,
-        URI fabric,
-        URI quilt,
-        URI forge,
-        URI forgePromotions,
-        URI neoForge,
-        URI modrinth,
-        URI releases,
-        Duration stallTimeout,
-        Duration releaseCheckTimeout,
-        Duration saveTimeout,
-        Duration backupRetryDelay,
-        int automaticRestarts,
-        Duration stableUptime,
-        int consoleLines,
-        Duration usageInterval,
+        DownloadSettings downloads,
+        ServerSettings servers,
         Duration folderTimeout,
-        String logFileName,
-        int logFileSize,
-        int logHistoryDays,
-        long logTotalSize,
-        LogLevel logLevel
+        LogSettings logging
 ) {
 
     public static final String FILE = "spawnhelm.properties";
-
-    /**
-     * The levels of the log file. Logback has levels with the same names.
-     */
-    public enum LogLevel {
-        ERROR, WARN, INFO, DEBUG
-    }
 
     /**
      * @param problems why some values of the user are not used, for the log
@@ -162,7 +137,17 @@ public record Configuration(
             if (unknown > 0) {
                 problems.add(FILE + ": " + unknown + (unknown == 1 ? " unknown setting" : " unknown settings"));
             }
+            // Mistakes are reported in this order.
             return new Configuration(
+                    downloads(),
+                    servers(),
+                    Duration.ofSeconds(number("folder.open-timeout-seconds", 1, 60)),
+                    logging()
+            );
+        }
+
+        private DownloadSettings downloads() {
+            return new DownloadSettings(
                     address("service.mojang.url"),
                     folder("service.paper.url"),
                     folder("service.purpur.url"),
@@ -174,14 +159,23 @@ public record Configuration(
                     folder("service.modrinth.url"),
                     address("service.releases.url"),
                     Duration.ofSeconds(number("download.stall-timeout-seconds", 1, 3600)),
-                    Duration.ofSeconds(number("release-check.timeout-seconds", 1, 3600)),
+                    Duration.ofSeconds(number("release-check.timeout-seconds", 1, 3600))
+            );
+        }
+
+        private ServerSettings servers() {
+            return new ServerSettings(
                     Duration.ofSeconds(number("backup.save-timeout-seconds", 1, 3600)),
                     Duration.ofMinutes(number("backup.retry-delay-minutes", 1, 1440)),
                     number("server.automatic-restarts", 0, 100),
                     Duration.ofMinutes(number("server.stable-uptime-minutes", 1, 1440)),
                     number("console.lines", 100, 100_000),
-                    Duration.ofMillis(number("usage.interval-millis", 250, 60_000)),
-                    Duration.ofSeconds(number("folder.open-timeout-seconds", 1, 60)),
+                    Duration.ofMillis(number("usage.interval-millis", 250, 60_000))
+            );
+        }
+
+        private LogSettings logging() {
+            return new LogSettings(
                     value(
                             "logging.file-name",
                             "a plain file name for Windows and Linux that Spawnhelm does not use for another file",
@@ -192,7 +186,7 @@ public record Configuration(
                     number("logging.total-size-mb", 10, 10_000) * 1024L * 1024,
                     value(
                             "logging.level", "ERROR, WARN, INFO, or DEBUG",
-                            text -> Optional.of(LogLevel.valueOf(text.toUpperCase(Locale.ROOT)))
+                            text -> Optional.of(LogSettings.Level.valueOf(text.toUpperCase(Locale.ROOT)))
                     )
             );
         }

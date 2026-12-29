@@ -103,7 +103,7 @@ public class OverviewController {
         this.context = context;
         texts = context.texts();
         usageTexts = new UsageTexts(texts);
-        interval = context.configuration().usageInterval().toNanos();
+        interval = context.serverSettings().usageInterval().toNanos();
     }
 
     @FXML

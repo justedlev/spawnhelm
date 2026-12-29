@@ -370,7 +370,7 @@ class LogSystemTest {
         );
         assertEquals(List.of(), loaded.problems());
         file = new LogFile(data);
-        LogSystem.start(data, loaded.configuration(), 2000);
+        LogSystem.start(data, loaded.configuration().logging(), 2000);
     }
 
     private static void logMessages(int from, int to) {
@@ -662,7 +662,7 @@ class LogSystemTest {
         static final int MESSAGES = 1000;
 
         public static void main(String[] arguments) {
-            LogSystem.start(Path.of(arguments[0]), Configuration.defaults(), 5000);
+            LogSystem.start(Path.of(arguments[0]), Configuration.defaults().logging(), 5000);
             if (arguments[1].equals("halt")) {
                 logMessages(0, MESSAGES);
                 Runtime.getRuntime().halt(3);
@@ -698,7 +698,7 @@ class LogSystemTest {
     void worksWithoutFile() throws IOException {
         Path blocked = Files.createFile(directory.resolve("file"));
         file = new LogFile(directory);
-        assertDoesNotThrow(() -> LogSystem.start(blocked, Configuration.defaults()));
+        assertDoesNotThrow(() -> LogSystem.start(blocked, Configuration.defaults().logging()));
         assertDoesNotThrow(() -> LOG.error("Unexpected error", new IOException("test")));
         assertDoesNotThrow(() -> LOG.info("test"));
         assertEquals(0, Files.size(blocked));
@@ -746,7 +746,7 @@ class LogSystemTest {
     static final class BlockedProcess {
 
         public static void main(String[] arguments) throws Exception {
-            LogSystem.start(Path.of(arguments[0]), Configuration.defaults());
+            LogSystem.start(Path.of(arguments[0]), Configuration.defaults().logging());
             onThread(MARKER, () -> LOG.error("Failed", new IOException("HTTP 503: " + MARKER)));
             throw new IllegalStateException(MARKER);
         }
@@ -765,7 +765,7 @@ class LogSystemTest {
         try (Stream<Path> list = Files.list(directory)) {
             assertEquals(List.of(), list.toList());
         }
-        LogSystem.start(directory, Configuration.defaults());
+        LogSystem.start(directory, Configuration.defaults().logging());
         LOG.info("reserved");
         LogSystem.startConsole();
         LOG.error("after");

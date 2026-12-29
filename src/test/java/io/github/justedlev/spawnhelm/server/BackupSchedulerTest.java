@@ -92,7 +92,7 @@ class BackupSchedulerTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        manager = new ServerManager(AppStorage.inHome(home), Configuration.defaults());
+        manager = loadManager();
         Eula.setAccepted(directory, true);
         server = manager.add(ServerProfile.create("Test", FakeServer.createJar(directory)));
         clock.watched = server;
@@ -125,7 +125,7 @@ class BackupSchedulerTest {
     private void reopen() throws Exception {
         server.process().kill();
         awaitInactive();
-        manager = new ServerManager(AppStorage.inHome(home), Configuration.defaults());
+        manager = loadManager();
         server = manager.servers().getFirst();
         clock.watched = server;
         scheduler = new BackupScheduler(clock, RETRY_DELAY);
@@ -191,7 +191,8 @@ class BackupSchedulerTest {
         start();
         check();
         assertEquals(List.of(), backups());
-        assertFalse(new Server(server.profile(), Configuration.defaults()).automaticBackups().schedule().enabled());
+        Server single = new Server(server.profile(), Configuration.defaults().servers());
+        assertFalse(single.automaticBackups().schedule().enabled());
     }
 
     @Test
@@ -419,13 +420,12 @@ class BackupSchedulerTest {
     @Test
     void savesTheScheduleNextToTheServers() throws Exception {
         assertEquals(
-                SCHEDULE, new ServerManager(AppStorage.inHome(home), Configuration.defaults()).servers().get(0)
-                        .automaticBackups().schedule()
+                SCHEDULE, loadManager().servers().get(0).automaticBackups().schedule()
         );
 
         // Data from a version without automatic backups.
         Files.delete(home.resolve(".spawnhelm/backups.json"));
-        Server loaded = new ServerManager(AppStorage.inHome(home), Configuration.defaults()).servers().get(0);
+        Server loaded = loadManager().servers().get(0);
         assertEquals(server.profile(), loaded.profile());
         assertEquals(BackupSchedule.OFF, loaded.automaticBackups().schedule());
 
@@ -434,14 +434,12 @@ class BackupSchedulerTest {
                 "{\"" + server.profile().id() + "\": {\"intervalHours\": 5}, \"removed\": {\"new\": true}}"
         );
         assertEquals(
-                new BackupSchedule(5, 10), new ServerManager(AppStorage.inHome(home), Configuration.defaults())
-                        .servers().get(0)
-                        .automaticBackups().schedule()
+                new BackupSchedule(5, 10), loadManager().servers().get(0).automaticBackups().schedule()
         );
 
         // Starting with empty settings would overwrite the saved ones.
         Files.writeString(home.resolve(".spawnhelm/backups.json"), "{");
-        assertThrows(IOException.class, () -> new ServerManager(AppStorage.inHome(home), Configuration.defaults()));
+        assertThrows(IOException.class, this::loadManager);
     }
 
     @Test
@@ -691,7 +689,7 @@ class BackupSchedulerTest {
     }
 
     private Server load() throws IOException {
-        return new ServerManager(AppStorage.inHome(home), Configuration.defaults()).servers().getFirst();
+        return loadManager().servers().getFirst();
     }
 
     private BackupSchedule load(String saved) throws IOException {
@@ -700,5 +698,9 @@ class BackupSchedulerTest {
                 "{\"" + server.profile().id() + "\": " + saved + "}"
         );
         return load().automaticBackups().schedule();
+    }
+
+    private ServerManager loadManager() throws IOException {
+        return new ServerManager(AppStorage.inHome(home), Configuration.defaults().servers());
     }
 }

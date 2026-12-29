@@ -225,7 +225,7 @@ class PlayerAddressTest {
         Path file = directory.resolve("server.properties");
         Files.writeString(file, "server-ip=127.0.0.1\nserver-port=25570\n");
         Eula.setAccepted(directory, true);
-        ServerProcess process = new ServerProcess(Configuration.defaults());
+        ServerProcess process = new ServerProcess(Configuration.defaults().servers());
         assertTrue(process.address().isEmpty());
         process.start(ServerProfile.create("Test", FakeServer.createJar(directory)));
         try {

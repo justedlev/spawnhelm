@@ -32,8 +32,6 @@ class ArchitectureTest {
      * {@code docs/development.md} for how to remove them.
      */
     private static final Set<String> WRONG_DIRECTION = Set.of(
-            // Checks the configured name of the log file.
-            "Configuration -> files.LogFileName",
             // Reads the memory of a Forge server from its files when the server is added.
             "model.ServerProfile -> files.ForgeFiles",
             // Writes the command that starts the server into a script.
@@ -50,16 +48,13 @@ class ArchitectureTest {
      * in the right direction. They leave this list when the wrong ones are gone.
      */
     private static final Set<String> WAYS_BACK = Set.of(
-            "files -> Configuration",
             "files -> model",
-            "download -> Configuration",
             "download -> model",
             "download -> files",
             "mods.local -> model",
             "mods.local -> files",
             "worlds -> download",
             "worlds -> mods.local",
-            "server -> Configuration",
             "server -> model",
             "server -> files",
             "server -> download",
