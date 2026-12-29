@@ -109,8 +109,10 @@ public class SettingsController {
      */
     private void initializeMemory() {
         // Up to the last whole step that this computer has, but never without any space to move.
-        int steps = Math.max(1, (int) Math.min(Integer.MAX_VALUE, SYSTEM_RAM_MB - ServerProfile.LOWEST_RAM_MB)
-                / RAM_STEP_MB);
+        int steps = Math.max(
+                1, (int) Math.min(Integer.MAX_VALUE, SYSTEM_RAM_MB - ServerProfile.LOWEST_RAM_MB)
+                        / RAM_STEP_MB
+        );
         ram.setLimits(
                 ServerProfile.LOWEST_RAM_MB, ServerProfile.LOWEST_RAM_MB + steps * RAM_STEP_MB, RAM_STEP_MB,
                 (int) Math.min(Integer.MAX_VALUE, SYSTEM_RAM_MB - SYSTEM_RESERVE_MB), memorySize::format
@@ -156,7 +158,7 @@ public class SettingsController {
     }
 
     /**
-     * Sets the changes to ask about before the server is removed.
+     * Sets the changes to decide about before the server is removed.
      */
     void setUnsavedChanges(UnsavedChanges changes) {
         unsavedChanges = changes;
@@ -289,14 +291,18 @@ public class SettingsController {
 
     @FXML
     void remove() {
-        if (!context.dialogs().confirm(
-                texts.get("settings.remove.confirm", server.profile().name()),
+        Server target = server;
+        if (context.dialogs().confirm(
+                texts.get("settings.remove.confirm", target.profile().name()),
                 texts.get("settings.remove")
-        ) || !unsavedChanges.canLeave()) {
-            return;
+        )) {
+            unsavedChanges.leave(() -> remove(target));
         }
+    }
+
+    private void remove(Server target) {
         try {
-            context.manager().remove(server);
+            context.manager().remove(target);
             onRemoved.run();
         } catch (UserException | IOException e) {
             context.dialogs().error(e);
@@ -312,6 +318,11 @@ public class SettingsController {
         }
         deleting = true;
         Server target = server;
+        // Saving its settings later would create the folder again.
+        unsavedChanges.afterSaving(() -> askToDelete(target), () -> deleting = false);
+    }
+
+    private void askToDelete(Server target) {
         context.background().run(
                 () -> context.manager().inspectFiles(target), contents -> {
                     if (context.dialogs().confirmIrreversible(describe(target, contents), texts.get("delete.action"))) {

@@ -319,9 +319,10 @@ this one, changed the language, or decided to exit. So the window compares the s
 before it changes the view, and a controller ignores `refresh` after `dispose`. Errors are always shown, except when a
 start is refused because the application closes: that message would only delay the exit.
 
-Some work with files is still on the JavaFX thread: the form for `server.properties`, and saving the settings of
-Spawnhelm, its list of servers, and the launch settings, which also looks for the file of Java. Dialogs of the system
-read folders themselves.
+Some work with files is still on the JavaFX thread: saving the settings of Spawnhelm, its list of servers with the launch
+settings, which also looks for the file of Java, and the schedules for backups. These small files are in the data folder
+of the user, not in the folder of a server. Their methods return the result or the error at once, and the window and
+`ServerManager` rely on that order. Dialogs of the system read folders themselves.
 
 Minecraft 1.6 and earlier use a different format, `2013-10-01 12:00:00 [INFO] `, and partly different messages. They do
 not log players who are kicked or banned before 1.6, so these stay in the list until they join and leave again.
@@ -373,7 +374,7 @@ tell them, and servers write each answer to the console and to `logs/latest.log`
 | Method | At once | Can wait | Used for |
 |---|---|---|---|
 | `runHeavy` | 4 | 100 | Creating, restoring, and deleting backups, exports, imports, new servers with their installers, and changes of mods |
-| `run` | 32 | 1000 | Everything else: reading for the window, requests to services, saving a console, and starting and deleting servers |
+| `run` | 32 | 1000 | Everything else: reading for the window, requests to services, saving a console or `server.properties`, and starting and deleting servers |
 
 - **Limits.** Heavy work shares one disk and one connection, so more at once would only make each task slower. Four let
   small tasks pass a large one, and a download that hangs does not stop the others. The limits are constants in
@@ -628,7 +629,8 @@ survives a power failure still depends on the file system and the disk. Otherwis
 
 `SafeFiles` does not protect against two threads that read, change, and write the same file. `ServerManager` therefore
 saves the servers and the backup schedules only in synchronized methods. The settings and the properties of the servers
-in the list are only changed on the JavaFX thread.
+in the list have only one writer at a time: the settings are only saved on the JavaFX thread, and `PropertiesController`
+does not begin to save a form before the previous saving has ended.
 
 **One copy per data folder.** `AppStorage.lock` locks `spawnhelm.lock` in the data folder before any data is read or
 changed and before a log file is opened. A second copy with the same folder shows a message and exits, without changing
@@ -696,8 +698,25 @@ the start of a line. `LogEvents.clean` removes color codes (ANSI) before a line 
 **Checked settings.** `PropertyRules` contains the allowed ranges for known numbers in `server.properties`. The ranges
 follow the Minecraft server's own code. `PropertiesController` checks only the settings that the user changed.
 
-**Unsaved changes.** Call `UnsavedChanges.canLeave` before an action that loads another server into the forms or closes
-them. The server in the forms is `selected()`, not the selection in the list, which changes before the user has answered.
+**Unsaved changes.** Pass an action that loads another server into the forms or closes them to `UnsavedChanges.leave`. The
+server in the forms is `selected()`, not the selection in the list, which changes before the user has answered.
+
+- **Saving can end later.** The action begins only after it has succeeded. A failure cancels the action, and the user
+  stays in the form. If the user changes something during the saving, the question appears again.
+- **One action waits at a time.** Others are refused with a message, so none runs twice or before the first one. Only an
+  exit offers to end without waiting, because a drive may never answer. The saving then continues until the shutdown
+  interrupts it, which leaves the old or the new file, but never a part of it.
+- **Other actions.** Starting, restarting, and deleting a server do not need the form, but must not overtake its saving.
+  They use `UnsavedChanges.afterSaving`.
+
+**Form for `server.properties`.** `PropertiesController` reads and saves the file through `PropertiesIO` as light work.
+
+- **Reading.** Only one reading runs at a time. Showing another server or replacing the window cancels it, so a late
+  result changes nothing. The file never replaces what the user has typed meanwhile. The dashboard gets the values too,
+  and shows no limit of players until they are known.
+- **Saving.** While changes are being saved, the form already counts them as its original values. Everything that the user
+  types then is a new change. If saving fails, the changes become unsaved again.
+- **Tests.** `PropertiesGate` blocks one reading or saving, or lets it fail.
 
 **List of servers.** `MainController.showServers` switches between the full list and the narrow bar. It sets the
 pseudo-class `collapsed` of the sidebar, which decides the widths in `style.css`, and `ServerCell` shows its other

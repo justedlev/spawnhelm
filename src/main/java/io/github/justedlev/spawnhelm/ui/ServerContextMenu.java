@@ -22,8 +22,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
-import java.util.function.Predicate;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -37,7 +37,7 @@ final class ServerContextMenu {
 
     private final ListView<Server> list;
     private final BiPredicate<MenuItem, Server> available;
-    private final Predicate<Server> show;
+    private final BiConsumer<Server, Runnable> show;
     private final ContextMenu menu = new ContextMenu();
     /**
      * The items of the Server menu by their copies in this menu.
@@ -51,9 +51,12 @@ final class ServerContextMenu {
 
     /**
      * @param available whether an item of the Server menu is possible for a server now
-     * @param show      shows a server, and returns false if the user wants to stay on the current one
+     * @param show      shows a server and then runs the action, or does nothing if the user wants to stay on the
+     *                  current one
      */
-    ServerContextMenu(ListView<Server> list, BiPredicate<MenuItem, Server> available, Predicate<Server> show) {
+    ServerContextMenu(
+            ListView<Server> list, BiPredicate<MenuItem, Server> available, BiConsumer<Server, Runnable> show
+    ) {
         this.list = list;
         this.available = available;
         this.show = show;
@@ -124,10 +127,17 @@ final class ServerContextMenu {
         // Hiding the menu forgets the server.
         Server target = server;
         menu.hide();
-        // The state can change while the user answers the question about unsaved changes.
-        if (target != null && show.test(target) && available.test(item, target)) {
-            item.fire();
+        if (target == null) {
+            return;
         }
+        show.accept(
+                target, () -> {
+                    // The state can change while the user decides about unsaved changes and while they are saved.
+                    if (available.test(item, target)) {
+                        item.fire();
+                    }
+                }
+        );
     }
 
     private void open(ContextMenuEvent event) {

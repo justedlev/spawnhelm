@@ -238,6 +238,18 @@ final class TestWindow implements AutoCloseable {
     }
 
     /**
+     * For tests that replace its access to the file.
+     */
+    PropertiesController properties() throws Exception {
+        MainController main = main();
+        return onInterface(() -> {
+            Field properties = MainController.class.getDeclaredField("propertiesController");
+            properties.setAccessible(true);
+            return (PropertiesController) properties.get(main);
+        });
+    }
+
+    /**
      * For the same purpose as {@link #console}.
      */
     MainController main() throws Exception {
@@ -452,6 +464,31 @@ final class TestWindow implements AutoCloseable {
             dialogButton(title, button).findFirst().orElseThrow().fire();
             return null;
         });
+    }
+
+    /**
+     * Waits for a dialog with this message, and presses one of its buttons. For dialogs with the same title.
+     */
+    static void answerMessage(String message, String button) throws Exception {
+        awaitTrue(
+                "There is no message \"" + message + "\"",
+                () -> messageButton(message, button).findFirst().isPresent()
+        );
+        onInterface(() -> {
+            messageButton(message, button).findFirst().orElseThrow().fire();
+            return null;
+        });
+    }
+
+    private static Stream<Button> messageButton(String message, String text) {
+        return List.copyOf(Window.getWindows()).stream()
+                .filter(Stage.class::isInstance)
+                .map(window -> window.getScene().getRoot())
+                .filter(root -> root instanceof DialogPane pane && message.equals(pane.getContentText()))
+                .map(DialogPane.class::cast)
+                .flatMap(pane -> pane.getButtonTypes().stream().map(pane::lookupButton))
+                .map(Button.class::cast)
+                .filter(button -> text.equals(button.getText()));
     }
 
     static void awaitNoDialog(String title) throws Exception {

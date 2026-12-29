@@ -409,6 +409,9 @@ Spawnhelm asks whether to save the changes, discard them, or keep editing. This 
 If the changes cannot be saved, the form stays open. Switching between the tabs or to the dashboard
 keeps your changes.
 
+On a slow drive, saving can take a while. Spawnhelm then does the next step when the changes are saved. If you close the
+window again meanwhile, you can exit without waiting, but the changes may be lost.
+
 If a value is wrong, Spawnhelm marks it, explains what is allowed, and saves nothing until you correct it. Other
 settings are saved without a check.
 
