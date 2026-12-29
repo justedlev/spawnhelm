@@ -23,6 +23,7 @@ public final class Dialogs {
     private final Window owner;
     private final Texts texts;
     private final Themes themes;
+    @Getter
     private boolean showingError;
 
     public void error(String message) {
@@ -32,10 +33,6 @@ public final class Dialogs {
         } finally {
             showingError = false;
         }
-    }
-
-    public boolean isShowingError() {
-        return showingError;
     }
 
     public void error(Throwable error) {

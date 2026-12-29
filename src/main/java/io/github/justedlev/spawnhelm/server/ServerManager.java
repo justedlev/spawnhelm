@@ -8,6 +8,7 @@ import io.github.justedlev.spawnhelm.files.ServerFiles;
 import io.github.justedlev.spawnhelm.model.BackupSchedule;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
 import io.vavr.control.Try;
+import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
@@ -35,6 +36,10 @@ public final class ServerManager {
     private final AppStorage storage;
     private final Configuration configuration;
     private final List<Server> servers = new CopyOnWriteArrayList<>();
+    /**
+     * Whether no new work with the servers can begin.
+     */
+    @Getter
     private volatile boolean closing;
 
     public ServerManager(AppStorage storage, Configuration configuration) throws IOException {
@@ -292,13 +297,6 @@ public final class ServerManager {
      */
     public boolean hasUnfinishedWork() {
         return hasActiveServers() || hasBusyServers();
-    }
-
-    /**
-     * Whether no new work with the servers can begin.
-     */
-    public boolean isClosing() {
-        return closing;
     }
 
     /**

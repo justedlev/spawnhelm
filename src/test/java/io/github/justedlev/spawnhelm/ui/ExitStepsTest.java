@@ -77,14 +77,14 @@ class ExitStepsTest {
     void endsAtOnceIfNothingIsRunning() throws Exception {
         assertFalse(TestWindow.onInterface(exit::request));
         assertEquals(1, ends.get());
-        assertFalse(exit.isAccepted());
+        assertFalse(exit.accepted());
     }
 
     @Test
     void keepsRunningIfCanceled() throws Exception {
         startServer();
         assertFalse(requestAndAnswer("action.cancel"));
-        assertFalse(exit.isAccepted());
+        assertFalse(exit.accepted());
         assertEquals(ServerState.RUNNING, server.process().state());
         assertEquals(0, ends.get());
     }
@@ -93,7 +93,7 @@ class ExitStepsTest {
     void endsOnlyAfterServersHaveStopped() throws Exception {
         startServer();
         assertTrue(requestAndAnswer("exit.stop"));
-        assertTrue(exit.isAccepted());
+        assertTrue(exit.accepted());
         assertEquals(0, ends.get());
         // Otherwise, a server could start while the others stop.
         assertEquals("error.closing", assertThrows(UserException.class, () -> WorldBackup.create(server)).key());

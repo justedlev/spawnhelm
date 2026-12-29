@@ -4,6 +4,7 @@ import ch.qos.logback.classic.pattern.ThrowableHandlingConverter;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.classic.spi.ThrowableProxy;
 import io.github.justedlev.spawnhelm.UserException;
+import lombok.RequiredArgsConstructor;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
@@ -114,13 +115,10 @@ public final class SafeThrowableConverter extends ThrowableHandlingConverter {
     /**
      * Has the same stack trace as an error, but another description. Java prints the trace in its usual form.
      */
+    @RequiredArgsConstructor
     private static final class Trace extends Throwable {
 
         private final String description;
-
-        private Trace(String description) {
-            this.description = description;
-        }
 
         @Override
         public synchronized Throwable fillInStackTrace() {

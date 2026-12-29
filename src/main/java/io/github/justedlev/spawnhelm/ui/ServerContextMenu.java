@@ -14,6 +14,8 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
+import lombok.AccessLevel;
+import lombok.Getter;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -41,6 +43,10 @@ final class ServerContextMenu {
      * The items of the Server menu by their copies in this menu.
      */
     private final Map<MenuItem, MenuItem> actions = new LinkedHashMap<>();
+    /**
+     * The server whose menu is open, or null.
+     */
+    @Getter(AccessLevel.PACKAGE)
     private Server server;
 
     /**
@@ -90,13 +96,6 @@ final class ServerContextMenu {
                 .orElseThrow();
         items.addAll(lastGroup, List.of(new SeparatorMenuItem(), open));
         menu.getItems().setAll(items);
-    }
-
-    /**
-     * The server whose menu is open, or null.
-     */
-    Server server() {
-        return server;
     }
 
     /**

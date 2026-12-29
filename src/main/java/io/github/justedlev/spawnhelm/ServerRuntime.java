@@ -141,7 +141,7 @@ final class ServerRuntime implements AutoCloseable {
      * background.
      */
     void checkBackups() throws InterruptedException {
-        if (!manager.isClosing()) {
+        if (!manager.closing()) {
             scheduler.check(manager.servers());
         }
     }

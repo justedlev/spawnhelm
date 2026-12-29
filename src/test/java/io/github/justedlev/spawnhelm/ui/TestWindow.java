@@ -24,6 +24,8 @@ import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.stage.Stage;
 import javafx.stage.Window;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 
 import java.lang.reflect.Field;
 import java.nio.file.Path;
@@ -48,6 +50,7 @@ import static org.junit.jupiter.api.Assertions.fail;
  * methods can be called from the test thread. Closing it stops the servers, and fails if the interface threw an
  * exception that nothing else noticed.
  */
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 final class TestWindow implements AutoCloseable {
 
     static final Duration TIMEOUT = Duration.ofSeconds(30);
@@ -55,10 +58,6 @@ final class TestWindow implements AutoCloseable {
     private final SpawnhelmApplication application;
     private Stage stage;
     private List<Server> servers = List.of();
-
-    private TestWindow(SpawnhelmApplication application) {
-        this.application = application;
-    }
 
     static TestWindow open(Path home) throws Exception {
         return open(createApplication(home));

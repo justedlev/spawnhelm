@@ -3,6 +3,8 @@ package io.github.justedlev.spawnhelm.ui;
 import io.github.justedlev.spawnhelm.download.ReleaseCheck;
 import javafx.beans.property.ReadOnlyStringProperty;
 import javafx.beans.property.ReadOnlyStringWrapper;
+import lombok.AccessLevel;
+import lombok.Getter;
 
 import java.util.function.Consumer;
 
@@ -16,6 +18,7 @@ public final class ReleaseNotice {
     private final Background background;
     private final Consumer<Boolean> save;
     private final ReadOnlyStringWrapper newVersion = new ReadOnlyStringWrapper();
+    @Getter(AccessLevel.PACKAGE)
     private boolean enabled;
     private boolean started;
     private String found;
@@ -42,10 +45,6 @@ public final class ReleaseNotice {
      */
     ReadOnlyStringProperty newVersion() {
         return newVersion.getReadOnlyProperty();
-    }
-
-    boolean isEnabled() {
-        return enabled;
     }
 
     void setEnabled(boolean enabled) {

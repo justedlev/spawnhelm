@@ -49,6 +49,10 @@ public final class AutomaticBackups {
      */
     @Getter
     private volatile Result result;
+    /**
+     * Whether an automatic backup is being made.
+     */
+    @Getter
     private volatile boolean working;
     /**
      * Null until {@link BackupScheduler} has looked for existing backups.
@@ -62,13 +66,6 @@ public final class AutomaticBackups {
     static Map<String, BackupSchedule> schedules(List<Server> servers) {
         return servers.stream().collect(Collectors.toMap(
                 server -> server.profile().id(), server -> server.automaticBackups().schedule()));
-    }
-
-    /**
-     * Whether an automatic backup is being made.
-     */
-    public boolean isWorking() {
-        return working;
     }
 
     /**

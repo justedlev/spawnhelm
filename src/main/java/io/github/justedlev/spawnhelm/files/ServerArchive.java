@@ -312,17 +312,13 @@ public record ServerArchive(Path file, Settings settings, int entries, long size
     /**
      * Counts what is really extracted, because an archive can contain much more than it says.
      */
+    @RequiredArgsConstructor
     private static final class Extraction implements ZipFolders.Writing {
 
         private final long free;
         private final TransferProgress progress;
         private SeekableByteChannel source;
         private long used;
-
-        private Extraction(long free, TransferProgress progress) {
-            this.free = free;
-            this.progress = progress;
-        }
 
         private void checkSpace(long needed) throws UserException {
             if (needed > free - FREE_RESERVE) {

@@ -157,7 +157,7 @@ public class DetailsController {
 
     private String describeNext(Server server) {
         AutomaticBackups automatic = server.automaticBackups();
-        if (automatic.isWorking()) {
+        if (automatic.working()) {
             return texts.get("overview.backup.next.running");
         }
         if (!automatic.schedule().enabled()) {
