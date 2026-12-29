@@ -14,9 +14,6 @@ import io.github.justedlev.spawnhelm.ui.TitleBars;
 import io.github.justedlev.spawnhelm.ui.UiContext;
 import io.github.palexdev.materialfx.controls.MFXButton;
 import io.vavr.control.Try;
-import javafx.animation.Animation;
-import javafx.animation.KeyFrame;
-import javafx.animation.Timeline;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.fxml.FXMLLoader;
@@ -102,10 +99,6 @@ public class SpawnhelmApplication extends Application {
         });
         show(settings.language());
         stage.show();
-        // Runs independently of the window content, which is replaced when the language changes.
-        Timeline backups = new Timeline(new KeyFrame(javafx.util.Duration.seconds(10), event -> checkBackups()));
-        backups.setCycleCount(Animation.INDEFINITE);
-        backups.play();
         checkFolders();
     }
 
@@ -116,18 +109,6 @@ public class SpawnhelmApplication extends Application {
         background.run(
                 runtime.manager()::findSharedFolders, shared -> controller.showSharedFolders(shared),
                 error -> LOG.error("The folders of the servers were not compared", error)
-        );
-    }
-
-    private void checkBackups() {
-        // Failures are kept in the servers, where the window finds them.
-        background.run(
-                () -> {
-                    runtime.checkBackups();
-                    return null;
-                }, result -> {
-                }, error -> {
-                }
         );
     }
 
