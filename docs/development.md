@@ -393,6 +393,10 @@ be deleted are returned and not thrown, because the restore was successful.
 See [the comparison of libraries](decisions/0002-archive-nbt-installer-libraries.md) for the reasons to read archives, NBT
 files, and installers without additional ones.
 
+**Space for a restore.** A backup can come from somebody else, inside an imported server, so the sizes in it can be wrong.
+`Backups` refuses a backup that does not fit according to its own list, and also counts what it really extracts. More
+than the list says is only extracted while the reserve that an import leaves stays free.
+
 **Deleting backups.** `Backups.delete` accepts only what `Backups.list` shows: `.zip` files and `before-restore-...`
 folders directly in the server's `backups` folder. It never follows links, including Windows junctions, which Java
 reports as directories. It refuses a folder that contains the current world. `WorldBackup.delete` reserves the server

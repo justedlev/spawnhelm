@@ -7,6 +7,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -18,6 +19,8 @@ import java.util.zip.GZIPOutputStream;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @Timeout(60)
 class NbtReaderTest {
@@ -176,5 +179,64 @@ class NbtReaderTest {
         });
         IOException error = assertThrows(IOException.class, () -> read(file, "b"));
         assertEquals("The file is too large", error.getMessage());
+    }
+
+    /**
+     * Skipping the items one by one takes many seconds.
+     */
+    @Test
+    void skipsLongListsQuickly() throws Exception {
+        int length = 60 * 1024 * 1024;
+        byte[] file = raw(output -> {
+            output.writeByte(9);
+            output.writeUTF("a");
+            output.writeByte(1);
+            output.writeInt(length);
+            output.write(new byte[length]);
+            output.writeByte(8);
+            output.writeUTF("b");
+            output.writeUTF("after");
+            output.writeByte(0);
+        });
+        assertEquals(
+                Map.of("b", "after"),
+                assertTimeoutPreemptively(Duration.ofSeconds(5), () -> read(file, "a", "b"))
+        );
+    }
+
+    @Test
+    void skipsListsOfEverySize() throws Exception {
+        int[] sizes = {0, 1, 2, 4, 8, 4, 8};
+        for (int type = 1; type < sizes.length; type++) {
+            int item = type;
+            byte[] file = raw(output -> {
+                output.writeByte(9);
+                output.writeUTF("a");
+                output.writeByte(item);
+                output.writeInt(3);
+                output.write(new byte[3 * sizes[item]]);
+                output.writeByte(8);
+                output.writeUTF("b");
+                output.writeUTF("after");
+                output.writeByte(0);
+            });
+            assertEquals(Map.of("b", "after"), read(file, "b"), "type " + type);
+        }
+    }
+
+    @Test
+    void stopsReadingAtTheLimit() throws Exception {
+        byte[] file = raw(output -> {
+            output.writeByte(7);
+            output.writeUTF("a");
+            output.writeInt(Integer.MAX_VALUE);
+            byte[] zeros = new byte[1024 * 1024];
+            for (long size = 0; size <= 4 * NbtReader.MAX_SIZE; size += zeros.length) {
+                output.write(zeros);
+            }
+        });
+        ByteArrayInputStream input = new ByteArrayInputStream(file);
+        assertThrows(IOException.class, () -> NbtReader.read(input, Set.of("b")));
+        assertTrue(input.available() > file.length / 2, input.available() + " of " + file.length + " bytes are left");
     }
 }
