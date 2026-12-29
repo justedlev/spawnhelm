@@ -390,6 +390,9 @@ damaged or contain anything but the current world and its dimensions. `ZipInputS
 damaged entry, so the number of extracted entries is compared with the list at the end of the archive. Files that cannot
 be deleted are returned and not thrown, because the restore was successful.
 
+See [the comparison of libraries](decisions/0002-archive-nbt-installer-libraries.md) for the reasons to read archives, NBT
+files, and installers without additional ones.
+
 **Deleting backups.** `Backups.delete` accepts only what `Backups.list` shows: `.zip` files and `before-restore-...`
 folders directly in the server's `backups` folder. It never follows links, including Windows junctions, which Java
 reports as directories. It refuses a folder that contains the current world. `WorldBackup.delete` reserves the server

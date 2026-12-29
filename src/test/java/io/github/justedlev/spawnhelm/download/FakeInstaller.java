@@ -18,7 +18,15 @@ public class FakeInstaller {
     /**
      * What the installer does. The name is part of its manifest.
      */
-    public enum Behavior {SUCCEED, FAIL, FORGET_FILES, WAIT}
+    public enum Behavior {
+        SUCCEED, FAIL, FORGET_FILES, WAIT,
+        /**
+         * Like {@link #WAIT}, but in a program that the installer has started.
+         */
+        WAIT_IN_PROGRAM
+    }
+
+    private static final String WAIT_ARGUMENT = "--wait";
 
     /**
      * The folder with the argument files of Forge, relative to the server's folder.
@@ -35,6 +43,10 @@ public class FakeInstaller {
     public static final String QUILT = "libraries/org/quiltmc/quilt-loader/0.30.2";
 
     public static void main(String[] args) throws Exception {
+        if (List.of(args).equals(List.of(WAIT_ARGUMENT))) {
+            waitForever();
+            return;
+        }
         if (FakeInstaller.class.getPackage().getImplementationVersion().equals(QUILT)) {
             installQuilt(args);
             return;
@@ -61,6 +73,10 @@ public class FakeInstaller {
                 System.exit(1);
             }
             case "WAIT" -> waitForever();
+            case "WAIT_IN_PROGRAM" -> new ProcessBuilder(
+                    Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                    "-cp", System.getProperty("java.class.path"), FakeInstaller.class.getName(), WAIT_ARGUMENT
+            ).inheritIO().start().waitFor();
             default -> {
             }
         }
