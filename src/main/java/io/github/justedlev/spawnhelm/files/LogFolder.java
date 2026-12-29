@@ -21,9 +21,9 @@ import java.util.List;
 final class LogFolder {
 
     /**
-     * The second one is only for users who already have something else with the first name.
+     * Next to the usual folder, only for users who already have something else there.
      */
-    private static final List<String> NAMES = List.of("logs", "spawnhelm-logs");
+    private static final String OTHER_NAME = "spawnhelm-logs";
     /**
      * An empty file that shows that Spawnhelm has created the folder, or found it empty. The names of the other files
      * do not show it, because the user can choose the name of the log file.
@@ -31,14 +31,13 @@ final class LogFolder {
     static final String MARK = ".spawnhelm-logs";
 
     /**
-     * Creates the folder if it does not exist. Call it while the data is locked.
+     * Returns the usual folder or the other one, and creates it if it does not exist. Call it while the data is locked.
      *
      * @throws IOException if no folder can be used, with the reason for the first one
      */
-    static Path prepare(Path data) throws IOException {
+    static Path prepare(Path usual) throws IOException {
         IOException problem = null;
-        for (String name : NAMES) {
-            Path folder = data.resolve(name);
+        for (Path folder : List.of(usual, usual.resolveSibling(OTHER_NAME))) {
             try {
                 claim(folder);
                 return folder;

@@ -713,17 +713,19 @@ import servers that Spawnhelm has exported. Spawnhelm can import those from Spaw
 | Data | Installed version | Portable version |
 |---|---|---|
 | List of servers, language, theme, and shortcuts | `.config/spawnhelm` in your home folder | `data` in the Spawnhelm folder |
-| Log files of Spawnhelm | `.config/spawnhelm/logs` in your home folder | `data/logs` in the Spawnhelm folder |
+| Log files of Spawnhelm | Windows: `AppData\Local\Spawnhelm Logs` in your home folder. Linux: `.local/state/spawnhelm/logs` in your home folder | `data/logs` in the Spawnhelm folder |
 | New servers, unless you choose another place | `Spawnhelm` in your home folder | `servers` in the Spawnhelm folder |
 | Backups | `backups` in the folder of each server | `backups` in the folder of each server |
 | Technical settings, if you create the file | `.config/spawnhelm` in your home folder | `data` in the Spawnhelm folder |
 | Settings of automatic backups | `.config/spawnhelm` in your home folder | `data` in the Spawnhelm folder |
 
-The folders are the same on Windows and Linux. For example, `.config/spawnhelm` is `C:\Users\Alex\.config\spawnhelm` on
-Windows, and `/home/alex/.config/spawnhelm` on Linux. File managers on Linux hide folders whose name starts with a dot.
+Except for the log files, the folders are the same on Windows and Linux. For example, `.config/spawnhelm` is
+`C:\Users\Alex\.config\spawnhelm` on Windows, and `/home/alex/.config/spawnhelm` on Linux. File managers on Linux hide
+folders whose name starts with a dot. Windows hides `AppData`: to open the log files, press Windows+R and enter
+`%LOCALAPPDATA%\Spawnhelm Logs`.
 
 Updating or uninstalling Spawnhelm does not touch these folders. If you uninstall it and do not need the data anymore,
-delete `.config/spawnhelm` yourself.
+delete `.config/spawnhelm` and the folder of the log files yourself.
 
 Only one copy of Spawnhelm can use the same data at a time. The installed version and portable versions in different
 folders have separate data, so they can be open together.
@@ -823,8 +825,8 @@ text editor. [Where your data is](#where-your-data-is) shows the folder. Add the
 reports are public. Spawnhelm leaves out console commands, server output, player names, IP addresses, server names,
 and folders, but lines from older versions can contain folder names, which often include your user name.
 
-**If you already have a folder with the name `logs`.** Spawnhelm never writes its log to a folder that already has other
-files, or to a link. It then uses `spawnhelm-logs` next to it. An empty file with the name `.spawnhelm-logs` marks the
+**If the folder already has other files.** Spawnhelm never writes its log to a folder that already has files of another
+program, or to a link. It then uses `spawnhelm-logs` next to it. An empty file with the name `.spawnhelm-logs` marks the
 folder of the log, so do not delete it while other files are there. If neither folder can be used, Spawnhelm starts
 without a log file.
 

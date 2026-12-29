@@ -22,23 +22,27 @@ class LogFolderTest {
 
     @Test
     void usesOwnFolderOfEachVersion() throws Exception {
-        assertEquals(home.resolve(".config/spawnhelm/logs"), AppStorage.inHome(home).prepareLogDirectory());
+        assertEquals(home.resolve(".local/state/spawnhelm/logs"), AppStorage.installedLogDirectory(home, false));
+        assertEquals(home.resolve("AppData/Local/Spawnhelm Logs"), AppStorage.installedLogDirectory(home, true));
+        Path installed = AppStorage.inHome(home).prepareLogDirectory();
+        assertEquals(AppStorage.installedLogDirectory(home, OS.WINDOWS.isCurrentOs()), installed);
+        assertTrue(Files.isDirectory(installed));
         assertEquals(home.resolve("data/logs"), AppStorage.portable(home).prepareLogDirectory());
         assertTrue(Files.isDirectory(home.resolve("data/logs")));
     }
 
     @Test
     void keepsUsingFolderWithItsOwnFiles() throws Exception {
-        Path logs = LogFolder.prepare(home);
+        Path logs = LogFolder.prepare(home.resolve("logs"));
         Files.writeString(logs.resolve("latest.log"), "line");
-        assertEquals(logs, LogFolder.prepare(home));
+        assertEquals(logs, LogFolder.prepare(home.resolve("logs")));
         assertEquals("line", Files.readString(logs.resolve("latest.log")));
     }
 
     @Test
     void usesEmptyFolder() throws Exception {
         Path logs = Files.createDirectory(home.resolve("logs"));
-        assertEquals(logs, LogFolder.prepare(home));
+        assertEquals(logs, LogFolder.prepare(home.resolve("logs")));
     }
 
     /**
@@ -50,9 +54,9 @@ class LogFolderTest {
         Files.writeString(world, "world");
         Files.writeString(home.resolve("logs/latest.log"), "server");
         Files.writeString(home.resolve("logs/spawnhelm-2020-01-01-1.log.gz"), "old");
-        Path logs = LogFolder.prepare(home);
+        Path logs = LogFolder.prepare(home.resolve("logs"));
         assertEquals(home.resolve("spawnhelm-logs"), logs);
-        assertEquals(logs, LogFolder.prepare(home));
+        assertEquals(logs, LogFolder.prepare(home.resolve("logs")));
         try (LogFile log = LogFile.start(logs)) {
             assertEquals("", log.read());
         }
@@ -67,7 +71,9 @@ class LogFolderTest {
         for (String name : new String[]{"logs", "spawnhelm-logs"}) {
             Files.writeString(Files.createDirectory(home.resolve(name)).resolve("file"), "");
         }
-        IOException problem = assertThrows(DirectoryNotEmptyException.class, () -> LogFolder.prepare(home));
+        IOException problem = assertThrows(
+                DirectoryNotEmptyException.class, () -> LogFolder.prepare(home.resolve("logs"))
+        );
         assertEquals(1, problem.getSuppressed().length);
     }
 
@@ -79,7 +85,7 @@ class LogFolderTest {
     void neverFollowsLink() throws Exception {
         Path other = Files.createDirectory(home.resolve("other"));
         Files.createSymbolicLink(home.resolve("logs"), other);
-        assertEquals(home.resolve("spawnhelm-logs"), LogFolder.prepare(home));
+        assertEquals(home.resolve("spawnhelm-logs"), LogFolder.prepare(home.resolve("logs")));
         assertEquals(0, other.toFile().list().length);
     }
 

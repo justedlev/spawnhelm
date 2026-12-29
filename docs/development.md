@@ -556,16 +556,18 @@ that work on Windows and Linux and that nothing else uses. When Spawnhelm begins
 add it to `AppStorage.isDataFile`, or the log could be written into it. Older files have a number after the whole name,
 such as `latest.log.1`.
 
-**Log folder.** The log files are in `logs` in the data folder. `LogFolder` uses this folder only if it was empty or
-missing, and marks it with the file `.spawnhelm-logs`. The names of the files cannot show whose folder it is, because
-Minecraft also writes `latest.log`. If something else is there, the log goes to `spawnhelm-logs` next to it. A link does
-not count as an own folder, because the lock does not protect its target. If neither folder can be used, `Startup` logs a
-warning, and the application starts without a log file. `LogArchives` lists only the log folder, and in it only names
-that it creates itself.
+**Log folder.** The log files are not configuration, so the installed version keeps them where each system expects them:
+in `~/.local/state/spawnhelm/logs` on Linux, as in the XDG Base Directory Specification, and in
+`AppData/Local/Spawnhelm Logs` on Windows. `AppData/Local/Spawnhelm` is the installation folder, which each update
+deletes. The portable version uses `data/logs`. `LogFolder` uses the folder only if it was empty or missing, and marks
+it with the file `.spawnhelm-logs`. The names of the files cannot show whose folder it is, because Minecraft also writes `latest.log`. If
+something else is there, the log goes to `spawnhelm-logs` next to it. A link does not count as an own folder, because
+the lock does not protect its target. If neither folder can be used, `Startup` logs a warning, and the application
+starts without a log file. `LogArchives` lists only the log folder, and in it only names that it creates itself.
 
 Log files with the names from before (`spawnhelm.N.log` in version 1.2.1, and `spawnkeeper.N.log` until 1.2.0) stay
-untouched. They can still be needed to report a problem from before the update, and they do not grow any more. The same applies to
-log files that a development version before 1.3.0 wrote directly to the data folder.
+untouched. They can still be needed to report a problem from before the update, and they do not grow any more. The same
+applies to log files that a development version before 1.3.0 wrote directly to the data folder.
 
 **Export and import.** `ServerTransfer` exports a stopped server and imports it. `ServerArchive` contains the format: a
 zip file with `spawnhelm-server.json`, always first, and the folder of the server as `server/`.

@@ -80,7 +80,7 @@ jobs:
           test "$code" -eq 124
           # The first start takes over the data
           test "$(cat ~/.config/spawnhelm/servers.json)" = '[]'
-          test -s ~/.config/spawnhelm/logs/latest.log
+          test -s ~/.local/state/spawnhelm/logs/latest.log
           test ! -e ~/.spawnkeeper
 
       - name: Install and start the application
@@ -116,7 +116,7 @@ jobs:
           fi
           # The first start takes over the data
           test "$(cat ~/.config/spawnhelm/servers.json)" = '[]'
-          test -s ~/.config/spawnhelm/logs/latest.log
+          test -s ~/.local/state/spawnhelm/logs/latest.log
           test ! -e ~/.spawnkeeper
           EOF
 
@@ -157,7 +157,7 @@ jobs:
           taskkill /PID $app.Id /T /F
           # The first start takes over the data
           if ((Get-Content "$HOME\.config\spawnhelm\servers.json" -Raw) -cne '[]') { throw 'The list was not moved' }
-          if (-not (Test-Path "$HOME\.config\spawnhelm\logs\latest.log")) { throw 'There is no log file' }
+          if (-not (Test-Path "$env:LOCALAPPDATA\Spawnhelm Logs\latest.log")) { throw 'There is no log file' }
           if (Test-Path $oldData) { throw 'The old data folder is still there' }
 
       - name: Start the portable application
@@ -174,6 +174,7 @@ jobs:
           test -s data/logs/latest.log
           test -d cache
           test ! -e ~/.config/spawnhelm
+          test ! -e ~/.local/state/spawnhelm
           test ! -e ~/.spawnhelm
           test ! -e ~/.spawnkeeper
           test ! -e ~/.openjfx
@@ -192,7 +193,8 @@ jobs:
           foreach ($name in 'data\logs\latest.log', 'cache') {
             if (-not (Test-Path "$folder\Spawnhelm\$name")) { throw "$name was not created" }
           }
-          foreach ($name in '.config\spawnhelm', '.spawnhelm', '.spawnkeeper', '.openjfx') {
+          $others = '.config\spawnhelm', 'AppData\Local\Spawnhelm Logs', '.spawnhelm', '.spawnkeeper', '.openjfx'
+          foreach ($name in $others) {
             if (Test-Path "$HOME\$name") { throw "The application created $name in the home folder" }
           }
 

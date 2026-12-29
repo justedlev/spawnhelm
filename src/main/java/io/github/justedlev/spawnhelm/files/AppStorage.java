@@ -160,7 +160,19 @@ public class AppStorage {
      * @throws IOException if there is no folder that belongs only to the log
      */
     public Path prepareLogDirectory() throws IOException {
-        return LogFolder.prepare(directory);
+        return LogFolder.prepare(portableRoot == null
+                ? installedLogDirectory(home(), System.getProperty("os.name").startsWith("Windows"))
+                : directory.resolve("logs"));
+    }
+
+    /**
+     * Where each system keeps such files of an application. On Windows, the folder {@code Spawnhelm} next to it is the
+     * installation folder, which the installer deletes with everything in it.
+     */
+    static Path installedLogDirectory(Path home, boolean windows) {
+        return windows
+                ? home.resolve("AppData").resolve("Local").resolve("Spawnhelm Logs")
+                : home.resolve(".local").resolve("state").resolve("spawnhelm").resolve("logs");
     }
 
     /**
