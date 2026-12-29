@@ -210,10 +210,15 @@ class ConfigurationTest {
     }
 
     @Test
-    void reportsUnknownKeys() {
+    void countsUnknownKeys() {
         Configuration.Loaded loaded = Configuration.parse("console.line=200\n");
-        assertEquals(List.of("spawnhelm.properties: unknown setting console.line"), loaded.problems());
+        assertEquals(List.of("spawnhelm.properties: 1 unknown setting"), loaded.problems());
         assertEquals(Configuration.defaults(), loaded.configuration());
+        // Without the separator, the beginning of a line becomes a name.
+        assertEquals(
+                List.of("spawnhelm.properties: 2 unknown settings"),
+                Configuration.parse("console.line=200\nMarker225 text\n").problems()
+        );
     }
 
     @Test

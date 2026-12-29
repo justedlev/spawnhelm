@@ -7,11 +7,13 @@ import io.vavr.control.Try;
 import lombok.With;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * Everything needed to launch one server.
@@ -39,6 +41,12 @@ public record ServerProfile(
 
     public static final int LOWEST_RAM_MB = 512;
     private static final int LOGGED_ID_LENGTH = 8;
+    /**
+     * The form of the ids that {@link #create} generates.
+     */
+    private static final Pattern GENERATED_ID = Pattern.compile(
+            "\\p{XDigit}{8}-\\p{XDigit}{4}-\\p{XDigit}{4}-\\p{XDigit}{4}-\\p{XDigit}{12}"
+    );
     /**
      * Java options that set the same memory limits as {@link #minRamMb} and {@link #maxRamMb}.
      */
@@ -84,7 +92,10 @@ public record ServerProfile(
      */
     public String logName() {
         String text = String.valueOf(id);
-        return "Server " + text.substring(0, Math.min(LOGGED_ID_LENGTH, text.length()));
+        // The user can edit the file and choose an id with private data. Such a server gets a label made from it.
+        String label = GENERATED_ID.matcher(text).matches() ? text
+                : UUID.nameUUIDFromBytes(text.getBytes(StandardCharsets.UTF_8)).toString();
+        return "Server " + label.substring(0, LOGGED_ID_LENGTH);
     }
 
     public Path directoryPath() {

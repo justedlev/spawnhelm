@@ -19,7 +19,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Properties;
-import java.util.TreeSet;
 import java.util.function.Function;
 
 /**
@@ -152,12 +151,17 @@ public record Configuration(
         }
 
         private Configuration configuration() {
-            new TreeSet<>(custom.stringPropertyNames()).stream()
-                    .filter(key -> !DEFAULTS.containsKey(key))
-                    .map(key -> key.equals(REMOVED)
-                            ? REMOVED + " has no effect anymore, use logging.history-days and logging.total-size-mb"
-                            : "unknown setting " + key)
-                    .forEach(problem -> problems.add(FILE + ": " + problem));
+            if (custom.containsKey(REMOVED)) {
+                problems.add(FILE + ": " + REMOVED
+                        + " has no effect anymore, use logging.history-days and logging.total-size-mb");
+            }
+            // The names are not reported, because a line without a separator becomes a name with everything in it.
+            long unknown = custom.stringPropertyNames().stream()
+                    .filter(key -> !DEFAULTS.containsKey(key) && !key.equals(REMOVED))
+                    .count();
+            if (unknown > 0) {
+                problems.add(FILE + ": " + unknown + (unknown == 1 ? " unknown setting" : " unknown settings"));
+            }
             return new Configuration(
                     address("service.mojang.url"),
                     folder("service.paper.url"),

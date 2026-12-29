@@ -8,7 +8,7 @@ import ch.qos.logback.classic.joran.JoranConfigurator;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.joran.spi.JoranException;
 import ch.qos.logback.core.rolling.RollingFileAppender;
-import ch.qos.logback.core.util.StatusPrinter2;
+import ch.qos.logback.core.status.Status;
 import io.github.justedlev.spawnhelm.Configuration;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -17,6 +17,7 @@ import org.slf4j.LoggerFactory;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.Objects;
 
 /**
  * Starts the log. {@code logback.xml} contains the pattern of the lines and the output to the standard error stream.
@@ -78,8 +79,7 @@ public final class LogSystem {
             archives.tidyInBackground();
         } else {
             // The application works without the file, and the messages still go to the standard error stream.
-            LOG.warn("The log file cannot be written");
-            printProblems(context);
+            LOG.warn("The log file cannot be written", reason(context));
         }
     }
 
@@ -106,11 +106,14 @@ public final class LogSystem {
     }
 
     /**
-     * Logback only collects its own problems, such as the reason why a file cannot be opened.
+     * Logback only collects its own problems, such as the reason why a file cannot be opened. Its messages contain the
+     * path, so only the error is used, or null if there is none.
      */
-    private static void printProblems(LoggerContext context) {
-        StatusPrinter2 printer = new StatusPrinter2();
-        printer.setPrintStream(System.err);
-        printer.printInCaseOfErrorsOrWarnings(context);
+    private static Throwable reason(LoggerContext context) {
+        return context.getStatusManager().getCopyOfStatusList().stream()
+                .map(Status::getThrowable)
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElse(null);
     }
 }
