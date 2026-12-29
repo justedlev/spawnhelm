@@ -9,6 +9,7 @@ import io.github.justedlev.spawnhelm.model.Theme;
 import io.github.justedlev.spawnhelm.server.FakeServer;
 import io.github.justedlev.spawnhelm.server.Server;
 import io.github.justedlev.spawnhelm.server.ServerManager;
+import io.github.justedlev.spawnhelm.server.Workers;
 import javafx.application.ColorScheme;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.event.Event;
@@ -34,13 +35,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.Executors;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * Exports and imports servers in the dialogs.
@@ -52,6 +53,9 @@ class TransferDialogTest {
     @TempDir
     Path temporary;
 
+    private final Background background = new Background(
+            new Workers(Workers.LIGHT, new Workers.Limits(1, 1))
+    );
     private ServerManager manager;
     private Server server;
     private TransferDialog<?> dialog;
@@ -82,7 +86,7 @@ class TransferDialogTest {
         return new UiContext(
                 defaults.downloads(), defaults.servers(), defaults.folderTimeout(), manager,
                 temporary.resolve("servers"), null, null,
-                new Background(Executors.newVirtualThreadPerTaskExecutor()), texts,
+                background, texts,
                 new Dialogs(null, texts, themes), address -> {
         }, language -> {
         }, Map.of(), shortcuts -> {
@@ -228,11 +232,7 @@ class TransferDialogTest {
         if (withButton) {
             press(ButtonBar.ButtonData.CANCEL_CLOSE);
         } else {
-            TestWindow.onInterface(() -> {
-                Window window = dialog.getDialogPane().getScene().getWindow();
-                Event.fireEvent(window, new WindowEvent(window, WindowEvent.WINDOW_CLOSE_REQUEST));
-                return null;
-            });
+            closeWindow();
         }
         assertEquals(new Texts("en").get("transfer.canceling"), TestWindow.onInterface(this::status));
         assertTrue(TestWindow.onInterface(controlled::isShowing));
@@ -258,6 +258,97 @@ class TransferDialogTest {
         canceled.countDown();
         TestWindow.awaitTrue("The dialog is still open", () -> !controlled.isShowing());
         assertEquals("done", controlled.getResult());
+    }
+
+    /**
+     * Nothing has begun, so the user does not have to wait for the other work.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void waitingWorkIsCanceledAtOnce(boolean withButton) throws Exception {
+        CountDownLatch finish = new CountDownLatch(1);
+        occupy(finish);
+        try {
+            ControlledDialog controlled = show(() -> new ControlledDialog(
+                    context(new Texts("en")), progress -> fail("Must not run")
+            ));
+            press(ButtonBar.ButtonData.OK_DONE);
+            assertEquals(new Texts("en").get("work.waiting"), TestWindow.onInterface(this::status));
+            if (withButton) {
+                press(ButtonBar.ButtonData.CANCEL_CLOSE);
+            } else {
+                closeWindow();
+            }
+            assertFalse(TestWindow.onInterface(controlled::isShowing));
+            assertNull(controlled.getResult());
+        } finally {
+            finish.countDown();
+        }
+    }
+
+    @Test
+    void waitingWorkBeginsByItself() throws Exception {
+        CountDownLatch finish = new CountDownLatch(1);
+        CountDownLatch end = new CountDownLatch(1);
+        occupy(finish);
+        ControlledDialog controlled = show(() -> new ControlledDialog(
+                context(new Texts("en")), progress -> {
+            end.await();
+            return "done";
+        }
+        ));
+        press(ButtonBar.ButtonData.OK_DONE);
+        finish.countDown();
+        TestWindow.awaitTrue("The beginning is not shown", () -> status().equals("Working"));
+        end.countDown();
+        TestWindow.awaitTrue("The dialog is still open", () -> !controlled.isShowing());
+        assertEquals("done", controlled.getResult());
+    }
+
+    @Test
+    void tooMuchWaitingWorkCanBeRepeated() throws Exception {
+        CountDownLatch finish = new CountDownLatch(1);
+        occupy(finish);
+        Background.Task<?> waiting = occupy(finish);
+        ControlledDialog controlled = show(() -> new ControlledDialog(
+                context(new Texts("en")), progress -> "done"
+        ));
+        press(ButtonBar.ButtonData.OK_DONE);
+        TestWindow.awaitTrue(
+                "The refusal is not shown", () -> status().equals(new Texts("en").get("error.background.full"))
+        );
+        finish.countDown();
+        waiting.get();
+        press(ButtonBar.ButtonData.OK_DONE);
+        TestWindow.awaitTrue("The dialog is still open", () -> !controlled.isShowing());
+        assertEquals("done", controlled.getResult());
+    }
+
+    /**
+     * Takes the only place for heavy work, or waits for it. Returns when the queue does not change anymore.
+     */
+    private Background.Task<?> occupy(CountDownLatch finish) throws Exception {
+        CountDownLatch begun = new CountDownLatch(1);
+        Background.Task<?> task = TestWindow.onInterface(() -> background.runHeavy(
+                () -> {
+                    begun.countDown();
+                    finish.await();
+                    return null;
+                }, waiting -> begun.countDown(), result -> {
+                }, error -> {
+                }, () -> {
+                }
+        ));
+        begun.await();
+        return task;
+    }
+
+    private void closeWindow() throws Exception {
+        TestWindow.onInterface(() -> {
+            Window window = dialog.getDialogPane().getScene().getWindow();
+            Event.fireEvent(window, new WindowEvent(window, WindowEvent.WINDOW_CLOSE_REQUEST));
+            return null;
+        });
     }
 
     private static final class ControlledDialog extends TransferDialog<String> {

@@ -317,8 +317,11 @@ final class ClientModsDialog extends Dialog<Void> {
         setBusy(true);
         status.setText(texts.get("mods.copying"));
         // Not cancelled when the dialog is closed: the copy ends by itself, and its result is still shown.
-        context.background().run(
-                () -> ModCopy.copy(server, files), result -> {
+        context.background().runHeavy(
+                () -> ModCopy.copy(server, files), waiting -> {
+                    progress.setVisible(!waiting);
+                    status.setText(texts.get(waiting ? "work.waiting" : "mods.copying"));
+                }, result -> {
                     close();
                     String message = texts.get("mods.copied", result.copied().size());
                     String text = result.skipped().isEmpty() ? message : message + "\n\n"
@@ -332,6 +335,8 @@ final class ClientModsDialog extends Dialog<Void> {
                     setBusy(false);
                     updatePlan();
                     context.dialogs().error(error);
+                }, () -> {
+                    // Never canceled.
                 }
         );
     }

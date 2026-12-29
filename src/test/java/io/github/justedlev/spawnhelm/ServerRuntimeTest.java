@@ -10,6 +10,7 @@ import io.github.justedlev.spawnhelm.model.ServerProfile;
 import io.github.justedlev.spawnhelm.server.FakeServer;
 import io.github.justedlev.spawnhelm.server.Server;
 import io.github.justedlev.spawnhelm.server.ServerState;
+import io.github.justedlev.spawnhelm.server.Workers;
 import io.github.justedlev.spawnhelm.server.WorldBackup;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -27,11 +28,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -98,7 +102,7 @@ class ServerRuntimeTest {
         try {
             start(new ServerRuntime.Limits(LONG, LONG, SHORT, LONG));
             Path folder = directory.resolve("new server");
-            Future<?> download = runtime.workers().submit(() -> runtime.catalog().download(
+            Future<?> download = work(() -> runtime.catalog().download(
                     new ServerSource.Version("test", true, address.resolve("details.json")), folder,
                     share -> received.countDown()
             ));
@@ -122,9 +126,10 @@ class ServerRuntimeTest {
     void waitsOnlyShortlyForWorkThatIgnoresInterruption() throws Exception {
         start(new ServerRuntime.Limits(LONG, LONG, SHORT, SHORT));
         CountDownLatch begun = new CountDownLatch(1);
-        runtime.workers().submit(() -> {
+        work(() -> {
             begun.countDown();
             awaitFinish();
+            return null;
         });
         begun.await();
         CompletableFuture.runAsync(runtime::close).get(15, TimeUnit.SECONDS);
@@ -136,7 +141,7 @@ class ServerRuntimeTest {
     void shortWriteFinishesWithoutInterruption() throws Exception {
         start(new ServerRuntime.Limits(LONG, LONG, LONG, LONG));
         CountDownLatch begun = new CountDownLatch(1);
-        Future<String> write = runtime.workers().submit(() -> {
+        Future<String> write = work(() -> {
             begun.countDown();
             // How long the disk needs. An interruption would end it with an exception.
             Thread.sleep(500);
@@ -156,7 +161,7 @@ class ServerRuntimeTest {
         startServer(running);
         CountDownLatch begun = new CountDownLatch(1);
         // Stands in for a restore. An interruption would end it with an exception.
-        Future<String> work = runtime.workers().submit(() -> restored.whileStopped(() -> {
+        Future<String> work = work(() -> restored.whileStopped(() -> {
             begun.countDown();
             finish.await();
             return "restored";
@@ -185,7 +190,7 @@ class ServerRuntimeTest {
         Server server = add("server");
         startServer(server);
         server.process().send("ignore saves");
-        Future<Path> backup = runtime.workers().submit(() -> WorldBackup.create(server));
+        Future<Path> backup = work(() -> WorldBackup.create(server));
         await(() -> log(server).contains("> save-all flush"));
         CompletableFuture<Void> closed = CompletableFuture.runAsync(runtime::close);
         await(() -> runtime.manager().closing());
@@ -267,7 +272,7 @@ class ServerRuntimeTest {
         Server restored = add("restored");
         startServer(running);
         CountDownLatch begun = new CountDownLatch(1);
-        Future<String> work = runtime.workers().submit(() -> restored.whileStopped(() -> {
+        Future<String> work = work(() -> restored.whileStopped(() -> {
             begun.countDown();
             finish.await();
             return "restored";
@@ -278,6 +283,35 @@ class ServerRuntimeTest {
         assertTrue(log(running).contains("> stop"));
         finish.countDown();
         assertEquals("restored", work.get());
+    }
+
+    /**
+     * Otherwise, a waiting restore could begin while the servers stop.
+     */
+    @Test
+    void waitingHeavyWorkNeverBeginsAfterShutdownHasBegun() throws Exception {
+        start(new ServerRuntime.Limits(LONG, LONG, SHORT, LONG));
+        Server server = add("server");
+        CountDownLatch begun = new CountDownLatch(Workers.HEAVY.places());
+        List<Future<String>> running = IntStream.range(0, Workers.HEAVY.places())
+                .mapToObj(i -> work(() -> {
+                    begun.countDown();
+                    finish.await();
+                    return "done";
+                }))
+                .toList();
+        begun.await();
+        Future<String> waiting = work(() -> server.whileStopped(() -> "restored"));
+        runtime.requestStop();
+        assertTrue(waiting.isCancelled());
+        finish.countDown();
+        runtime.close();
+        for (Future<String> task : running) {
+            assertEquals("done", task.get());
+        }
+        assertFalse(server.isBusy());
+        assertTrue(runtime.workers().isTerminated());
+        assertFalse(isReserved());
     }
 
     /**
@@ -362,6 +396,12 @@ class ServerRuntimeTest {
     private void start(ServerRuntime.Limits limits) throws Exception {
         create(limits);
         runtime.start();
+    }
+
+    private <T> Future<T> work(Callable<T> work) {
+        FutureTask<T> task = new FutureTask<>(work);
+        runtime.workers().runHeavy(task);
+        return task;
     }
 
     private AppStorage storage() {

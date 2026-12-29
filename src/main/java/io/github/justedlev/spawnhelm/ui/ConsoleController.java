@@ -245,6 +245,13 @@ public class ConsoleController {
         scroll.toEnd();
     }
 
+    /**
+     * Stops reading for this view.
+     */
+    void dispose() {
+        logsExist.refresh(null, false);
+    }
+
     void refresh() {
         ConsoleLog.Chunk chunk = server.process().log().readSince(position);
         if (!chunk.lines().isEmpty()) {

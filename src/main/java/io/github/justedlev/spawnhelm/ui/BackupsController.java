@@ -1,5 +1,6 @@
 package io.github.justedlev.spawnhelm.ui;
 
+import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.files.Backups;
 import io.github.justedlev.spawnhelm.files.Backups.Backup;
 import io.github.justedlev.spawnhelm.files.Backups.Kind;
@@ -30,14 +31,17 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.DayOfWeek;
+import java.time.Instant;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
 import java.time.format.TextStyle;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.function.Consumer;
@@ -67,6 +71,10 @@ public class BackupsController {
     private final Map<DayOfWeek, CheckBox> dayBoxes = new EnumMap<>(DayOfWeek.class);
     private Server server;
     private int refreshes;
+    /**
+     * Servers with work that waits for its turn. They are not reserved yet, so they do not seem to be busy.
+     */
+    private final Set<Server> waitingServers = new HashSet<>();
     private boolean loading;
     private AutomaticBackups.Result shownResult;
     /**
@@ -212,7 +220,7 @@ public class BackupsController {
     void show(Server newServer) {
         server = newServer;
         automaticPossible = true;
-        status.setText("");
+        status.setText(waitingServers.contains(server) ? texts.get("work.waiting") : "");
         showSchedule();
         showResult(server.automaticBackups().result());
         // Measuring can take a while, and the backups of another server must not stay in the list meanwhile.
@@ -314,7 +322,18 @@ public class BackupsController {
         }).orElse("");
     }
 
+    /**
+     * Ignores this view from now on. Work with backups goes on, and its errors are still shown.
+     */
+    void dispose() {
+        refreshes++;
+        server = null;
+    }
+
     void refreshState() {
+        if (server == null) {
+            return;
+        }
         AutomaticBackups automatic = server.automaticBackups();
         AutomaticBackups.Result result = automatic.result();
         if (result != shownResult) {
@@ -322,7 +341,7 @@ public class BackupsController {
             refresh();
         }
         next.setText(describeNext(automatic));
-        boolean working = server.isBusy();
+        boolean working = server.isBusy() || waitingServers.contains(server);
         createButton.setDisable(working);
         Backup selected = backups.getSelectionModel().getSelectedItem();
         restoreButton.setDisable(working || server.process().state().isActive()
@@ -362,12 +381,29 @@ public class BackupsController {
             confirmOverwriting(target, backup);
         } else {
             run(
-                    target, "backups.restoring", () -> {
-                        WorldBackup.restore(target, backup.file());
-                        return null;
-                    }, result -> texts.get("backups.restored")
+                    target, "backups.restoring", unchanged(
+                            target, () -> {
+                                WorldBackup.restore(target, backup.file());
+                                return null;
+                            }
+                    ), result -> texts.get("backups.restored")
             );
         }
+    }
+
+    /**
+     * Refuses work that waited while the server was started or got another folder, because the user has agreed to
+     * replace an older world. A server that is still running refuses it by itself.
+     */
+    private static <T> Callable<T> unchanged(Server target, Callable<T> work) {
+        Optional<Instant> start = target.process().lastStart();
+        Path directory = target.profile().directoryPath();
+        return () -> {
+            if (!target.process().lastStart().equals(start) || !target.profile().directoryPath().equals(directory)) {
+                throw new UserException("error.backup.changed");
+            }
+            return work.call();
+        };
     }
 
     private RadioButton choice(String id, String key, ToggleGroup group) {
@@ -388,7 +424,9 @@ public class BackupsController {
                         run(
                                 target,
                                 "backups.restoring",
-                                () -> WorldBackup.restoreAndDeleteCurrent(target, backup.file()),
+                                unchanged(
+                                        target, () -> WorldBackup.restoreAndDeleteCurrent(target, backup.file())
+                                ),
                                 left -> texts.get(left.isEmpty() ? "backups.overwritten" : "backups.overwritten.partly"),
                                 left -> {
                                     if (!left.isEmpty()) {
@@ -437,9 +475,9 @@ public class BackupsController {
             Consumer<T> next
     ) {
         status.setText(texts.get(progressKey));
-        refreshState();
-        context.background().run(
+        context.background().runHeavy(
                 work,
+                waiting -> showWaiting(target, waiting, progressKey),
                 result -> {
                     finish(target, message.apply(result));
                     next.accept(result);
@@ -447,8 +485,24 @@ public class BackupsController {
                 error -> {
                     finish(target, "");
                     context.dialogs().error(error);
+                },
+                () -> {
+                    // Never canceled, because an interruption could damage a world.
                 }
         );
+        refreshState();
+    }
+
+    private void showWaiting(Server target, boolean waiting, String progressKey) {
+        if (waiting) {
+            waitingServers.add(target);
+        } else {
+            waitingServers.remove(target);
+        }
+        if (server == target) {
+            status.setText(texts.get(waiting ? "work.waiting" : progressKey));
+            refreshState();
+        }
     }
 
     private void finish(Server target, String message) {

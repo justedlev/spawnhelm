@@ -178,15 +178,24 @@ final class NewServerDialog extends Dialog<ServerProfile> {
         progress.setProgress(0);
         ServerSource source = source();
         ServerType selectedType = type.getValue();
-        work = context.background().run(
+        work = context.background().runHeavy(
                 () -> {
                     Download download = source.download(selected, directory, new DownloadProgress());
                     LOG.info("Created the files of a new " + selectedType + " server, Minecraft " + selected.id());
                     return download;
                 },
+                this::showWaiting,
                 download -> finish(serverName, download),
-                this::fail
+                this::fail,
+                () -> {
+                    // Only closing the dialog cancels it.
+                }
         );
+    }
+
+    private void showWaiting(boolean waiting) {
+        progress.setVisible(!waiting);
+        status.setText(texts.get(waiting ? "work.waiting" : "create.downloading"));
     }
 
     private Path directory(String serverName, Version selected) throws UserException, IOException {
@@ -209,10 +218,6 @@ final class NewServerDialog extends Dialog<ServerProfile> {
     }
 
     private void fail(Throwable error) {
-        if (work.isCancelled()) {
-            // The dialog was closed, which interrupts the download or the installation. This is not an error to log.
-            return;
-        }
         setBusy(false, texts.describe(error));
         // The button repeats the step that failed: loading the versions or downloading the server.
         createButton.setText(texts.get("create.retry"));

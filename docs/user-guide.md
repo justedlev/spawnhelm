@@ -500,6 +500,15 @@ need the world: a `before-restore-...` folder may contain its only copy.
 
 All backups are on the same disk as the server, so copy important ones to another disk.
 
+### Work that waits
+
+Spawnhelm does at most four large tasks at the same time, because more would only slow each other down. These are
+backups that you make, restore, or delete, exports, imports, new servers, and changes of mods. If you begin more, a
+message says that the work is waiting, and it begins by itself. Automatic backups do not wait.
+
+If you start a server while its restore is waiting, nothing is replaced, and a message asks you to restore the backup
+again. If you close Spawnhelm, work that is still waiting does not begin.
+
 ### Automatic backups
 
 Automatic backups are off until you choose under **Automatic backups** when they are made:

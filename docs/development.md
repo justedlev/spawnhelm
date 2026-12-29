@@ -41,7 +41,7 @@ All packages are inside `io.github.justedlev.spawnhelm`:
 |---|---|
 | The package itself | The start and end of the application with `Startup` and `ServerRuntime`, `Configuration`, and `UserException` |
 | `model` | `ServerProfile`: the saved settings of a server and their validation. `Arguments` splits custom arguments, and `NeoForgeVersion` derives the Minecraft version of NeoForge |
-| `server` | Server processes, log parsing, the list of servers, backups of running servers, exporting and importing servers, and creating them from a client |
+| `server` | Server processes, log parsing, the list of servers, the threads for slow work, backups of running servers, exporting and importing servers, and creating them from a client |
 | `files` | Reading and writing files: application data, `server.properties`, `eula.txt`, scripts, backups, exported servers, and deleting a server |
 | `download` | Version lists, server downloads, and running the installers of Quilt, Forge, and NeoForge |
 | `mods.catalog` | Finding mods on Modrinth, installing them on a server, and copying them to a client |
@@ -139,7 +139,7 @@ for archives, and the `User-Agent`.
 ## Start and end of the application
 
 `ServerRuntime` owns everything of one run that does not need a window: `Startup` with the lock of the data and the log
-files, the list of servers, the automatic backups, `UsageMonitor`, and the threads of `Background`. It does not use
+files, the list of servers, the automatic backups, `UsageMonitor`, and the `Workers` of `Background`. It does not use
 JavaFX, so tests create and close it without a window. `SpawnhelmApplication` owns the window, and replaces its content
 when the language changes. The runtime stays the same, so servers keep running and `UsageHistory` is kept.
 
@@ -154,8 +154,8 @@ can lose changes of the world.
 
 **Shutdown.** It runs at every end, also if something else has ended JavaFX, in this order:
 
-1. Refuse new work in the background, new work with servers, and automatic backups. This waits until a list that is
-   being saved is complete.
+1. Refuse new work in the background, new work with servers, and automatic backups. Heavy work that still waits for its
+   turn is canceled. This waits until a list that is being saved is complete.
 2. Ask the servers to stop that are not being backed up. Wait for backups, restores, deletions, and all other work that
    has reserved a server, and ask each server to stop after its backup. After 4 minutes, ask all of them to stop, which
    discards unfinished backups.
@@ -333,9 +333,46 @@ open at a time.
 Ticks per second (TPS) and the time per tick (MSPT) are missing on purpose. Only commands such as `tps` or `tick query`
 tell them, and servers write each answer to the console and to `logs/latest.log`. Asking regularly would fill both.
 
-**Slow work.** Downloads and backups run through `Background`, which returns results on the JavaFX thread. Its threads
-belong to `ServerRuntime`. Once the [shutdown](#start-and-end-of-the-application) has begun, new work is ignored, and
-nothing is reported to the window anymore.
+**Slow work.** Everything slow runs through `Background`, which returns results on the JavaFX thread. Its threads are
+`Workers`, which belong to `ServerRuntime`. Choose the method for new work:
+
+| Method | At once | Can wait | Used for |
+|---|---|---|---|
+| `runHeavy` | 4 | 100 | Creating, restoring, and deleting backups, exports, imports, new servers with their installers, and changes of mods |
+| `run` | 32 | 1000 | Everything else: reading for the window, requests to services, saving a console, deleting servers, and the check for automatic backups |
+
+- **Limits.** Heavy work shares one disk and one connection, so more at once would only make each task slower. Four let
+  small tasks pass a large one, and a download that hangs does not stop the others. The limits are constants in
+  `Workers`, because users have no reason to change them.
+- **Light work never waits for heavy work.** It has its own threads. In practice it has no limit: each view reads only a
+  few things at once. The limit is for drives that do not answer, because each reading of them can keep a thread.
+- **Automatic backups are light on purpose.** `BackupScheduler` makes one at a time, so at most one is added to the
+  heavy work. It is called every 10 seconds, so its calls would otherwise fill the queue.
+- **Waiting.** Work above the limit waits in its order. It has not reserved its server and must not look like it is
+  running, so show `work.waiting` until it begins. What the user has agreed to can be outdated by then: `BackupsController`
+  refuses a restore if the server was started meanwhile.
+- **Full queue.** The work fails with `error.background.full`. This takes more than 100 waiting tasks, which users begin
+  one by one, so it does not happen in ordinary use. Work never runs on the thread that has submitted it.
+- **No deadlocks.** Work must never wait for other work in `Background`. Begin the next step in the action for the result.
+
+Exactly one action follows on the JavaFX thread:
+
+| The work | What runs |
+|---|---|
+| Succeeds | The action for the result |
+| Fails, also with an `Error`, or is refused because the queue is full | The action for the error |
+| Is canceled while it waits | The action for the cancellation. The work never begins |
+| Is canceled while it runs, or before its result has arrived | The action for the cancellation, once the work has ended |
+| Is given or ends after the [shutdown](#start-and-end-of-the-application) has begun | None, because the window closes |
+
+`Task.cancel` interrupts the thread, so use it only for work that undoes its changes then. `Task.cancelWaiting` never
+interrupts. The threads clear the interrupt status before the next work, so an interruption cannot reach it.
+
+`MainController.dispose` cancels the reading of a window that is replaced after a change of the language. What the user
+has begun goes on, and its errors are still shown.
+
+The threads are platform threads. There are only a few, and virtual threads would need the same limits. Reading files
+and compressing also keep the threads that carry virtual ones busy, so heavy work could hold up light work again.
 
 **Server sources.** Each service that provides servers has its own class, which implements `ServerSource`:
 

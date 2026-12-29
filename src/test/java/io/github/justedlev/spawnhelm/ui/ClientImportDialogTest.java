@@ -12,6 +12,7 @@ import io.github.justedlev.spawnhelm.files.PropertiesFile;
 import io.github.justedlev.spawnhelm.model.Theme;
 import io.github.justedlev.spawnhelm.mods.local.TestMods;
 import io.github.justedlev.spawnhelm.server.ServerManager;
+import io.github.justedlev.spawnhelm.server.Workers;
 import io.github.justedlev.spawnhelm.worlds.TestWorlds;
 import io.github.palexdev.materialfx.controls.MFXTextField;
 import io.github.palexdev.materialfx.controls.MFXToggleButton;
@@ -40,7 +41,6 @@ import java.time.Duration;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.Executors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -134,7 +134,7 @@ class ClientImportDialogTest {
             dialog = new ClientImportDialog(new UiContext(
                     downloads, defaults.servers(), defaults.folderTimeout(), manager,
                     temporary.resolve("servers"), new VersionCatalog(downloads), null,
-                    new Background(Executors.newVirtualThreadPerTaskExecutor()), texts,
+                    new Background(new Workers()), texts,
                     new Dialogs(null, texts, themes), address -> {
             }, language -> {
             }, Map.of(), shortcuts -> {

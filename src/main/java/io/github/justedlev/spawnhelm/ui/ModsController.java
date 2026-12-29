@@ -35,7 +35,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Future;
-import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
@@ -52,7 +51,6 @@ public class ModsController {
     private Future<?> work;
     private boolean idle = true;
     private boolean changing;
-    private Runnable onCancel;
     private File lastClientFolder;
 
     @FXML
@@ -136,6 +134,9 @@ public class ModsController {
     }
 
     void refreshState() {
+        if (server == null) {
+            return;
+        }
         boolean active = server.process().state().isActive();
         boolean blocked = !idle || overview == null || active || server.isBusy();
         // Without the catalog, an installed mod could be added a second time.
@@ -307,79 +308,71 @@ public class ModsController {
         );
     }
 
-    private <T> void change(String messageKey, Callable<T> change, Consumer<T> onSuccess) {
+    <T> void change(String messageKey, Callable<T> change, Consumer<T> onSuccess) {
         Server target = server;
-        boolean[] cancelled = new boolean[1];
-        onCancel = () -> cancelled[0] = true;
-        start(
-                messageKey, change, (result, current) -> {
-                    changed(target, current);
-                    onSuccess.accept(result);
-                }, (error, current) -> {
-                    changed(target, current);
-                    if (!cancelled[0]) {
-                        context.dialogs().error(error);
-                    }
-                }
-        );
+        begin(messageKey);
         changing = true;
-    }
-
-    private void changed(Server target, boolean current) {
-        // After a cancellation, or if another server was shown meanwhile, the task is not the current one.
-        if (current || server == target && idle && loaded) {
-            reload();
-        }
-    }
-
-    /**
-     * Runs a task that only reads. Its result is ignored after a cancellation.
-     */
-    private <T> void run(String messageKey, Callable<T> task, Consumer<T> onSuccess, Consumer<Throwable> onError) {
-        start(
-                messageKey, task, (result, current) -> {
-                    if (current) {
-                        onSuccess.accept(result);
-                    }
-                }, (error, current) -> {
-                    if (current) {
-                        onError.accept(error);
-                    }
-                }
-        );
-    }
-
-    private <T> void start(
-            String messageKey, Callable<T> task, BiConsumer<T, Boolean> onSuccess,
-            BiConsumer<Throwable, Boolean> onError
-    ) {
-        idle = false;
-        status.setText(texts.get(messageKey));
-        progress.setProgress(MFXProgressBar.INDETERMINATE_PROGRESS);
-        progressRow.setVisible(true);
         Future<?>[] started = new Future<?>[1];
-        started[0] = context.background().run(
-                task, result -> end(started[0], result, onSuccess),
-                error -> end(started[0], error, onError)
+        started[0] = context.background().runHeavy(
+                change, waiting -> {
+                    // It has to wait before it is the current one, and can begin after another server was shown.
+                    if (waiting || work == started[0]) {
+                        status.setText(texts.get(waiting ? "work.waiting" : messageKey));
+                    }
+                }, result -> {
+                    changed(target, started[0]);
+                    onSuccess.accept(result);
+                }, error -> {
+                    changed(target, started[0]);
+                    context.dialogs().error(error);
+                }, () -> changed(target, started[0])
         );
         work = started[0];
         refreshState();
     }
 
-    private <T> void end(Future<?> ended, T result, BiConsumer<T, Boolean> handler) {
+    private void changed(Server target, Future<?> ended) {
         boolean current = work == ended;
         if (current) {
             finish();
         }
-        handler.accept(result, current);
+        // After a cancellation, or if another server was shown meanwhile, the task is not the current one.
+        if (current || server == target && idle && loaded) {
+            reload();
+        }
         refreshState();
+    }
+
+    /**
+     * Runs a task that only reads. Nothing follows after a cancellation.
+     */
+    private <T> void run(String messageKey, Callable<T> task, Consumer<T> onSuccess, Consumer<Throwable> onError) {
+        begin(messageKey);
+        work = context.background().run(
+                task, result -> {
+                    finish();
+                    onSuccess.accept(result);
+                    refreshState();
+                }, error -> {
+                    finish();
+                    onError.accept(error);
+                    refreshState();
+                }
+        );
+        refreshState();
+    }
+
+    private void begin(String messageKey) {
+        idle = false;
+        status.setText(texts.get(messageKey));
+        progress.setProgress(MFXProgressBar.INDETERMINATE_PROGRESS);
+        progressRow.setVisible(true);
     }
 
     private void finish() {
         work = null;
         idle = true;
         changing = false;
-        onCancel = null;
         status.setText("");
         progressRow.setVisible(false);
     }
@@ -388,15 +381,24 @@ public class ModsController {
     void cancel() {
         if (work != null) {
             work.cancel(true);
-            if (onCancel != null) {
-                onCancel.run();
-            }
             finish();
             loaded = overview != null;
             if (!loaded) {
                 showNotice(texts.get("catalog.cancelled"));
             }
         }
+    }
+
+    /**
+     * Stops reading, and ignores this view from now on. Mods that are being changed go on, and their errors are still
+     * shown.
+     */
+    void dispose() {
+        if (!changing) {
+            cancel();
+        }
+        finish();
+        server = null;
     }
 
     private void showNotice(String text) {

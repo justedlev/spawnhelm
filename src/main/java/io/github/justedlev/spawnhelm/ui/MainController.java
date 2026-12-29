@@ -358,6 +358,10 @@ public class MainController {
      */
     public void dispose() {
         refresh.stop();
+        overviewController.refresh(null, false);
+        consoleController.dispose();
+        backupsController.dispose();
+        modsController.dispose();
     }
 
     @FXML

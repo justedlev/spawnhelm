@@ -7,15 +7,13 @@ import io.github.justedlev.spawnhelm.mods.catalog.ServerMods;
 import io.github.justedlev.spawnhelm.server.BackupScheduler;
 import io.github.justedlev.spawnhelm.server.ServerManager;
 import io.github.justedlev.spawnhelm.server.UsageMonitor;
+import io.github.justedlev.spawnhelm.server.Workers;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -54,12 +52,10 @@ final class ServerRuntime implements AutoCloseable {
     private final Startup startup;
     private final Limits limits;
     /**
-     * Runs slow work of the window. Its threads never keep the process running.
+     * Runs slow work of the window.
      */
     @Getter
-    private final ExecutorService workers = Executors.newCachedThreadPool(
-            Thread.ofPlatform().daemon().name("background").factory()
-    );
+    private final Workers workers = new Workers();
     @Getter
     private final VersionCatalog catalog;
     @Getter
@@ -235,11 +231,11 @@ final class ServerRuntime implements AutoCloseable {
         if (usage != null) {
             usage.close();
         }
-        if (workers.awaitTermination(limits.writes().toNanos(), TimeUnit.NANOSECONDS)) {
+        if (workers.awaitTermination(limits.writes())) {
             return true;
         }
         workers.shutdownNow();
-        return workers.awaitTermination(limits.reads().toNanos(), TimeUnit.NANOSECONDS);
+        return workers.awaitTermination(limits.reads());
     }
 
     private boolean await(Duration limit, BooleanSupplier condition) throws InterruptedException {

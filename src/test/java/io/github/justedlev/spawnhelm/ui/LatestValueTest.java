@@ -5,6 +5,7 @@ import io.github.justedlev.spawnhelm.files.AppStorage;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
 import io.github.justedlev.spawnhelm.server.Server;
 import io.github.justedlev.spawnhelm.server.ServerManager;
+import io.github.justedlev.spawnhelm.server.Workers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -18,7 +19,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -39,7 +39,7 @@ class LatestValueTest {
      */
     private final BlockingQueue<Runnable> interfaceThread = new LinkedBlockingQueue<>();
     private final Background background = new Background(
-            Executors.newVirtualThreadPerTaskExecutor(), interfaceThread::add
+            new Workers(), interfaceThread::add
     );
     private final AtomicInteger readings = new AtomicInteger();
     private Server first;

@@ -11,6 +11,7 @@ import io.github.justedlev.spawnhelm.model.Theme;
 import io.github.justedlev.spawnhelm.mods.local.GameSetup;
 import io.github.justedlev.spawnhelm.mods.local.Loader;
 import io.github.justedlev.spawnhelm.mods.local.ServerSetup;
+import io.github.justedlev.spawnhelm.server.Workers;
 import javafx.application.ColorScheme;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.scene.Node;
@@ -36,7 +37,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.Executors;
+import java.util.concurrent.CountDownLatch;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 
@@ -51,6 +52,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @ExtendWith(JavaFxExtension.class)
 @Timeout(180)
 class NewServerDialogTest {
+
+    private final Background background = new Background(new Workers(Workers.LIGHT, new Workers.Limits(1, 1)));
 
     @TempDir
     Path servers;
@@ -137,7 +140,7 @@ class NewServerDialogTest {
             dialog = new NewServerDialog(new UiContext(
                     downloads, defaults.servers(), defaults.folderTimeout(), null, servers,
                     new VersionCatalog(downloads), null,
-                    new Background(Executors.newVirtualThreadPerTaskExecutor()), texts,
+                    background, texts,
                     new Dialogs(null, texts, themes),
                     address -> {
                     }, language -> {
@@ -322,6 +325,59 @@ class NewServerDialogTest {
         );
         assertEquals(texts.get("create.retry"), TestWindow.onInterface(() -> createButton().getText()));
         assertEquals(List.of(), folders());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "ru"})
+    void tellsThatDownloadWaits(String language) throws Exception {
+        Texts texts = new Texts(language);
+        CountDownLatch finish = new CountDownLatch(1);
+        occupy(finish);
+        servePurpur("{'build':'7','result':'FAILURE','md5':''}");
+        create(texts, "purpur");
+        assertTrue(hasLabel(texts.get("work.waiting")::equals));
+        finish.countDown();
+        TestWindow.awaitTrue(
+                "The download has not begun",
+                () -> hasLabel(texts.get("error.download.no-build", "1.20.1")::equals)
+        );
+    }
+
+    /**
+     * Otherwise, the dialog would show its progress forever.
+     */
+    @Test
+    void showsThatTooMuchWaits() throws Exception {
+        Texts texts = new Texts("en");
+        CountDownLatch finish = new CountDownLatch(1);
+        occupy(finish);
+        occupy(finish);
+        try {
+            servePurpur("{'build':'7','result':'FAILURE','md5':''}");
+            create(texts, "purpur");
+            TestWindow.awaitTrue(
+                    "The refusal is not shown", () -> hasLabel(texts.get("error.background.full")::equals)
+            );
+            assertEquals(texts.get("create.retry"), TestWindow.onInterface(() -> createButton().getText()));
+        } finally {
+            finish.countDown();
+        }
+    }
+
+    /**
+     * Takes the only place for heavy work, or waits for it.
+     */
+    private void occupy(CountDownLatch finish) throws Exception {
+        TestWindow.onInterface(() -> background.runHeavy(
+                () -> {
+                    finish.await();
+                    return null;
+                }, waiting -> {
+                }, result -> {
+                }, error -> {
+                }, () -> {
+                }
+        ));
     }
 
     private void servePurpur(String build) {
