@@ -713,7 +713,7 @@ import servers that Spawnhelm has exported. Spawnhelm can import those from Spaw
 | Data | Installed version | Portable version |
 |---|---|---|
 | List of servers, language, theme, and shortcuts | `.config/spawnhelm` in your home folder | `data` in the Spawnhelm folder |
-| Log files of Spawnhelm | `.config/spawnhelm` in your home folder | `data` in the Spawnhelm folder |
+| Log files of Spawnhelm | `.config/spawnhelm/logs` in your home folder | `data/logs` in the Spawnhelm folder |
 | New servers, unless you choose another place | `Spawnhelm` in your home folder | `servers` in the Spawnhelm folder |
 | Backups | `backups` in the folder of each server | `backups` in the folder of each server |
 | Technical settings, if you create the file | `.config/spawnhelm` in your home folder | `data` in the Spawnhelm folder |
@@ -823,6 +823,11 @@ text editor. [Where your data is](#where-your-data-is) shows the folder. Add the
 reports are public. Spawnhelm leaves out console commands, server output, player names, IP addresses, server names,
 and folders, but lines from older versions can contain folder names, which often include your user name.
 
+**If you already have a folder with the name `logs`.** Spawnhelm never writes its log to a folder that already has other
+files, or to a link. It then uses `spawnhelm-logs` next to it. An empty file with the name `.spawnhelm-logs` marks the
+folder of the log, so do not delete it while other files are there. If neither folder can be used, Spawnhelm starts
+without a log file.
+
 **Read older messages.** When `latest.log` reaches about 1 MB, Spawnhelm compresses it into an archive, such as
 `spawnhelm-2026-01-15-1.log.gz`, and starts a new file. The name shows the day on which the file was full, and a number
 that starts at 1 each day. Archives are deleted after 30 days, or earlier if all of them together are larger than 20 MB.
@@ -838,7 +843,8 @@ because Spawnhelm was closed at that moment. The next start does it. Extract arc
 keep the text, because Spawnhelm treats a file with such a name as its own once the archive is deleted.
 
 In version 1.2.1, the log files were called `spawnhelm.0.log` and `spawnhelm.1.log`, and in version 1.2.0 and earlier
-`spawnkeeper.0.log` and `spawnkeeper.1.log`. Spawnhelm no longer uses, compresses, or deletes them. If you do not
+`spawnkeeper.0.log` and `spawnkeeper.1.log`. They stay in the folder of the old version, or in `data` for the portable
+version. Spawnhelm no longer uses, compresses, or deletes them. If you do not
 need them to report a problem from before the update, you can delete them.
 
 Each line shows the time, the level, the process ID, the thread, the part of Spawnhelm, and the message:
@@ -848,7 +854,7 @@ Each line shows the time, the level, the process ID, the thread, the part of Spa
 ```
 
 A server appears as `Server` with 8 characters, for example `Server 3f2a9c1e`. To find out which one it is, search for
-these characters in `servers.json` in the same folder. The `id` of the server begins with them. If you changed the
+these characters in [`servers.json`](#where-your-data-is). The `id` of the server begins with them. If you changed the
 `id` by hand to another form, the log shows characters that are calculated from it instead.
 
 The log leaves out most of the technical details that Spawnhelm shows in its window, because they can contain a path or

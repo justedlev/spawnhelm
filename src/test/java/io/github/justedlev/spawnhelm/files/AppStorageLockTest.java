@@ -124,7 +124,7 @@ class AppStorageLockTest {
     void relativeHomeGivesAbsoluteFolders() {
         AppStorage storage = AppStorage.inHome(Path.of("target", "test-home"));
         Path home = Path.of("").toAbsolutePath().resolve("target").resolve("test-home");
-        assertEquals(home.resolve(".config/spawnhelm"), storage.logDirectory());
+        assertEquals(home.resolve(".config/spawnhelm/spawnhelm.properties"), storage.configurationFile());
         assertEquals(home.resolve("Spawnhelm"), storage.serversDirectory());
     }
 

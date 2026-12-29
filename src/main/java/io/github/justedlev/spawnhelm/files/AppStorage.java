@@ -154,10 +154,13 @@ public class AppStorage {
     }
 
     /**
-     * Where {@link LogSystem} writes its files.
+     * Returns the folder where {@link LogSystem} writes its files, and creates it if it does not exist. Call it after
+     * {@link #lock}.
+     *
+     * @throws IOException if there is no folder that belongs only to the log
      */
-    public Path logDirectory() {
-        return directory;
+    public Path prepareLogDirectory() throws IOException {
+        return LogFolder.prepare(directory);
     }
 
     /**
@@ -165,7 +168,8 @@ public class AppStorage {
      * not distinguish upper and lower case.
      */
     static boolean isDataFile(String name) {
-        return Stream.of(SERVERS, BACKUPS, SETTINGS, LOCK, Configuration.FILE).anyMatch(name::equalsIgnoreCase)
+        return Stream.of(SERVERS, BACKUPS, SETTINGS, LOCK, Configuration.FILE, LogFolder.MARK)
+                .anyMatch(name::equalsIgnoreCase)
                 || OldData.isFile(name);
     }
 

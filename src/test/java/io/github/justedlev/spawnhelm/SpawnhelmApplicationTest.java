@@ -49,7 +49,8 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 @Timeout(120)
 class SpawnhelmApplicationTest {
 
-    private static final String LOG = "latest.log";
+    private static final String LOG = "logs/latest.log";
+    private static final String DATA = ".config/spawnhelm";
 
     @TempDir
     Path home;
@@ -75,9 +76,10 @@ class SpawnhelmApplicationTest {
             Files.writeString(data.resolve("servers.json"), "[]");
             Files.writeString(data.resolve("backups.json"), "{}");
             // Full, so the next line would start a new file and delete the oldest one.
+            storage.prepareLogDirectory();
             Files.writeString(data.resolve(LOG), "x".repeat(70_000));
-            Files.writeString(data.resolve("latest.log.1"), "older");
-            Files.writeString(data.resolve("latest.log.2"), "oldest");
+            Files.writeString(data.resolve("logs/latest.log.1"), "older");
+            Files.writeString(data.resolve("logs/latest.log.2"), "oldest");
             Map<String, String> before = files(data);
 
             start(portable);
@@ -129,7 +131,7 @@ class SpawnhelmApplicationTest {
         assertEquals(ObservedCopy.WINDOW, shown());
         copy.getOutputStream().write((ObservedCopy.START + "\n").getBytes(StandardCharsets.UTF_8));
         copy.getOutputStream().flush();
-        Path log = storage.logDirectory().resolve(LOG);
+        Path log = home.resolve(DATA).resolve(LOG);
         while (!Files.readString(log).contains(": ready")) {
             assertTrue(copy.isAlive(), errors());
             Thread.sleep(50);
@@ -205,7 +207,7 @@ class SpawnhelmApplicationTest {
      * Writes the settings of the user and returns the data folder.
      */
     private static Path prepare(AppStorage storage, String language, String configuration) throws IOException {
-        Path data = Files.createDirectories(storage.logDirectory());
+        Path data = Files.createDirectories(storage.configurationFile().getParent());
         // The tests must not use the internet, for example to look for new releases.
         Files.writeString(
                 data.resolve("settings.json"), "{\"language\": \"" + language + "\", \"checkReleases\": false}"
@@ -261,9 +263,9 @@ class SpawnhelmApplicationTest {
      */
     private static Map<String, String> files(Path data) throws IOException {
         Map<String, String> files = new TreeMap<>();
-        try (Stream<Path> list = Files.list(data)) {
-            for (Path file : list.toList()) {
-                String name = file.getFileName().toString();
+        try (Stream<Path> list = Files.walk(data)) {
+            for (Path file : list.filter(Files::isRegularFile).toList()) {
+                String name = data.relativize(file).toString();
                 files.put(name, name.equals("spawnhelm.lock") ? "" : Files.readString(file));
             }
         }
@@ -274,7 +276,7 @@ class SpawnhelmApplicationTest {
     void movesDataBeforeTheLogStarts() throws Exception {
         writeOldList();
         AppStorage storage = AppStorage.inHome(home);
-        try (LogFile log = new LogFile(storage.logDirectory())) {
+        try (LogFile log = new LogFile(home.resolve(DATA).resolve("logs"))) {
             assertEquals(Optional.empty(), tryStart(storage));
             assertEquals("[]", Files.readString(home.resolve(".config/spawnhelm/servers.json")));
             assertTrue(log.read().contains(" started, Java "), log.read());
@@ -287,12 +289,12 @@ class SpawnhelmApplicationTest {
         Path current = Files.createDirectories(home.resolve(".config/spawnhelm")).resolve("servers.json");
         Files.writeString(current, "[ ]");
         AppStorage storage = AppStorage.inHome(home);
-        try (LogFile ignored = new LogFile(storage.logDirectory())) {
+        try (LogFile ignored = new LogFile(home.resolve(DATA).resolve("logs"))) {
             Path old = Files.move(home.resolve(".spawnkeeper"), home.resolve(".spawnhelm")).resolve("servers.json");
             assertEquals(Optional.of("error.data.twice"), tryStart(storage));
             assertEquals("[]", Files.readString(old));
             assertEquals("[ ]", Files.readString(current));
-            assertFalse(Files.exists(storage.logDirectory().resolve("latest.log")));
+            assertFalse(Files.exists(home.resolve(DATA).resolve("logs")));
             Files.delete(current);
             assertEquals(Optional.empty(), tryStart(storage));
             assertEquals("[]", Files.readString(current));
@@ -306,16 +308,48 @@ class SpawnhelmApplicationTest {
         Files.createDirectory(home.resolve(".spawnhelm"));
         Files.writeString(home.resolve(".spawnhelm/settings.json"), "{ }");
         AppStorage storage = AppStorage.inHome(home);
-        try (LogFile log = new LogFile(storage.logDirectory())) {
+        try (LogFile log = new LogFile(home.resolve(DATA).resolve("logs"))) {
             assertEquals(Optional.empty(), tryStart(storage));
             assertTrue(log.read().contains(": An older version has a different settings.json"), log.read());
         }
     }
 
     @Test
+    void startsWithoutLogFolder() throws Exception {
+        // Files in place of the folders fail on every system, also for administrators.
+        Path data = Files.createDirectories(home.resolve(DATA));
+        Files.writeString(data.resolve("logs"), "file");
+        Files.writeString(data.resolve("spawnhelm-logs"), "other");
+        assertEquals(Optional.empty(), tryStart(AppStorage.inHome(home)));
+        assertEquals("file", Files.readString(data.resolve("logs")));
+        assertEquals("other", Files.readString(data.resolve("spawnhelm-logs")));
+    }
+
+    /**
+     * Versions between 1.2.1 and this one were never released, but some developers have such files.
+     */
+    @Test
+    void leavesOlderLogFilesInDataFolder() throws Exception {
+        Path data = Files.createDirectories(home.resolve(DATA));
+        List<String> names = List.of(
+                "latest.log", "spawnhelm-2020-01-01-1.log", "spawnhelm-2020-01-01-2.log.gz", "spawnhelm.0.log"
+        );
+        for (String name : names) {
+            Files.writeString(data.resolve(name), name);
+        }
+        try (LogFile log = new LogFile(data.resolve("logs"))) {
+            assertEquals(Optional.empty(), tryStart(AppStorage.inHome(home)));
+            assertTrue(log.read().contains(" started, Java "), log.read());
+        }
+        for (String name : names) {
+            assertEquals(name, Files.readString(data.resolve(name)));
+        }
+    }
+
+    @Test
     void startsOnDriveWithoutLocks() throws Exception {
         AppStorage storage = UnlockableDrive.storage(home);
-        try (LogFile log = new LogFile(storage.logDirectory()); Startup startup = Startup.reserve(storage)) {
+        try (LogFile log = new LogFile(home.resolve(DATA).resolve("logs")); Startup startup = Startup.reserve(storage)) {
             startup.checkReserved();
             startup.startLog();
             assertTrue(startup.isUnprotected());
@@ -327,7 +361,7 @@ class SpawnhelmApplicationTest {
     @Test
     void failedStartLeavesLogToNextOne() throws Exception {
         AppStorage storage = AppStorage.inHome(home);
-        try (LogFile log = new LogFile(storage.logDirectory())) {
+        try (LogFile log = new LogFile(home.resolve(DATA).resolve("logs"))) {
             Startup failed = Startup.reserve(storage);
             failed.startLog();
             failed.close();

@@ -513,7 +513,7 @@ their technical message.
 **Application log.** It is set up as in Spring Boot. Classes with `@Slf4j` get the field `LOG` from Lombok. SLF4J passes
 the messages to [Logback](https://logback.qos.ch/). `logback.xml` contains the pattern of the lines and sends the
 messages to the standard error stream. Logback loads it by itself. When the data folder is locked, `LogSystem` adds
-`latest.log` in that folder, with the values of `spawnhelm.properties`. Before that, another copy may be writing the
+`latest.log` in the log folder, with the values of `spawnhelm.properties`. Before that, another copy may be writing the
 file. `LogSystem` sets the path in Java, because Logback would replace variables such as `${name}` in its own
 configuration. Logback has no shutdown hook here, so that stopping the servers at the end is still logged. Messages of
 libraries only go to the standard error stream. If the file cannot be opened, `LogSystem` logs the error that Logback
@@ -556,8 +556,16 @@ that work on Windows and Linux and that nothing else uses. When Spawnhelm begins
 add it to `AppStorage.isDataFile`, or the log could be written into it. Older files have a number after the whole name,
 such as `latest.log.1`.
 
+**Log folder.** The log files are in `logs` in the data folder. `LogFolder` uses this folder only if it was empty or
+missing, and marks it with the file `.spawnhelm-logs`. The names of the files cannot show whose folder it is, because
+Minecraft also writes `latest.log`. If something else is there, the log goes to `spawnhelm-logs` next to it. A link does
+not count as an own folder, because the lock does not protect its target. If neither folder can be used, `Startup` logs a
+warning, and the application starts without a log file. `LogArchives` lists only the log folder, and in it only names
+that it creates itself.
+
 Log files with the names from before (`spawnhelm.N.log` in version 1.2.1, and `spawnkeeper.N.log` until 1.2.0) stay
-untouched. They can still be needed to report a problem from before the update, and they do not grow any more.
+untouched. They can still be needed to report a problem from before the update, and they do not grow any more. The same applies to
+log files that a development version before 1.3.0 wrote directly to the data folder.
 
 **Export and import.** `ServerTransfer` exports a stopped server and imports it. `ServerArchive` contains the format: a
 zip file with `spawnhelm-server.json`, always first, and the folder of the server as `server/`.

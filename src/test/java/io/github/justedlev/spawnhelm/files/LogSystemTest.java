@@ -774,10 +774,4 @@ class LogSystemTest {
         // Windows can only delete the file after it is closed.
         Files.delete(directory.resolve("latest.log"));
     }
-
-    @Test
-    void portableVersionLogsToItsFolder() {
-        assertEquals(directory.resolve(".config/spawnhelm"), AppStorage.inHome(directory).logDirectory());
-        assertEquals(directory.toAbsolutePath().resolve("data"), AppStorage.portable(directory).logDirectory());
-    }
 }
