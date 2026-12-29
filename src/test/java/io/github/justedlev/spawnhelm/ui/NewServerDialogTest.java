@@ -4,6 +4,7 @@ import io.github.justedlev.spawnhelm.Configuration;
 import io.github.justedlev.spawnhelm.download.FakeInstaller;
 import io.github.justedlev.spawnhelm.download.FakeInstaller.Behavior;
 import io.github.justedlev.spawnhelm.download.FakeService;
+import io.github.justedlev.spawnhelm.download.DownloadSettings;
 import io.github.justedlev.spawnhelm.download.VersionCatalog;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
 import io.github.justedlev.spawnhelm.model.Theme;
@@ -122,14 +123,11 @@ class NewServerDialogTest {
      */
     private void create(Texts texts, String type) throws Exception {
         Configuration defaults = Configuration.defaults();
-        Configuration configuration = new Configuration(
+        DownloadSettings downloads = new DownloadSettings(
                 service.uri().resolve("manifest"), service.uri(),
                 service.uri(), service.uri(), service.uri(), service.uri(), service.uri().resolve("promotions"),
-                service.uri(), service.uri(), service.uri(), Duration.ofSeconds(30), defaults.releaseCheckTimeout(),
-                defaults.saveTimeout(), defaults.backupRetryDelay(), defaults.automaticRestarts(),
-                defaults.stableUptime(), defaults.consoleLines(), defaults.usageInterval(), defaults.folderTimeout(),
-                defaults.logFileName(), defaults.logFileSize(), defaults.logHistoryDays(), defaults.logTotalSize(),
-                defaults.logLevel()
+                service.uri(), service.uri(), service.uri(), Duration.ofSeconds(30),
+                defaults.downloads().releaseCheckTimeout()
         );
         TestWindow.onInterface(() -> {
             Themes themes = new Themes(
@@ -137,8 +135,8 @@ class NewServerDialogTest {
             }
             );
             dialog = new NewServerDialog(new UiContext(
-                    configuration, null, servers,
-                    new VersionCatalog(configuration), null,
+                    downloads, defaults.servers(), defaults.folderTimeout(), null, servers,
+                    new VersionCatalog(downloads), null,
                     new Background(Executors.newVirtualThreadPerTaskExecutor()), texts,
                     new Dialogs(null, texts, themes),
                     address -> {

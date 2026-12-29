@@ -58,7 +58,7 @@ class TransferDialogTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        manager = new ServerManager(AppStorage.inHome(temporary.resolve("home")), Configuration.defaults());
+        manager = new ServerManager(AppStorage.inHome(temporary.resolve("home")), Configuration.defaults().servers());
         Path folder = Files.createDirectory(temporary.resolve("First"));
         server = manager.add(ServerProfile.create("First", FakeServer.createJar(folder)));
     }
@@ -78,8 +78,10 @@ class TransferDialogTest {
                 Theme.DARK, new SimpleObjectProperty<>(ColorScheme.DARK), theme -> {
         }
         );
+        Configuration defaults = Configuration.defaults();
         return new UiContext(
-                Configuration.defaults(), manager, temporary.resolve("servers"), null, null,
+                defaults.downloads(), defaults.servers(), defaults.folderTimeout(), manager,
+                temporary.resolve("servers"), null, null,
                 new Background(Executors.newVirtualThreadPerTaskExecutor()), texts,
                 new Dialogs(null, texts, themes), address -> {
         }, language -> {

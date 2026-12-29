@@ -515,7 +515,7 @@ public class MainController {
         Path folder = selected().profile().directoryPath();
         context.background().run(
                 () -> {
-                    FolderOpener.open(folder, context.configuration().folderTimeout());
+                    FolderOpener.open(folder, context.folderTimeout());
                     return null;
                 }, done -> {
                 }, context.dialogs()::error

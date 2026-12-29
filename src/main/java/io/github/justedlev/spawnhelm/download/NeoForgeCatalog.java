@@ -1,6 +1,5 @@
 package io.github.justedlev.spawnhelm.download;
 
-import io.github.justedlev.spawnhelm.Configuration;
 import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.model.NeoForgeVersion;
 
@@ -31,8 +30,8 @@ public final class NeoForgeCatalog implements ServerSource {
     /**
      * @param minecraft tells which Java version the Minecraft server needs, because NeoForge does not
      */
-    public NeoForgeCatalog(Configuration configuration, VersionCatalog minecraft) {
-        this(configuration.neoForge(), minecraft, configuration.stallTimeout());
+    public NeoForgeCatalog(DownloadSettings settings, VersionCatalog minecraft) {
+        this(settings.neoForge(), minecraft, settings.stallTimeout());
     }
 
     NeoForgeCatalog(URI repository, VersionCatalog minecraft, Duration stallTimeout) {

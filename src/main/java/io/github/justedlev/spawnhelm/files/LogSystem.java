@@ -9,7 +9,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.joran.spi.JoranException;
 import ch.qos.logback.core.rolling.RollingFileAppender;
 import ch.qos.logback.core.status.Status;
-import io.github.justedlev.spawnhelm.Configuration;
+import io.github.justedlev.spawnhelm.UserException;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -44,16 +44,16 @@ public final class LogSystem {
      * Starts to write to files in the given directory and to log uncaught exceptions. Call {@link AppStorage#lock}
      * first, because another copy may be writing the same files.
      */
-    public static void start(Path directory, Configuration configuration) {
-        start(directory, configuration, configuration.logFileSize());
+    public static void start(Path directory, LogSettings settings) {
+        start(directory, settings, settings.fileSize());
     }
 
-    static void start(Path directory, Configuration configuration, int maxFileSize) {
+    static void start(Path directory, LogSettings settings, int maxFileSize) {
         logUncaughtExceptions();
         LoggerContext context = configure();
         // Messages of the libraries stay out of the file, because they can contain private data.
-        Logger logger = context.getLogger(Configuration.class.getPackageName());
-        logger.setLevel(Level.valueOf(configuration.logLevel().name()));
+        Logger logger = context.getLogger(UserException.class.getPackageName());
+        logger.setLevel(Level.valueOf(settings.level().name()));
 
         PatternLayoutEncoder encoder = new PatternLayoutEncoder();
         encoder.setContext(context);
@@ -62,12 +62,12 @@ public final class LogSystem {
         encoder.start();
 
         LogArchives archives = new LogArchives(
-                directory, maxFileSize, configuration.logHistoryDays(), configuration.logTotalSize()
+                directory, maxFileSize, settings.historyDays(), settings.totalSize()
         );
         RollingFileAppender<ILoggingEvent> file = new RollingFileAppender<>();
         file.setContext(context);
         file.setName("file");
-        file.setFile(directory.resolve(configuration.logFileName()).toString());
+        file.setFile(directory.resolve(settings.fileName()).toString());
         file.setEncoder(encoder);
         archives.setContext(context);
         archives.setParent(file);

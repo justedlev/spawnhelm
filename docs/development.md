@@ -60,16 +60,14 @@ run only these checks, use `./mvnw test "-Dtest=Architecture*Test"`. The rules a
 1. Only `ui` and `SpawnhelmApplication` use JavaFX and MaterialFX.
 2. Packages have no cycles, except for the known ones in `ArchitectureTest`.
 
-The root package counts as three parts, because its classes have different roles: other packages use `UserException` and
-`Configuration`, and all other classes are the start of the application. A new class in the root package belongs to the
-start.
+The root package counts as two parts, because its classes have different roles: other packages use `UserException`, and
+all other classes are the start of the application. A new class in the root package belongs to the start.
 
 In a cycle, the order of the parts decides which dependency is wrong. A part should only use those before it:
 
-`UserException`, `Configuration`, `model`, `files`, `download`, `mods.local`, `worlds`, `server`, `mods.catalog`, `ui`,
-start
+`UserException`, `model`, `files`, `download`, `mods.local`, `worlds`, `server`, `mods.catalog`, `ui`, start
 
-This order needs the fewest exceptions, which are seven pairs of classes. It is not a rule of its own: a dependency
+This order needs the fewest exceptions, which are six pairs of classes. It is not a rule of its own: a dependency
 against it is only an error if it closes a cycle. The start uses `ui`, and `ui` uses the other packages, so a package
 that uses one of these two closes a cycle. A new package needs a place in `ArchitectureRules.ORDER`.
 
@@ -86,11 +84,11 @@ direction, but leads back to a known dependency in the wrong one, here `files.St
 so closes another cycle. Remove that dependency first, or avoid the new one. Do not add either to the known cycles.
 Change the order only if the responsibilities of the packages really changed.
 
-**The known cycles** connect `Configuration`, `model`, `files`, `download`, `mods.local`, `worlds`, and `server`. The
-test writes every pair of classes in them to `target/package-cycles.txt`. `ArchitectureTest` allows them with two lists:
+**The known cycles** connect `model`, `files`, `download`, `mods.local`, `worlds`, and `server`. The test writes every
+pair of classes in them to `target/package-cycles.txt`. `ArchitectureTest` allows them with two lists:
 
 - `WRONG_DIRECTION` contains single pairs of classes, so another class cannot join them. `LaunchCommand` is the target
-  of four of the seven, and three of these only ask for the operating system or the Java of this application.
+  of four of the six, and three of these only ask for the operating system or the Java of this application.
 - `WAYS_BACK` contains the packages that complete the cycles in the right direction. More classes may use a lower
   package that is already listed.
 
@@ -109,15 +107,34 @@ run the test. It also fails if an allowance is not needed anymore, so delete all
 the explanation of each value are in `src/main/resources/spawnhelm.properties`. A file with the same name in the data
 folder can change single values. It is only read, never written.
 
-Classes receive `Configuration`, or the values they need, through their constructor. A wrong value or an unknown name
-must not prevent the start: the default is used, and the log gets a warning. The warning does not contain the value,
-because an address can include a password and log files are shared. Unknown names are only counted, because a line
-without a separator becomes a name with everything in it.
+The file is read once at the start. `Configuration` then contains the immutable values of this run, in one group for each
+package that uses them:
 
-To add a setting, add it to the file, to `Configuration`, to the test of the defaults, and to the table in the
-[user guide](user-guide.md#technical-settings). Do not make a value configurable if changing it can lose data or
-weaken a check. For example, these stay in the code: the number of backups to keep if the saved number is damaged, the host that
-mod files may come from, checksums, limits for archives, and the `User-Agent`.
+| Group | Used by |
+|---|---|
+| `download.DownloadSettings` | The version lists and server downloads, `ReleaseCheck`, and `ModCatalog`: the addresses of the services and the time limits of requests |
+| `server.ServerSettings` | `ServerManager`, `Server`, `ServerProcess`, `WorldBackup`, `BackupScheduler`, `UsageMonitor`, and the console and overview in `ui` |
+| `files.LogSettings` | `LogSystem` |
+
+The time limit for opening a folder is a single value, because only `ui` uses it. Only the start of the application uses
+`Configuration` itself. All other classes receive their group, or single values of it, through their constructor. The
+controllers find them in `UiContext`.
+
+A wrong value or an unknown name must not prevent the start: the default is used, and the log gets a warning. The
+warning does not contain the value, because an address can include a password and log files are shared. Unknown names
+are only counted, because a line without a separator becomes a name with everything in it.
+
+To add a setting:
+
+1. Add it with its default and an explanation to `src/main/resources/spawnhelm.properties`. No class repeats the default.
+2. Add it to the group of the package that uses it. Read it with its limits in the method of `Configuration` that creates
+   this group. Add a new group only if several settings belong to a package that has none.
+3. Add it to `SETTINGS` and to the test of the defaults in `ConfigurationTest`.
+4. Add it to the table in the [user guide](user-guide.md#technical-settings).
+
+Do not make a value configurable if changing it can lose data or weaken a check. For example, these stay in the code:
+the number of backups to keep if the saved number is damaged, the host that mod files may come from, checksums, limits
+for archives, and the `User-Agent`.
 
 ## Start and end of the application
 

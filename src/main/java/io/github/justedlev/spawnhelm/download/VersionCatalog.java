@@ -1,7 +1,6 @@
 package io.github.justedlev.spawnhelm.download;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import io.github.justedlev.spawnhelm.Configuration;
 import io.github.justedlev.spawnhelm.UserException;
 
 import java.io.IOException;
@@ -19,8 +18,8 @@ public final class VersionCatalog implements ServerSource {
     private final URI manifest;
     private final Downloader downloader;
 
-    public VersionCatalog(Configuration configuration) {
-        this(configuration.mojang(), configuration.stallTimeout());
+    public VersionCatalog(DownloadSettings settings) {
+        this(settings.mojang(), settings.stallTimeout());
     }
 
     VersionCatalog(URI manifest, Duration stallTimeout) {

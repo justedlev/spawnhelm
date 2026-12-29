@@ -243,7 +243,7 @@ class ServerCoreTest {
     @Test
     void savesServersAndRejectsSharedDirectory(@TempDir Path directory) throws Exception {
         AppStorage storage = AppStorage.inHome(directory);
-        ServerManager manager = new ServerManager(storage, Configuration.defaults());
+        ServerManager manager = new ServerManager(storage, Configuration.defaults().servers());
         Server first = manager.add(ServerProfile.create("Выживание", directory.resolve("a/server.jar")));
         manager.add(ServerProfile.create("Second", directory.resolve("b/server.jar")));
         for (String jar : List.of("a/other.jar", "b/../a/server.jar")) {
@@ -256,7 +256,7 @@ class ServerCoreTest {
 
         assertEquals(manager.servers().stream().map(Server::profile).toList(), storage.loadServers());
         manager.remove(first);
-        assertEquals(1, new ServerManager(storage, Configuration.defaults()).servers().size());
+        assertEquals(1, new ServerManager(storage, Configuration.defaults().servers()).servers().size());
     }
 
     @Test
@@ -335,7 +335,7 @@ class ServerCoreTest {
         Path outside = directory.resolve("outside/server.jar");
         AppStorage storage = AppStorage.portable(root);
         storage.checkWritable();
-        ServerManager manager = new ServerManager(storage, Configuration.defaults());
+        ServerManager manager = new ServerManager(storage, Configuration.defaults().servers());
         ServerProfile inside = ServerProfile.create("Inside", storage.serversDirectory().resolve("a/server.jar"));
         manager.add(inside.withJavaPath(java.toString()));
         manager.add(ServerProfile.create("Outside", outside));
@@ -363,7 +363,7 @@ class ServerCoreTest {
     void keepsServerWhoseWorldIsInUse(@TempDir Path directory) throws Exception {
         ServerManager manager = new ServerManager(
                 AppStorage.inHome(directory.resolve("home")),
-                Configuration.defaults()
+                Configuration.defaults().servers()
         );
         Server server = manager.add(ServerProfile.create("A", directory.resolve("a/server.jar")));
         assertFalse(manager.hasUnfinishedWork());
@@ -383,7 +383,7 @@ class ServerCoreTest {
     void stopsServerOnlyAfterItsBackup(@TempDir Path directory) throws Exception {
         ServerManager manager = new ServerManager(
                 AppStorage.inHome(directory.resolve("home")),
-                Configuration.defaults()
+                Configuration.defaults().servers()
         );
         Eula.setAccepted(directory, true);
         Server server = manager.add(ServerProfile.create("A", FakeServer.createJar(directory)));
