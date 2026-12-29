@@ -26,7 +26,6 @@ import javafx.stage.DirectoryChooser;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.File;
-import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.Future;
@@ -170,7 +169,7 @@ final class NewServerDialog extends Dialog<ServerProfile> {
         Path directory;
         try {
             directory = directory(serverName, selected);
-        } catch (UserException | IOException e) {
+        } catch (UserException e) {
             status.setText(texts.describe(e));
             return;
         }
@@ -180,6 +179,7 @@ final class NewServerDialog extends Dialog<ServerProfile> {
         ServerType selectedType = type.getValue();
         work = context.background().runHeavy(
                 () -> {
+                    ServerFolder.checkFree(directory);
                     Download download = source.download(selected, directory, new DownloadProgress());
                     LOG.info("Created the files of a new " + selectedType + " server, Minecraft " + selected.id());
                     return download;
@@ -198,7 +198,7 @@ final class NewServerDialog extends Dialog<ServerProfile> {
         status.setText(texts.get(waiting ? "work.waiting" : "create.downloading"));
     }
 
-    private Path directory(String serverName, Version selected) throws UserException, IOException {
+    private Path directory(String serverName, Version selected) throws UserException {
         if (selected == null) {
             throw new UserException("error.version.empty");
         }

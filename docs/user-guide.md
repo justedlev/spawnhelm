@@ -327,6 +327,11 @@ Anyone who knows a public address can try to join. Keep `online-mode` on and use
 
 Type a command and press Enter. A leading `/` is optional. Press the up and down arrow keys to repeat earlier commands.
 
+If a server hangs, it does not read its commands. They then wait and arrive in the same order when it continues. If too
+many wait, Spawnhelm does not accept another one and keeps it in the field. If the server ends before it gets a command,
+the console shows `Not delivered` with that command. You can always stop the server and, if it does not react, end it by
+force.
+
 The console shows the last 5,000 lines. To copy some, select them and press Ctrl+C. The complete log is in the `logs`
 folder of the server, or in `server.log` for Minecraft 1.6 and earlier.
 

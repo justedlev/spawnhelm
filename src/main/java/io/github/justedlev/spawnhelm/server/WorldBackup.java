@@ -123,7 +123,7 @@ public final class WorldBackup {
             }
             return backup;
         } finally {
-            process.send("save-on");
+            process.resumeSaving();
         }
     }
 

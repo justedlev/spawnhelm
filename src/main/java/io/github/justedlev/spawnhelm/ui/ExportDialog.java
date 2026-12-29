@@ -9,7 +9,6 @@ import javafx.stage.FileChooser;
 
 import java.io.File;
 import java.io.InterruptedIOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -90,14 +89,16 @@ final class ExportDialog extends TransferDialog<Path> {
         chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(texts.get("filter.server"), "*.zip"));
         String name = ServerFolder.fileName(server.profile().name());
         chooser.setInitialFileName((name.isEmpty() ? "server" : name) + ".zip");
-        chooser.setInitialDirectory(Optional.of(context.serversDirectory())
-                .filter(Files::isDirectory)
-                .map(Path::toFile)
-                .orElse(null));
-        File file = chooser.showSaveDialog(getDialogPane().getScene().getWindow());
-        if (file != null) {
-            exportTo(file.toPath());
-        }
+        InitialFolder.find(
+                context, context.serversDirectory(), folder -> {
+                    if (!isShowing()) {
+                        return;
+                    }
+                    chooser.setInitialDirectory(folder);
+                    Optional.ofNullable(chooser.showSaveDialog(getDialogPane().getScene().getWindow()))
+                            .ifPresent(file -> exportTo(file.toPath()));
+                }
+        );
     }
 
     void exportTo(Path file) {

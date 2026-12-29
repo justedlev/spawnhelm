@@ -21,6 +21,7 @@ import java.io.IOException;
 import java.lang.management.ManagementFactory;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.stream.Collectors;
 
@@ -205,15 +206,28 @@ public class SettingsController {
 
     @FXML
     void chooseJar() {
-        FileChooser chooser = new FileChooser();
-        chooser.setInitialDirectory(existingDirectory());
-        ServerFileChooser.choose(context, chooser).ifPresent(file -> {
-            if (file.toPath().toAbsolutePath().getParent().equals(server.profile().directoryPath())) {
-                jar.setText(file.getName());
-            } else {
-                context.dialogs().error(new UserException("error.jar.other-folder"));
-            }
-        });
+        Server target = server;
+        InitialFolder.find(
+                context, target.profile().directoryPath(), folder -> {
+                    // The user can select another server while the drive is read.
+                    if (server == target) {
+                        FileChooser chooser = new FileChooser();
+                        chooser.setInitialDirectory(folder);
+                        ServerFileChooser.choose(context, chooser, file -> useJar(target, file));
+                    }
+                }
+        );
+    }
+
+    private void useJar(Server target, Path file) {
+        if (server != target) {
+            return;
+        }
+        if (file.toAbsolutePath().getParent().equals(target.profile().directoryPath())) {
+            jar.setText(file.getFileName().toString());
+        } else {
+            context.dialogs().error(new UserException("error.jar.other-folder"));
+        }
     }
 
     @FXML
@@ -228,22 +242,49 @@ public class SettingsController {
     void createScript() {
         try {
             ServerProfile profile = read();
-            profile.validate();
-            FileChooser chooser = new FileChooser();
-            chooser.setInitialDirectory(existingDirectory());
-            var windows = new FileChooser.ExtensionFilter(texts.get("filter.cmd"), "*.cmd");
-            var unix = new FileChooser.ExtensionFilter(texts.get("filter.sh"), "*.sh");
-            boolean onWindows = System.getProperty("os.name").startsWith("Windows");
-            chooser.getExtensionFilters().setAll(onWindows ? List.of(windows, unix) : List.of(unix, windows));
-            chooser.setInitialFileName(onWindows ? "start.cmd" : "start.sh");
-            File file = chooser.showSaveDialog(context.dialogs().owner());
-            if (file != null) {
-                StartScript.write(profile, file.toPath());
-                status.setText(texts.get("settings.script.saved", file.getName()));
-            }
-        } catch (UserException | IOException e) {
+            Server target = server;
+            context.background().run(
+                    () -> {
+                        // Also looks for the file of Java.
+                        profile.validate();
+                        return InitialFolder.existing(profile.directoryPath());
+                    }, folder -> {
+                        if (server == target) {
+                            chooseScript(target, profile, folder);
+                        }
+                    }, context.dialogs()::error
+            );
+        } catch (UserException e) {
             context.dialogs().error(e);
         }
+    }
+
+    /**
+     * @param folder where the dialog opens, or null
+     */
+    private void chooseScript(Server target, ServerProfile profile, File folder) {
+        FileChooser chooser = new FileChooser();
+        chooser.setInitialDirectory(folder);
+        var windows = new FileChooser.ExtensionFilter(texts.get("filter.cmd"), "*.cmd");
+        var unix = new FileChooser.ExtensionFilter(texts.get("filter.sh"), "*.sh");
+        boolean onWindows = System.getProperty("os.name").startsWith("Windows");
+        chooser.getExtensionFilters().setAll(onWindows ? List.of(windows, unix) : List.of(unix, windows));
+        chooser.setInitialFileName(onWindows ? "start.cmd" : "start.sh");
+        Optional.ofNullable(chooser.showSaveDialog(context.dialogs().owner()))
+                .ifPresent(file -> writeScript(target, profile, file.toPath()));
+    }
+
+    void writeScript(Server target, ServerProfile profile, Path file) {
+        context.background().run(
+                () -> {
+                    StartScript.write(profile, file);
+                    return null;
+                }, done -> {
+                    if (server == target) {
+                        status.setText(texts.get("settings.script.saved", file.getFileName()));
+                    }
+                }, context.dialogs()::error
+        );
     }
 
     @FXML
@@ -339,11 +380,6 @@ public class SettingsController {
                 java.getText(), javaArguments.getText(), serverArguments.getText(),
                 serverWindow.isSelected(), skipOutdated.isSelected(), autoRestart.isSelected()
         );
-    }
-
-    private File existingDirectory() {
-        File directory = server.profile().directoryPath().toFile();
-        return directory.isDirectory() ? directory : null;
     }
 
     private void setChanged(boolean changed) {

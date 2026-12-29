@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.justedlev.spawnhelm.UnprotectedApplication;
+import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.files.AppStorage;
 import io.github.justedlev.spawnhelm.files.Eula;
 import io.github.justedlev.spawnhelm.files.PropertiesFile;
@@ -14,8 +15,10 @@ import io.github.justedlev.spawnhelm.model.ServerProfile;
 import io.github.justedlev.spawnhelm.model.Theme;
 import io.github.justedlev.spawnhelm.server.FakeServer;
 import io.github.justedlev.spawnhelm.server.PlayerAddress;
+import io.github.justedlev.spawnhelm.server.ProcessGate;
 import io.github.justedlev.spawnhelm.server.Server;
 import io.github.justedlev.spawnhelm.server.ServerState;
+import io.github.justedlev.spawnhelm.server.Workers;
 import io.github.palexdev.materialfx.controls.MFXToggleButton;
 import javafx.application.ColorScheme;
 import javafx.application.Platform;
@@ -90,6 +93,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -972,6 +976,228 @@ class InterfaceTest {
             window.click("stopButton");
             assertStopped(window, texts);
         }
+    }
+
+    @Test
+    void launchNeverBlocksWindow() throws Exception {
+        Texts texts = new Texts("en");
+        try (TestWindow window = open("en", "First", "Second")) {
+            Server first = window.server();
+            try (ProcessGate gate = ProcessGate.duringLaunch(first, 1)) {
+                window.click("startButton");
+                gate.awaitReached();
+                window.awaitText("stateLabel", texts.get("state.STARTING"));
+                window.awaitHidden("startButton");
+                assertTrue(window.isMenuItemDisabled("start"));
+                assertTrue(window.isMenuItemDisabled("removeServer"));
+
+                window.selectServer("Second");
+                window.awaitText("stateLabel", texts.get("state.STOPPED"));
+                window.selectTab("backupsTab");
+                gate.open();
+                TestWindow.awaitTrue(
+                        "The server has not started", () -> first.process().state() == ServerState.RUNNING
+                );
+                // The result arrives after the start. It must not open the console of a server that is not shown.
+                TestWindow.awaitTrue("The start has not ended", () -> !window.main().isStarting(first));
+                assertTab(window, "backupsTab", "Second");
+                TestWindow.awaitNoDialogs();
+            }
+        }
+    }
+
+    @Test
+    void stopsServerThatIsStillLaunched() throws Exception {
+        Texts texts = new Texts("en");
+        try (TestWindow window = open("en", "First")) {
+            try (ProcessGate gate = ProcessGate.beforeLaunch(window.server(), 1)) {
+                window.click("startButton");
+                gate.awaitReached();
+                window.click("stopButton");
+                window.awaitText("stateLabel", texts.get("state.STOPPING"));
+                gate.open();
+                window.awaitText("stateLabel", texts.get("state.STOPPED"));
+                TestWindow.awaitNoDialogs();
+                window.click("startButton");
+                window.awaitText("stateLabel", texts.get("state.RUNNING"));
+            }
+        }
+    }
+
+    @Test
+    void changesLanguageDuringLaunch() throws Exception {
+        Texts english = new Texts("en");
+        Texts russian = new Texts("ru");
+        try (TestWindow window = open("en", "First")) {
+            try (ProcessGate gate = ProcessGate.duringLaunch(window.server(), 1)) {
+                window.click("startButton");
+                gate.awaitReached();
+                window.awaitText("stateLabel", english.get("state.STARTING"));
+                MenuItem item = window.menuItem(found -> Texts.languages().get("ru").equals(found.getText()));
+                TestWindow.onInterface(() -> {
+                    item.fire();
+                    return null;
+                });
+                window.awaitText("stateLabel", russian.get("state.STARTING"));
+                window.click("dashboardButton");
+                gate.open();
+                window.awaitText("stateLabel", russian.get("state.RUNNING"));
+                window.await("overview", Region.class, pane -> true);
+                TestWindow.awaitNoDialogs();
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "ru"})
+    void showsFailedStartOfServerThatIsNotShown(String language) throws Exception {
+        Texts texts = new Texts(language);
+        try (TestWindow window = open(language, "First", "Second")) {
+            try (ProcessGate gate = ProcessGate.beforeLaunch(window.server(), 1)) {
+                window.click("startButton");
+                gate.awaitReached();
+                window.selectServer("Second");
+                window.awaitText("serverName", "Second");
+                Files.delete(servers.resolve("First").resolve("my server.jar"));
+                gate.open();
+                TestWindow.answer(texts.get("error.title"), texts.get("action.close"));
+                window.awaitText("serverName", "Second");
+                window.selectServer("First");
+                window.awaitText("stateLabel", texts.get("state.STOPPED"));
+                window.await("startButton", Node.class, button -> !button.isDisabled());
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "ru"})
+    void asksForEulaBeforeLaunch(String language) throws Exception {
+        Texts texts = new Texts(language);
+        prepare(language, "First");
+        Eula.setAccepted(servers.resolve("First"), false);
+        try (TestWindow window = TestWindow.open(home)) {
+            window.click("startButton");
+            TestWindow.answer(texts.get("eula.title"), texts.get("action.cancel"));
+            window.await("startButton", Node.class, button -> !button.isDisabled());
+            window.awaitText("stateLabel", texts.get("state.STOPPED"));
+            assertFalse(Eula.isAccepted(servers.resolve("First")));
+
+            window.click("startButton");
+            TestWindow.answer(texts.get("eula.title"), texts.get("eula.accept"));
+            window.awaitText("stateLabel", texts.get("state.RUNNING"));
+            assertTrue(Eula.isAccepted(servers.resolve("First")));
+        }
+    }
+
+    /**
+     * The files are read so late that the server is not in the list anymore.
+     */
+    @Test
+    void forgetsStartOfRemovedServer() throws Exception {
+        Texts texts = new Texts("en");
+        prepare("en", "First", "Second");
+        // Otherwise, no question could appear by mistake.
+        Eula.setAccepted(servers.resolve("First"), false);
+        CountDownLatch finish = new CountDownLatch(1);
+        try (TestWindow window = TestWindow.open(home)) {
+            Server first = window.server();
+            Background background = window.background();
+            CountDownLatch begun = new CountDownLatch(Workers.LIGHT.places());
+            for (int i = 0; i < Workers.LIGHT.places(); i++) {
+                background.run(
+                        () -> {
+                            begun.countDown();
+                            return finish.await(1, TimeUnit.MINUTES);
+                        }, done -> {
+                        }, error -> {
+                        }
+                );
+            }
+            assertTrue(begun.await(20, TimeUnit.SECONDS));
+            window.click("startButton");
+            window.await("startButton", Node.class, Node::isDisabled);
+            window.fireMenuItem("removeServer");
+            TestWindow.answer("Spawnhelm", texts.get("settings.remove"));
+            window.awaitText("serverName", "Second");
+            finish.countDown();
+            TestWindow.awaitTrue("The start has not ended", () -> !window.main().isStarting(first));
+            TestWindow.awaitNoDialogs();
+            assertEquals(ServerState.STOPPED, first.process().state());
+            assertFalse(Eula.isAccepted(servers.resolve("First")));
+        } finally {
+            finish.countDown();
+        }
+    }
+
+    /**
+     * With a real pipe that is full. The window, the other server, and stopping must still work.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "ru"})
+    void serverThatDoesNotReadNeverBlocksWindow(String language) throws Exception {
+        Texts texts = new Texts(language);
+        try (TestWindow window = open(language, "First", "Second")) {
+            Server first = window.server();
+            window.click("startButton");
+            window.awaitText("stateLabel", texts.get("state.RUNNING"));
+            sendCommand(window, "block input");
+            awaitLine(window, "Input blocked");
+            // More than fits into a pipe, but short enough for the console to show it quickly.
+            first.process().send("x".repeat(1 << 18));
+            // At most 128 wait. The last one only fits after the long line has left the queue and blocks the pipe.
+            for (int i = 0; i < 127; i++) {
+                first.process().send("say waiting");
+            }
+            TestWindow.awaitTrue(
+                    "The long line is never written", () -> {
+                        try {
+                            first.process().send("say waiting");
+                            return true;
+                        } catch (UserException e) {
+                            return false;
+                        }
+                    }
+            );
+            window.type("command", "say too much");
+            // Does not wait, because the error keeps the action open.
+            ButtonBase button = window.read("sendButton", ButtonBase.class, shown -> shown);
+            Platform.runLater(button::fire);
+            TestWindow.answer(texts.get("error.title"), texts.get("action.close"));
+            // For another attempt.
+            assertEquals("say too much", window.read("command", TextInputControl.class, TextInputControl::getText));
+
+            window.selectServer("Second");
+            window.awaitText("serverName", "Second");
+            window.click("startButton");
+            TestWindow.answer("Spawnhelm", texts.get("port.start"));
+            window.awaitText("stateLabel", texts.get("state.RUNNING"));
+            sendCommand(window, "say hello");
+            awaitLine(window, "INFO]: say hello");
+            window.click("restartButton");
+            TestWindow.answer("Spawnhelm", texts.get("port.restart"));
+            TestWindow.awaitTrue(
+                    "The server was not restarted",
+                    () -> consoleLines(window).stream().filter(line -> line.contains("Done (")).count() == 2
+            );
+
+            window.selectServer("First");
+            window.awaitText("serverName", "First");
+            window.click("stopButton");
+            window.awaitText("stateLabel", texts.get("state.STOPPING"));
+            window.fireMenuItem("kill");
+            TestWindow.answer("Spawnhelm", texts.get("action.kill"));
+            window.awaitText("stateLabel", texts.get("state.STOPPED"));
+            // Followed by a reason if the thread that writes has noticed the end first.
+            TestWindow.awaitTrue(
+                    "The lost command is not in the console", () -> consoleLines(window).stream()
+                            .anyMatch(line -> line.startsWith("[Spawnhelm] Not delivered: stop"))
+            );
+        }
+    }
+
+    private static void sendCommand(TestWindow window, String command) throws Exception {
+        window.type("command", command);
+        window.click("sendButton");
     }
 
     @ParameterizedTest
