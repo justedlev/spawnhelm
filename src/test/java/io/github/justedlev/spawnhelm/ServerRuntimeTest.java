@@ -417,7 +417,8 @@ class ServerRuntimeTest {
      */
     @Test
     void onlyOneTimerRunsAfterFailedStart() throws Exception {
-        Path file = Files.createDirectories(directory.resolve("home/.spawnhelm")).resolve("servers.json");
+        Path file = storage().configurationFile().resolveSibling("servers.json");
+        Files.createDirectories(file.getParent());
         Files.writeString(file, "damaged");
         create(ServerRuntime.Limits.DEFAULT);
         assertThrows(IOException.class, runtime::start);
