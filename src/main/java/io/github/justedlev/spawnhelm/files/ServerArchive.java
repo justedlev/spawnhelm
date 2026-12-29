@@ -66,7 +66,7 @@ public record ServerArchive(Path file, Settings settings, int entries, long size
     /**
      * What even an empty file takes up, so that very many of them cannot fill the disk either.
      */
-    private static final long ENTRY_SIZE = 4096;
+    static final long ENTRY_SIZE = 4096;
 
     /**
      * The folders that the user can include.

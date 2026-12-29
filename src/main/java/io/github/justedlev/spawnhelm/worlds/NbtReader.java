@@ -161,10 +161,7 @@ final class NbtReader {
 
     private void skip(int type, int depth) throws IOException {
         switch (type) {
-            case BYTE -> input.skipNBytes(Byte.BYTES);
-            case SHORT -> input.skipNBytes(Short.BYTES);
-            case INT, FLOAT -> input.skipNBytes(Integer.BYTES);
-            case LONG, DOUBLE -> input.skipNBytes(Long.BYTES);
+            case BYTE, SHORT, INT, LONG, FLOAT, DOUBLE -> input.skipNBytes(numberSize(type));
             case BYTE_ARRAY -> input.skipNBytes(readLength());
             case INT_ARRAY -> input.skipNBytes((long) readLength() * Integer.BYTES);
             case LONG_ARRAY -> input.skipNBytes((long) readLength() * Long.BYTES);
@@ -181,9 +178,28 @@ final class NbtReader {
             // Such items have no size, so nothing would limit their number.
             throw new IOException("A list has items without a type");
         }
+        int size = numberSize(type);
+        if (size > 0) {
+            // Skipping millions of numbers one by one takes many seconds.
+            input.skipNBytes((long) length * size);
+            return;
+        }
         for (int i = 0; i < length; i++) {
             skip(type, depth + 1);
         }
+    }
+
+    /**
+     * Returns how many bytes a number has, or 0 if the type is not a number.
+     */
+    private static int numberSize(int type) {
+        return switch (type) {
+            case BYTE -> Byte.BYTES;
+            case SHORT -> Short.BYTES;
+            case INT, FLOAT -> Integer.BYTES;
+            case LONG, DOUBLE -> Long.BYTES;
+            default -> 0;
+        };
     }
 
     private int readLength() throws IOException {
@@ -228,7 +244,8 @@ final class NbtReader {
 
         @Override
         public long skip(long length) throws IOException {
-            long count = super.skip(length);
+            // Without this, up to 2 GB would be unpacked before they are counted.
+            long count = super.skip(Math.min(length, left + 1));
             count(count);
             return count;
         }

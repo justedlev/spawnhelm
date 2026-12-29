@@ -14,6 +14,9 @@ import org.opentest4j.TestAbortedException;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -261,7 +264,55 @@ class BackupOverwritingTest {
         assertEquals("error.backup.space", error.key());
         assertArrayEquals(new Object[]{2L, 1L}, error.arguments());
         // The directory and the file.
-        assertEquals(2, Backups.checkArchive(backup, 1024 * 1024 + 1).getAsInt());
+        assertEquals(2, Backups.checkArchive(backup, 1024 * 1024 + 1).orElseThrow().entries());
+    }
+
+    /**
+     * The sizes in an archive can be wrong, and without the list at its end there are none.
+     */
+    @Test
+    void countsWhatIsReallyExtracted() throws Exception {
+        Path level = server.resolve("world/a.dat");
+        Files.createDirectory(level.getParent());
+        Files.write(level, new byte[2 * 1024 * 1024]);
+        Path backup = Backups.create(server);
+        Files.writeString(level, "current");
+        byte[] complete = Files.readAllBytes(backup);
+        long free = ServerArchive.FREE_RESERVE + 1024 * 1024;
+
+        byte[] lying = complete.clone();
+        int name = lastIndexOf(lying, "world/a.dat");
+        ByteBuffer.wrap(lying).order(ByteOrder.LITTLE_ENDIAN).putInt(name - 46 + 24, 1);
+        Files.write(backup, lying);
+        assertEquals(2, Backups.checkArchive(backup, free).orElseThrow().entries());
+        assertNoSpace(backup, true, free);
+        assertNoSpace(backup, false, free);
+
+        Files.write(backup, Arrays.copyOf(complete, complete.length - 30));
+        assertNoSpace(backup, false, free);
+        Backups.replaceWorld(server, backup, false, free + 2 * 1024 * 1024);
+        assertEquals(2 * 1024 * 1024, Files.size(level));
+    }
+
+    /**
+     * A restore can be urgent, so it does not need the reserve if the archive says how large it is.
+     */
+    @Test
+    void restoresHonestBackupWithLittleSpace() throws Exception {
+        Path level = write(server.resolve("world/a.dat"), "old");
+        Files.createFile(level.resolveSibling("empty.dat"));
+        Path backup = Backups.create(server);
+        Files.writeString(level, "current");
+        Backups.replaceWorld(server, backup, true, 1024 * 1024);
+        assertEquals("old", Files.readString(level));
+    }
+
+    private void assertNoSpace(Path backup, boolean strict, long free) throws IOException {
+        UserException error = assertThrows(
+                UserException.class, () -> Backups.replaceWorld(server, backup, strict, free));
+        assertEquals("error.backup.reserve", error.key());
+        assertArrayEquals(new Object[]{257L}, error.arguments());
+        assertCurrentWorldStays(backup);
     }
 
     private void assertRefused(String key, Path backup) throws IOException {
@@ -313,6 +364,14 @@ class BackupOverwritingTest {
             }
         }
         return fail("There is no " + name);
+    }
+
+    /**
+     * Returns where the name of a file is in the list at the end.
+     */
+    private static int lastIndexOf(byte[] archive, String name) {
+        // Every byte becomes one character, so the positions stay the same.
+        return new String(archive, StandardCharsets.ISO_8859_1).lastIndexOf(name);
     }
 
     private static AutoCloseable preventMoving(Path file) throws IOException {

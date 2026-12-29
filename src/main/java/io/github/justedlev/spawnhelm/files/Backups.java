@@ -22,7 +22,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -340,16 +339,24 @@ public final class Backups {
         Path directory = serverDirectory.resolve(DIRECTORY);
         deleteLeftovers(directory);
         // Some drives do not tell how much space is free, which is no reason to refuse.
-        OptionalInt entries = checkArchive(backup, StorageUse.free(directory).orElse(Long.MAX_VALUE));
-        if (strict && entries.isEmpty()) {
+        return replaceWorld(serverDirectory, backup, strict, StorageUse.free(directory).orElse(Long.MAX_VALUE));
+    }
+
+    static Path replaceWorld(Path serverDirectory, Path backup, boolean strict, long free)
+            throws IOException, UserException {
+        Path directory = serverDirectory.resolve(DIRECTORY);
+        Optional<Listing> listing = checkArchive(backup, free);
+        if (strict && listing.isEmpty()) {
             throw new UserException("error.backup.damaged");
         }
+        // A backup that fits according to its list may also use the reserve, because a restore can be urgent.
+        long limit = Math.max(free - ServerArchive.FREE_RESERVE, listing.map(Listing::space).orElse(0L));
         // Extract first, so a damaged archive leaves the current world untouched.
         Path extracted = Files.createTempDirectory(directory, EXTRACTED_PREFIX);
         try {
-            int count = extract(backup, extracted);
+            int count = extract(backup, extracted, limit, free);
             // Reading stops without an error where the next entry is damaged.
-            if (strict && count != entries.getAsInt()) {
+            if (strict && count != listing.get().entries()) {
                 throw new UserException("error.backup.damaged");
             }
             if (!containsFile(extracted)) {
@@ -416,11 +423,23 @@ public final class Backups {
     }
 
     /**
+     * What the list at the end of an archive says, which can be wrong.
+     *
+     * @param size the size of the files
+     */
+    record Listing(int entries, long size) {
+
+        private long space() {
+            return size + entries * ServerArchive.ENTRY_SIZE;
+        }
+    }
+
+    /**
      * Checks whether there is enough space to extract an archive.
      *
-     * @return the number of entries, or empty if the list of them at the end of the archive is damaged or missing
+     * @return what the archive says about itself, or empty if the list at its end is damaged or missing
      */
-    static OptionalInt checkArchive(Path archive, long usableSpace) throws IOException, UserException {
+    static Optional<Listing> checkArchive(Path archive, long usableSpace) throws IOException, UserException {
         try (ZipFile zip = new ZipFile(archive.toFile())) {
             long size = zip.stream().mapToLong(entry -> Math.max(0, entry.getSize())).sum();
             if (size > usableSpace) {
@@ -429,9 +448,9 @@ public final class Backups {
                         Math.ceilDiv(size, MEGABYTE), Math.floorDiv(usableSpace, MEGABYTE)
                 );
             }
-            return OptionalInt.of(zip.size());
+            return Optional.of(new Listing(zip.size(), size));
         } catch (ZipException e) {
-            return OptionalInt.empty();
+            return Optional.empty();
         }
     }
 
@@ -529,12 +548,21 @@ public final class Backups {
     }
 
     /**
-     * Returns the number of entries.
+     * Counts what is really extracted, because an archive can contain much more than it says.
+     *
+     * @param limit how much may be extracted
+     * @param free  the free space for the error message
+     * @return the number of entries
      */
-    private static int extract(Path archive, Path target) throws IOException, UserException {
+    private static int extract(Path archive, Path target, long limit, long free) throws IOException, UserException {
+        long[] used = new long[1];
         try (InputStream input = Files.newInputStream(archive); ZipInputStream zip = new ZipInputStream(input)) {
             return ZipFolders.extract(
                     zip, target, "", bytes -> {
+                        used[0] += bytes == 0 ? ServerArchive.ENTRY_SIZE : bytes;
+                        if (used[0] > limit) {
+                            throw new UserException("error.backup.reserve", Math.floorDiv(free, MEGABYTE));
+                        }
                     }
             );
         }
