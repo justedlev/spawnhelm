@@ -16,7 +16,6 @@ import javafx.scene.layout.Priority;
 import javafx.stage.DirectoryChooser;
 
 import java.io.File;
-import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -137,7 +136,7 @@ final class ImportDialog extends TransferDialog<Server> {
         Path directory;
         try {
             directory = ServerFolder.choose(serverName, location.getText());
-        } catch (UserException | IOException e) {
+        } catch (UserException e) {
             showStatus(texts.describe(e));
             return;
         }

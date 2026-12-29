@@ -289,6 +289,37 @@ combines the list with the `ServerAddress` and writes the text that players ente
 lines appear in the log, such as `Done (4.1s)! For help`. `LogEvents` contains these patterns. They must not match chat
 messages, or players could fake them.
 
+**Blocked servers and drives.** Launching a process, writing to its input, and reading files can block for any time. All
+of this is in `ProcessIO`, and `ServerProcess` calls it without holding its lock. Reading the state, sending commands,
+stopping, and killing only change the state, so they are quick and also possible on the JavaFX thread:
+
+- **Launch.** `ServerProcess.start` first changes the state to `STARTING`, so a second start, a backup, or other work
+  with the files is refused. It then reads the files and creates the process on the calling thread. If the server is
+  stopped or the application begins to close before the process exists, none is created. If that comes while the system
+  creates the process, the new process is stopped as soon as it exists. A failure restores the state from before.
+- **Restart.** The thread that ends the previous process or the reservation also launches the new process.
+- **Commands.** `ServerInput` keeps the commands of one process and writes them in their order on the thread
+  `server-input`, which ends with the process. A restarted server gets a new instance, so it never receives commands for
+  the previous process. At most 128 commands wait. More are refused, except those that stop the server or belong to a
+  backup that has already begun, so that a full queue never leaves saving switched off.
+- **Lost commands.** `ServerProcess.send` fails if the command cannot wait, and the text stays in the field. Commands
+  that were accepted but not written appear in the console as `Not delivered`. Nothing about commands is in the log of
+  Spawnhelm. A command that is in the pipe counts as delivered, even if the server never reads it.
+- **Saving.** `ServerProcess.save` only accepts a confirmation after `save-all flush` has left the queue. An earlier one
+  belongs to another command.
+- **Killing.** `ServerProcess.kill` uses the `ProcessHandle`. `Process.destroyForcibly` also closes the input, and waits
+  for a command that is being written.
+
+`ServerStart` connects a start with its questions: `prepare` and `launch` run in the background, and `MainController`
+asks about the port and the EULA in between. When a result arrives, the user may have selected another server, removed
+this one, changed the language, or decided to exit. So the window compares the server of the result with the shown one
+before it changes the view, and a controller ignores `refresh` after `dispose`. Errors are always shown, except when a
+start is refused because the application closes: that message would only delay the exit.
+
+Some work with files is still on the JavaFX thread: the form for `server.properties`, and saving the settings of
+Spawnhelm, its list of servers, and the launch settings, which also looks for the file of Java. Dialogs of the system
+read folders themselves.
+
 Minecraft 1.6 and earlier use a different format, `2013-10-01 12:00:00 [INFO] `, and partly different messages. They do
 not log players who are kicked or banned before 1.6, so these stay in the list until they join and leave again.
 
@@ -339,7 +370,7 @@ tell them, and servers write each answer to the console and to `logs/latest.log`
 | Method | At once | Can wait | Used for |
 |---|---|---|---|
 | `runHeavy` | 4 | 100 | Creating, restoring, and deleting backups, exports, imports, new servers with their installers, and changes of mods |
-| `run` | 32 | 1000 | Everything else: reading for the window, requests to services, saving a console, deleting servers, and the check for automatic backups |
+| `run` | 32 | 1000 | Everything else: reading for the window, requests to services, saving a console, starting and deleting servers, and the check for automatic backups |
 
 - **Limits.** Heavy work shares one disk and one connection, so more at once would only make each task slower. Four let
   small tasks pass a large one, and a download that hangs does not stop the others. The limits are constants in
@@ -487,9 +518,9 @@ paths lead to the same folder, and `ServerManager` is the only place that uses i
   `Server.whileStopped`, and `WorldBackup` refuse to work with them until all but one are removed from the list.
 
 Comparing reads the folders of all servers, so do it in the background. A link can change between operations, so a
-successful comparison is never cached. `MainController` calls `Server.checkFolder` in the background, then asks about the
-port and the EULA, and starts the server with `Server.startChecked` on the JavaFX thread. Launching there means that the
-application cannot exit at the same moment and leave a server running.
+successful comparison is never cached. `ServerStart` compares before it asks the user, and `Server.start` again
+right before the launch. The application cannot exit during a launch and leave a server running: the server already
+counts as active, so the exit waits for it.
 
 **Deleting a server.** `ServerFiles` deletes only names it knows, because an added server can be in a folder with other
 things. Add names there if servers begin to use new ones; anything unknown stays. Most names only count next to

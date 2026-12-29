@@ -109,8 +109,8 @@ class LogSystemTest {
     void writesOnlyKnownThreadNames() throws Exception {
         start("");
         List<String> known = List.of(
-                "main", "JavaFX-Launcher", "background", "heavy-work", "server-output", "resource-usage", "log-archives",
-                "shutdown", "shutdown-hook", "Thread-12"
+                "main", "JavaFX-Launcher", "background", "heavy-work", "server-output", "server-input",
+                "resource-usage", "log-archives", "shutdown", "shutdown-hook", "Thread-12"
         );
         for (String name : known) {
             onThread(name, () -> LOG.info("known"));

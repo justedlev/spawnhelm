@@ -8,7 +8,7 @@
 
     <!-- Only names that Spawnhelm and Java give to threads. Others can contain private data. -->
     <property scope="context" name="thread"
-              value="%15.15replace(%thread){'^(?!(main|JavaFX Application Thread|JavaFX-Launcher|background|heavy-work|server-output|resource-usage|log-archives|shutdown|shutdown-hook|Thread-\d+)\z)[\s\S]*', 'other'}"/>
+              value="%15.15replace(%thread){'^(?!(main|JavaFX Application Thread|JavaFX-Launcher|background|heavy-work|server-output|server-input|resource-usage|log-archives|shutdown|shutdown-hook|Thread-\d+)\z)[\s\S]*', 'other'}"/>
 
     <!-- The message stays in one line, so that no text can look like an entry of its own. -->
     <property scope="context" name="pattern"

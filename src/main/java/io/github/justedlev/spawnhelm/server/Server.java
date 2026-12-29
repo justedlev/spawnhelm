@@ -68,18 +68,10 @@ public final class Server {
     }
 
     /**
-     * Checks the folder and starts the server. Like {@link #checkFolder}, it does not belong on the interface thread.
+     * Checks the folder and launches the server. Both can block, so this does not belong on the interface thread.
      */
     public void start() throws UserException, IOException {
         checkFolder();
-        startChecked();
-    }
-
-    /**
-     * Starts the server without comparing folders. Only for the interface, which calls {@link #checkFolder} in the
-     * background first and then asks the user on its own thread.
-     */
-    public void startChecked() throws UserException, IOException {
         process.start(profile);
     }
 

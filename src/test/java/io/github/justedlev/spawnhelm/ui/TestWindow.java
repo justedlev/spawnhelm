@@ -248,6 +248,17 @@ final class TestWindow implements AutoCloseable {
         });
     }
 
+    /**
+     * Runs the slow work of the window.
+     */
+    Background background() throws Exception {
+        return onInterface(() -> {
+            Field background = SpawnhelmApplication.class.getDeclaredField("background");
+            background.setAccessible(true);
+            return (Background) background.get(application);
+        });
+    }
+
     void selectServer(String name) throws Exception {
         read(
                 "serverList", ListView.class, list -> {

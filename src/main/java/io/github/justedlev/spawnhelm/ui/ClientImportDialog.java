@@ -593,7 +593,7 @@ final class ClientImportDialog extends TransferDialog<ClientImportDialog.Importe
         Path directory;
         try {
             directory = ServerFolder.choose(serverName, location.getText());
-        } catch (UserException | IOException e) {
+        } catch (UserException e) {
             showStatus(texts.describe(e));
             return;
         }
