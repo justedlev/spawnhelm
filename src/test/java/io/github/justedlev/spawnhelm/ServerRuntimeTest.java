@@ -4,6 +4,7 @@ import com.sun.net.httpserver.HttpServer;
 import io.github.justedlev.spawnhelm.download.ServerSource;
 import io.github.justedlev.spawnhelm.files.AppStorage;
 import io.github.justedlev.spawnhelm.files.Backups;
+import io.github.justedlev.spawnhelm.files.DataFolder;
 import io.github.justedlev.spawnhelm.files.Eula;
 import io.github.justedlev.spawnhelm.model.BackupSchedule;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
@@ -478,7 +479,7 @@ class ServerRuntimeTest {
     @ParameterizedTest
     @ValueSource(strings = {"settings.json", "servers.json", "backups.json"})
     void failedStartReleasesEverything(String damaged) throws Exception {
-        Path file = Files.createDirectories(directory.resolve("home/.config/spawnhelm")).resolve(damaged);
+        Path file = Files.createDirectories(DataFolder.of(directory.resolve("home"))).resolve(damaged);
         Files.writeString(file, "damaged");
         create(ServerRuntime.Limits.DEFAULT);
         assertThrows(IOException.class, runtime::start);

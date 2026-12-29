@@ -7,6 +7,7 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
+import java.io.IOException;
 import java.util.List;
 
 /**
@@ -73,7 +74,12 @@ final class Startup implements AutoCloseable {
             return;
         }
         logging = true;
-        LogSystem.start(storage.logDirectory(), configuration().logging());
+        try {
+            LogSystem.start(storage.prepareLogDirectory(), configuration().logging());
+        } catch (IOException e) {
+            // The application works without the file, and the messages still go to the standard error stream.
+            LOG.warn("There is no folder for the log files", e);
+        }
         // Only the packaged jar file knows its version.
         String version = Startup.class.getPackage().getImplementationVersion();
         LOG.info("Spawnhelm " + (version == null ? "(development version)" : version) + " started, Java "

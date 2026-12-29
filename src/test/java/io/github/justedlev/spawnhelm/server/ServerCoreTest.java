@@ -3,6 +3,7 @@ package io.github.justedlev.spawnhelm.server;
 import io.github.justedlev.spawnhelm.Configuration;
 import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.files.AppStorage;
+import io.github.justedlev.spawnhelm.files.DataFolder;
 import io.github.justedlev.spawnhelm.files.Eula;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
 import org.junit.jupiter.api.Test;
@@ -261,7 +262,7 @@ class ServerCoreTest {
 
     @Test
     void loadsServersSavedWithoutArguments(@TempDir Path directory) throws Exception {
-        Path file = Files.createDirectories(directory.resolve(".config/spawnhelm")).resolve("servers.json");
+        Path file = Files.createDirectories(DataFolder.of(directory)).resolve("servers.json");
         Files.writeString(
                 file, """
                         [ {

@@ -28,6 +28,7 @@ import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.MissingResourceException;
 import java.util.Set;
@@ -651,7 +652,19 @@ class LogSystemTest {
         startSmall(data, "");
         stop();
         assertEquals(numbers(0, EndingProcess.MESSAGES), messages(data, "latest.log"));
-        assertEquals(archives(data).size() + 1, names(data).size());
+        Set<String> others = new HashSet<>(names(data));
+        others.remove("latest.log");
+        for (Path archive : archives(data)) {
+            String name = archive.getFileName().toString();
+            others.remove(name);
+            Path full = data.resolve(name.replace(".gz", ""));
+            // The process can end after the archive is complete and before the full file is deleted. The file then
+            // stays, because it looks like one that the user has extracted.
+            if (others.remove(full.getFileName().toString())) {
+                assertEquals(unpack(archive), Files.readAllLines(full));
+            }
+        }
+        assertEquals(Set.of(), others);
     }
 
     /**
@@ -773,11 +786,5 @@ class LogSystemTest {
         assertTrue(log().endsWith(": reserved" + System.lineSeparator()), log());
         // Windows can only delete the file after it is closed.
         Files.delete(directory.resolve("latest.log"));
-    }
-
-    @Test
-    void portableVersionLogsToItsFolder() {
-        assertEquals(directory.resolve(".config/spawnhelm"), AppStorage.inHome(directory).logDirectory());
-        assertEquals(directory.toAbsolutePath().resolve("data"), AppStorage.portable(directory).logDirectory());
     }
 }

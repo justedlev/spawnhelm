@@ -3,6 +3,7 @@ package io.github.justedlev.spawnhelm.server;
 import io.github.justedlev.spawnhelm.Configuration;
 import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.files.AppStorage;
+import io.github.justedlev.spawnhelm.files.DataFolder;
 import io.github.justedlev.spawnhelm.files.Eula;
 import io.github.justedlev.spawnhelm.files.ServerFiles;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
@@ -259,10 +260,16 @@ class ServerDeletionTest {
         }
     }
 
+    @Test
+    void refusesDataFolderAndItsParent() throws Exception {
+        Path data = DataFolder.of(home);
+        refusesBroadFolders(temporary.relativize(data).toString());
+        refusesBroadFolders(temporary.relativize(data.getParent()).toString());
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {
-            "home", "home/.config", "home/.config/spawnhelm", "home/.spawnhelm", "home/.spawnkeeper", "home/Spawnhelm",
-            "home/Spawnkeeper", "home/Downloads", "."
+            "home", "home/.spawnhelm", "home/.spawnkeeper", "home/Spawnhelm", "home/Spawnkeeper", "home/Downloads", "."
     })
     void refusesBroadFolders(String name) throws Exception {
         Server server = add(createFiles(name));
@@ -377,7 +384,7 @@ class ServerDeletionTest {
     void keepsServerInListIfItCannotBeSaved() throws Exception {
         Server server = add(createFiles("a"));
         ServerFiles.Contents contents = manager.inspectFiles(server);
-        Path data = home.resolve(".config/spawnhelm");
+        Path data = DataFolder.of(home);
         Files.delete(data.resolve("servers.json"));
         Files.delete(data);
         Files.createFile(data);

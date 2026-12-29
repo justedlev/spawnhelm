@@ -3,6 +3,7 @@ package io.github.justedlev.spawnhelm.server;
 import io.github.justedlev.spawnhelm.Configuration;
 import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.files.AppStorage;
+import io.github.justedlev.spawnhelm.files.DataFolder;
 import io.github.justedlev.spawnhelm.files.Eula;
 import io.github.justedlev.spawnhelm.model.BackupSchedule;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
@@ -189,7 +190,7 @@ class ServerFolderTest {
         Path folder = Files.createDirectory(temporary.resolve("a"));
         Server first = manager.add(profile("First", folder));
         ServerProfile previous = first.profile();
-        Path data = temporary.resolve("home/.config/spawnhelm");
+        Path data = DataFolder.of(temporary.resolve("home"));
         Path moved = Files.move(data, temporary.resolve("moved"));
         Files.createFile(data);
         Path free = Files.createDirectory(temporary.resolve("b"));

@@ -212,11 +212,11 @@ class FilesTest {
         var settings = new AppStorage.Settings("ru", Map.of("start", "F5"), false, Theme.LIGHT, false, false, false);
         storage.saveSettings(settings);
         assertEquals(settings, storage.loadSettings());
-        Files.writeString(home.resolve(".config/spawnhelm").resolve("settings.json"), "{\"language\":\"ru\"}");
+        Files.writeString(DataFolder.of(home).resolve("settings.json"), "{\"language\":\"ru\"}");
         assertEquals(new AppStorage.Settings("ru", Map.of(), true, Theme.DARK, true, true, true), storage.loadSettings());
         // A newer version may have more themes.
         Files.writeString(
-                home.resolve(".config/spawnhelm").resolve("settings.json"),
+                DataFolder.of(home).resolve("settings.json"),
                 "{\"language\":\"ru\",\"theme\":\"OCEAN\"}"
         );
         assertEquals(new AppStorage.Settings("ru", Map.of(), true, Theme.DARK, true, true, true), storage.loadSettings());

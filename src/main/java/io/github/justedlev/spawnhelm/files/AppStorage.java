@@ -124,8 +124,21 @@ public class AppStorage {
     public static AppStorage inHome(Path home) {
         // The shared run configuration uses a relative home folder, but the paths of servers must be absolute.
         Path absolute = home.toAbsolutePath().normalize();
-        // The same place on Windows, because the installer deletes AppData/Local/Spawnhelm with everything in it.
-        return new AppStorage(absolute.resolve(".config").resolve("spawnhelm"), absolute.resolve("Spawnhelm"), null);
+        return new AppStorage(installedDirectory(absolute, isWindows()), absolute.resolve("Spawnhelm"), null);
+    }
+
+    /**
+     * Where each system keeps the data of an application. On Windows, version 1.2.1 and earlier were installed in this
+     * folder. {@code packaging/keep-data.sh} makes sure that removing them does not delete the data.
+     */
+    static Path installedDirectory(Path home, boolean windows) {
+        return windows
+                ? home.resolve("AppData").resolve("Local").resolve("Spawnhelm")
+                : home.resolve(".config").resolve("spawnhelm");
+    }
+
+    private static boolean isWindows() {
+        return System.getProperty("os.name").startsWith("Windows");
     }
 
     public static AppStorage portable(Path folder) {
@@ -154,10 +167,16 @@ public class AppStorage {
     }
 
     /**
-     * Where {@link LogSystem} writes its files.
+     * Returns the folder where {@link LogSystem} writes its files, and creates it if it does not exist. Call it after
+     * {@link #lock}.
+     *
+     * @throws IOException if there is no folder that belongs only to the log
      */
-    public Path logDirectory() {
-        return directory;
+    public Path prepareLogDirectory() throws IOException {
+        // Linux has a separate place for configuration, which is not meant for log files.
+        return LogFolder.prepare(portableRoot == null && !isWindows()
+                ? home().resolve(".local").resolve("state").resolve("spawnhelm").resolve("logs")
+                : directory.resolve("logs"));
     }
 
     /**
@@ -165,7 +184,8 @@ public class AppStorage {
      * not distinguish upper and lower case.
      */
     static boolean isDataFile(String name) {
-        return Stream.of(SERVERS, BACKUPS, SETTINGS, LOCK, Configuration.FILE).anyMatch(name::equalsIgnoreCase)
+        return Stream.of(SERVERS, BACKUPS, SETTINGS, LOCK, Configuration.FILE, LogFolder.MARK)
+                .anyMatch(name::equalsIgnoreCase)
                 || OldData.isFile(name);
     }
 
