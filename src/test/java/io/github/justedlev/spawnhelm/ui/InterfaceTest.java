@@ -1140,15 +1140,19 @@ class InterfaceTest {
             window.awaitText("stateLabel", texts.get("state.RUNNING"));
             sendCommand(window, "block input");
             awaitLine(window, "Input blocked");
-            first.process().send("x".repeat(4 << 20));
-            String refused = texts.get("error.server.input");
+            // More than fits into a pipe, but short enough for the console to show it quickly.
+            first.process().send("x".repeat(1 << 18));
+            // At most 128 wait. The last one only fits after the long line has left the queue and blocks the pipe.
+            for (int i = 0; i < 127; i++) {
+                first.process().send("say waiting");
+            }
             TestWindow.awaitTrue(
-                    "The queue is never full", () -> {
+                    "The long line is never written", () -> {
                         try {
                             first.process().send("say waiting");
-                            return false;
+                            return true;
                         } catch (UserException e) {
-                            return refused.equals(texts.describe(e));
+                            return false;
                         }
                     }
             );
@@ -1181,7 +1185,11 @@ class InterfaceTest {
             window.fireMenuItem("kill");
             TestWindow.answer("Spawnhelm", texts.get("action.kill"));
             window.awaitText("stateLabel", texts.get("state.STOPPED"));
-            assertTrue(consoleLines(window).stream().anyMatch("[Spawnhelm] Not delivered: stop"::equals));
+            // Followed by a reason if the thread that writes has noticed the end first.
+            TestWindow.awaitTrue(
+                    "The lost command is not in the console", () -> consoleLines(window).stream()
+                            .anyMatch(line -> line.startsWith("[Spawnhelm] Not delivered: stop"))
+            );
         }
     }
 
