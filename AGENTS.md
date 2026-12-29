@@ -19,7 +19,7 @@ Use the Maven Wrapper (`mvnw.cmd` on Windows). There is no separate linter or fo
 ```
 
 To run the application, use a separate home folder. Otherwise it reads and changes the user's real server list in
-`~/.spawnhelm`:
+`~/.config/spawnhelm`:
 
 ```bash
 ./mvnw clean package && java -Duser.home=/tmp/spawnhelm-test -jar target/spawnhelm-*.jar
@@ -89,8 +89,8 @@ Mistakes here can destroy a player's world or server list:
 - **Version numbers and `CHANGELOG.md`.** release-please updates them, including the versions between the
   `x-release-please` markers in `README.md` and `docs/development.md`. Keep the markers.
 - **`--win-upgrade-uuid`** in `packaging/build-installer.sh`. Windows uses it to replace the previous version.
-- **The old name Spawnkeeper** in `OldData`, `ServerArchive`, `Backups`, `ModCopy`, their tests, and
-  `packaging/change-package.sh`. They find the data and packages of version 1.2.0 and earlier.
+- **The old names Spawnkeeper and `.spawnhelm`** in `OldData`, `ServerArchive`, `Backups`, `ModCopy`, their tests, and
+  `packaging/change-package.sh`. They find the data and packages of version 1.2.1 and earlier.
 - **The MaterialFX workarounds**, unless you have checked that the problem is gone. The development guide explains why
   the application uses the standard `ComboBox` and imports the stylesheet directly.
 

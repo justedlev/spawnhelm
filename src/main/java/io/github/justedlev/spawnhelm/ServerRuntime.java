@@ -14,6 +14,7 @@ import lombok.extern.slf4j.Slf4j;
 import java.io.IOException;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 import java.util.function.BooleanSupplier;
 
 /**
@@ -28,6 +29,7 @@ import java.util.function.BooleanSupplier;
 final class ServerRuntime implements AutoCloseable {
 
     private static final Duration POLL_INTERVAL = Duration.ofMillis(50);
+    private static final Duration BACKUP_CHECK_INTERVAL = Duration.ofSeconds(10);
 
     /**
      * How long the shutdown waits. The process ends after that, whether everything has finished or not.
@@ -61,6 +63,7 @@ final class ServerRuntime implements AutoCloseable {
     @Getter
     private final ServerMods mods;
     private final BackupScheduler scheduler;
+    private final Duration backupCheckInterval;
     /**
      * Does the shutdown for all callers. They only wait for it, because a server or a drive that does not answer can
      * block it for longer than the limits.
@@ -85,11 +88,20 @@ final class ServerRuntime implements AutoCloseable {
     }
 
     ServerRuntime(Startup startup, Limits limits) {
+        this(startup, limits, Clock.systemDefaultZone(), BACKUP_CHECK_INTERVAL);
+    }
+
+    /**
+     * @param clock               tells when automatic backups are due
+     * @param backupCheckInterval the time between two checks for that
+     */
+    ServerRuntime(Startup startup, Limits limits, Clock clock, Duration backupCheckInterval) {
         this.startup = startup;
         this.limits = limits;
         catalog = new VersionCatalog(configuration().downloads());
         mods = new ServerMods(new ModCatalog(configuration().downloads()));
-        scheduler = new BackupScheduler(Clock.systemDefaultZone(), configuration().servers().backupRetryDelay());
+        scheduler = new BackupScheduler(clock, configuration().servers().backupRetryDelay());
+        this.backupCheckInterval = backupCheckInterval;
     }
 
     AppStorage storage() {
@@ -120,6 +132,8 @@ final class ServerRuntime implements AutoCloseable {
             manager = new ServerManager(storage(), configuration().servers());
             usage = new UsageMonitor(configuration().servers().usageInterval(), manager::servers);
             Runtime.getRuntime().addShutdownHook(hook);
+            // None while the application is closing. The window begins that long before the shutdown here.
+            scheduler.start(() -> manager.closing() ? List.of() : manager.servers(), backupCheckInterval);
             return settings;
         } catch (UserException e) {
             close();
@@ -129,16 +143,6 @@ final class ServerRuntime implements AutoCloseable {
             LOG.error("The application cannot start", e);
             close();
             throw e;
-        }
-    }
-
-    /**
-     * Makes the automatic backups that are due, except while the application is closing. Call it regularly in the
-     * background.
-     */
-    void checkBackups() throws InterruptedException {
-        if (!manager.closing()) {
-            scheduler.check(manager.servers());
         }
     }
 
@@ -153,6 +157,7 @@ final class ServerRuntime implements AutoCloseable {
         stoppingSince = System.nanoTime();
         LOG.info("Spawnhelm closes");
         workers.shutdown();
+        scheduler.shutdown();
         shutdown.start();
     }
 
@@ -231,11 +236,18 @@ final class ServerRuntime implements AutoCloseable {
         if (usage != null) {
             usage.close();
         }
-        if (workers.awaitTermination(limits.writes())) {
+        if (awaitWorkers(limits.writes())) {
             return true;
         }
         workers.shutdownNow();
-        return workers.awaitTermination(limits.reads());
+        scheduler.shutdownNow();
+        return awaitWorkers(limits.reads());
+    }
+
+    private boolean awaitWorkers(Duration limit) throws InterruptedException {
+        long begin = System.nanoTime();
+        return workers.awaitTermination(limit)
+                && scheduler.awaitTermination(limit.minusNanos(System.nanoTime() - begin));
     }
 
     private boolean await(Duration limit, BooleanSupplier condition) throws InterruptedException {

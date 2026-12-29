@@ -12,6 +12,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -28,10 +30,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -48,6 +54,10 @@ class BackupSchedulerTest {
 
     private static final Duration RETRY_DELAY = Duration.ofHours(1);
     private static final BackupSchedule SCHEDULE = new BackupSchedule(6, 2);
+    /**
+     * The time between two checks of the timer.
+     */
+    private static final Duration TICK = Duration.ofMillis(1);
 
     @TempDir
     Path home;
@@ -68,9 +78,21 @@ class BackupSchedulerTest {
         private Runnable duringBackup;
         private Server watched;
         private ZoneId zone = ZoneOffset.UTC;
+        /**
+         * Thrown by the next call. Null if it works.
+         */
+        private Throwable failure;
 
         @Override
         public Instant instant() {
+            Throwable thrown = failure;
+            failure = null;
+            if (thrown instanceof Error error) {
+                throw error;
+            }
+            if (thrown instanceof RuntimeException exception) {
+                throw exception;
+            }
             if (duringBackup != null && watched.isBusy()) {
                 Runnable action = duringBackup;
                 duringBackup = null;
@@ -102,6 +124,8 @@ class BackupSchedulerTest {
 
     @AfterEach
     void tearDown() throws Exception {
+        scheduler.shutdownNow();
+        assertTrue(scheduler.awaitTermination(Duration.ofSeconds(30)));
         server.process().kill();
         awaitInactive();
     }
@@ -176,7 +200,7 @@ class BackupSchedulerTest {
     void failedDisableKeepsThePreviousWarning() throws Exception {
         var failed = new AutomaticBackups.Result(clock.now, null, new IOException());
         server.automaticBackups().setResult(failed);
-        Path file = home.resolve(".spawnhelm/backups.json");
+        Path file = home.resolve(".config/spawnhelm/backups.json");
         Files.delete(file);
         Files.createDirectories(file.resolve("folder"));
         assertThrows(IOException.class, () -> manager.updateBackups(server, BackupSchedule.OFF));
@@ -375,6 +399,117 @@ class BackupSchedulerTest {
         }
     }
 
+    /**
+     * An exception that leaves a task of the timer would silently end all later checks.
+     */
+    @Test
+    void failedCheckDoesNotEndTheSchedule() throws Exception {
+        start();
+        AtomicInteger checks = new AtomicInteger();
+        CountDownLatch checkedAgain = new CountDownLatch(4);
+        scheduler.start(
+                () -> {
+                    checkedAgain.countDown();
+                    switch (checks.incrementAndGet()) {
+                        case 1 -> throw new IllegalStateException("for this test");
+                        case 2 -> throw new OutOfMemoryError("for this test");
+                        default -> {
+                            return manager.servers();
+                        }
+                    }
+                }, TICK
+        );
+        // The fourth check begins only after the third one has ended.
+        assertTrue(checkedAgain.await(30, TimeUnit.SECONDS));
+        assertEquals(List.of("auto-2026-01-02_00-00-00.zip"), backups());
+    }
+
+    /**
+     * Before the attempt itself, so that no result is kept.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void unexpectedFailureDoesNotStopTheOtherServers(boolean severe) throws Exception {
+        // Not running, so its folder is only read to find the last backup.
+        Server broken = new Server(server.profile(), Configuration.defaults().servers());
+        broken.automaticBackups().setSchedule(SCHEDULE);
+        start();
+        clock.failure = severe ? new LinkageError("for this test") : new IllegalStateException("for this test");
+        scheduler.check(List.of(broken, server));
+        assertNull(clock.failure);
+        assertNull(broken.automaticBackups().result());
+        assertEquals(1, backups().size());
+    }
+
+    /**
+     * Checks that were due during the backup must not follow all at once.
+     */
+    @Test
+    void longBackupDoesNotPileUpChecks() throws Exception {
+        start();
+        Duration interval = Duration.ofMillis(100);
+        List<Long> checks = new CopyOnWriteArrayList<>();
+        CountDownLatch checkedAgain = new CountDownLatch(3);
+        AtomicInteger duringBackup = new AtomicInteger();
+        clock.duringBackup = () -> {
+            assertDoesNotThrow(() -> Thread.sleep(interval.multipliedBy(5)));
+            duringBackup.set(checks.size());
+        };
+        scheduler.start(
+                () -> {
+                    checks.add(System.nanoTime());
+                    checkedAgain.countDown();
+                    return manager.servers();
+                }, interval
+        );
+        assertTrue(checkedAgain.await(30, TimeUnit.SECONDS));
+        assertEquals(1, duringBackup.get());
+        assertTrue(checks.get(2) - checks.get(1) >= interval.toNanos(), checks::toString);
+        assertEquals(1, backups().size());
+    }
+
+    /**
+     * The first server is being backed up when the application closes.
+     */
+    @Test
+    void shutdownFinishesTheBackupAndBeginsNoOther(@TempDir Path other) throws Exception {
+        Eula.setAccepted(other, true);
+        Server second = manager.add(ServerProfile.create("Second", FakeServer.createJar(other)));
+        Files.writeString(Files.createDirectories(other.resolve("world")).resolve("level.dat"), "world");
+        manager.updateBackups(second, SCHEDULE);
+        start();
+        second.start();
+        try {
+            while (second.process().state() != ServerState.RUNNING) {
+                Thread.sleep(20);
+            }
+            clock.duringBackup = scheduler::shutdown;
+            scheduler.start(manager::servers, TICK);
+            assertTrue(scheduler.awaitTermination(Duration.ofSeconds(30)));
+            assertEquals(1, backups().size());
+            assertNull(server.automaticBackups().result().error());
+            List<String> log = server.process().log().readSince(0).lines();
+            assertTrue(log.contains("> save-on"), log::toString);
+            assertFalse(server.isBusy());
+            assertEquals(List.of(), Backups.list(other));
+            assertNull(second.automaticBackups().result());
+
+            check();
+            assertEquals(List.of(), Backups.list(other));
+        } finally {
+            second.process().kill();
+            while (second.process().state().isActive()) {
+                Thread.sleep(20);
+            }
+        }
+    }
+
+    @Test
+    void shutdownWithoutStartLeavesNothingToWaitFor() throws Exception {
+        scheduler.shutdown();
+        assertTrue(scheduler.awaitTermination(Duration.ZERO));
+    }
+
     @Test
     void neverDeletesOtherBackups() throws Exception {
         Path manual = WorldBackup.create(server);
@@ -424,13 +559,13 @@ class BackupSchedulerTest {
         );
 
         // Data from a version without automatic backups.
-        Files.delete(home.resolve(".spawnhelm/backups.json"));
+        Files.delete(home.resolve(".config/spawnhelm/backups.json"));
         Server loaded = loadManager().servers().get(0);
         assertEquals(server.profile(), loaded.profile());
         assertEquals(BackupSchedule.OFF, loaded.automaticBackups().schedule());
 
         Files.writeString(
-                home.resolve(".spawnhelm/backups.json"),
+                home.resolve(".config/spawnhelm/backups.json"),
                 "{\"" + server.profile().id() + "\": {\"intervalHours\": 5}, \"removed\": {\"new\": true}}"
         );
         assertEquals(
@@ -438,7 +573,7 @@ class BackupSchedulerTest {
         );
 
         // Starting with empty settings would overwrite the saved ones.
-        Files.writeString(home.resolve(".spawnhelm/backups.json"), "{");
+        Files.writeString(home.resolve(".config/spawnhelm/backups.json"), "{");
         assertThrows(IOException.class, this::loadManager);
     }
 
@@ -694,7 +829,7 @@ class BackupSchedulerTest {
 
     private BackupSchedule load(String saved) throws IOException {
         Files.writeString(
-                home.resolve(".spawnhelm/backups.json"),
+                home.resolve(".config/spawnhelm/backups.json"),
                 "{\"" + server.profile().id() + "\": " + saved + "}"
         );
         return load().automaticBackups().schedule();

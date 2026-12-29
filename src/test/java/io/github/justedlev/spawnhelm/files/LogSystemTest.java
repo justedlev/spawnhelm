@@ -110,7 +110,7 @@ class LogSystemTest {
         start("");
         List<String> known = List.of(
                 "main", "JavaFX-Launcher", "background", "heavy-work", "server-output", "server-input",
-                "resource-usage", "log-archives", "shutdown", "shutdown-hook", "Thread-12"
+                "resource-usage", "backup-schedule", "log-archives", "shutdown", "shutdown-hook", "Thread-12"
         );
         for (String name : known) {
             onThread(name, () -> LOG.info("known"));
@@ -777,7 +777,7 @@ class LogSystemTest {
 
     @Test
     void portableVersionLogsToItsFolder() {
-        assertEquals(directory.resolve(".spawnhelm"), AppStorage.inHome(directory).logDirectory());
+        assertEquals(directory.resolve(".config/spawnhelm"), AppStorage.inHome(directory).logDirectory());
         assertEquals(directory.toAbsolutePath().resolve("data"), AppStorage.portable(directory).logDirectory());
     }
 }

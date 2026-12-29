@@ -200,7 +200,7 @@ class ServerTransferTest {
     void importThatCannotBeSavedLeavesNothing() throws Exception {
         export();
         // A folder that is not empty cannot be replaced by the list of servers.
-        Path list = temporary.resolve("home/.spawnhelm/servers.json");
+        Path list = temporary.resolve("home/.config/spawnhelm/servers.json");
         Path saved = Files.move(list, temporary.resolve("saved.json"));
         Files.createDirectories(list.resolve("blocked"));
         assertThrows(IOException.class, () -> importServer(RAM_LIMIT, IGNORED));

@@ -139,12 +139,13 @@ for archives, and the `User-Agent`.
 ## Start and end of the application
 
 `ServerRuntime` owns everything of one run that does not need a window: `Startup` with the lock of the data and the log
-files, the list of servers, the automatic backups, `UsageMonitor`, and the `Workers` of `Background`. It does not use
+files, the list of servers, `BackupScheduler`, `UsageMonitor`, and the `Workers` of `Background`. It does not use
 JavaFX, so tests create and close it without a window. `SpawnhelmApplication` owns the window, and replaces its content
 when the language changes. The runtime stays the same, so servers keep running and `UsageHistory` is kept.
 
 **Start.** `main` lets `Startup` take the lock and start the log before JavaFX, and `ServerRuntime.start` loads the
-servers. If that fails, it logs the reason, ends the threads, closes the log files, and releases the lock.
+servers. Only then does the timer for automatic backups start. If the start fails, it logs the reason, ends the threads,
+closes the log files, and releases the lock.
 
 **Exit from the window.** `ExitSteps` asks the user, and then calls `ServerManager.beginClosing`. From then on, no
 server is added or started, also not after a crash, and no work with the files of a server begins. Work that has already
@@ -154,15 +155,17 @@ can lose changes of the world.
 
 **Shutdown.** It runs at every end, also if something else has ended JavaFX, in this order:
 
-1. Refuse new work in the background, new work with servers, and automatic backups. Heavy work that still waits for its
-   turn is canceled. This waits until a list that is being saved is complete.
+1. Refuse new work in the background and new work with servers, and stop the timer for automatic backups. A backup that
+   is running continues. Heavy work that still waits for its turn is canceled. This waits until a list that is being
+   saved is complete.
 2. Ask the servers to stop that are not being backed up. Wait for backups, restores, deletions, and all other work that
    has reserved a server, and ask each server to stop after its backup. After 4 minutes, ask all of them to stop, which
    discards unfinished backups.
 3. Wait for all servers and that work until 5 minutes have passed since the beginning.
 4. End the measurements. Give the other work in the background 1 second to finish, for example a console that is being
-   saved to a file. Then interrupt it, and wait up to 5 seconds. Only work that reads or downloads, or that undoes its
-   changes after a failure, is left here, so a server or a drive that does not answer cannot hold up the exit.
+   saved to a file, and a check for automatic backups. Then interrupt it, and wait up to 5 seconds. Only work that reads
+   or downloads, or that undoes its changes after a failure, is left here, so a server or a drive that does not answer
+   cannot hold up the exit.
 5. Only in `ServerRuntime.close`: close the log files, and release the lock last. `main` calls it after JavaFX has
    ended, because an open window saves settings.
 
@@ -370,15 +373,15 @@ tell them, and servers write each answer to the console and to `logs/latest.log`
 | Method | At once | Can wait | Used for |
 |---|---|---|---|
 | `runHeavy` | 4 | 100 | Creating, restoring, and deleting backups, exports, imports, new servers with their installers, and changes of mods |
-| `run` | 32 | 1000 | Everything else: reading for the window, requests to services, saving a console, starting and deleting servers, and the check for automatic backups |
+| `run` | 32 | 1000 | Everything else: reading for the window, requests to services, saving a console, and starting and deleting servers |
 
 - **Limits.** Heavy work shares one disk and one connection, so more at once would only make each task slower. Four let
   small tasks pass a large one, and a download that hangs does not stop the others. The limits are constants in
   `Workers`, because users have no reason to change them.
 - **Light work never waits for heavy work.** It has its own threads. In practice it has no limit: each view reads only a
   few things at once. The limit is for drives that do not answer, because each reading of them can keep a thread.
-- **Automatic backups are light on purpose.** `BackupScheduler` makes one at a time, so at most one is added to the
-  heavy work. It is called every 10 seconds, so its calls would otherwise fill the queue.
+- **Automatic backups have their own thread.** `BackupScheduler` makes one at a time, so at most one is added to the
+  heavy work. They never wait for work that a user has begun, and do not take a place from it.
 - **Waiting.** Work above the limit waits in its order. It has not reserved its server and must not look like it is
   running, so show `work.waiting` until it begins. What the user has agreed to can be outdated by then: `BackupsController`
   refuses a restore if the server was started meanwhile.
@@ -487,12 +490,17 @@ folders directly in the server's `backups` folder. It never follows links, inclu
 reports as directories. It refuses a folder that contains the current world. `WorldBackup.delete` reserves the server
 meanwhile. Listing measures whole folders, so it also runs through `Background`.
 
-**Automatic backups.** Every 10 seconds, `SpawnhelmApplication` lets `BackupScheduler` check in the background which
-running servers are due, except while the application is closing. The time of the last backup comes from the file names,
-so it survives a restart of the application. The name is also the mark: only names that match `auto-<date>_<time>.zip`
-exactly may be deleted automatically, so never give such a name to anything else. `AutomaticBackups` holds the settings
-and the last result of a server, which the window polls instead of opening dialogs. The settings are in `backups.json`,
-not in `servers.json`, because an older version would remove them there.
+**Automatic backups.** `BackupScheduler` checks which running servers are due, on the thread `backup-schedule`. The
+first check comes 10 seconds after `ServerRuntime` has loaded the servers, and each further one 10 seconds after the
+previous one has ended, so checks do not pile up during a long backup. The interface only reads the results, so a change
+of the language does not affect the timer. While the application is closing, no check begins. An unexpected failure,
+also an `Error`, is logged. It affects neither the other servers nor the next check.
+
+The time of the last backup comes from the file names, so it survives a restart of the application. The name is also the
+mark: only names that match `auto-<date>_<time>.zip` exactly may be deleted automatically, so never give such a name to
+anything else. `AutomaticBackups` holds the settings and the last result of a server, which the window polls instead of
+opening dialogs. The settings are in `backups.json`, not in `servers.json`, because an older version would remove them
+there.
 
 `AutomaticBackups.next` returns when the next backup is planned, and is quick enough for the interface thread. A time
 that has passed means that the backup is made as soon as the server runs. `BackupSchedule.nextAfter` calculates the set
@@ -628,11 +636,26 @@ deleted.
   their servers, so the application starts without this protection. It logs a warning, and the main window shows one.
   Only this case is allowed: a lock file that cannot be created is an error.
 
-**Data of Spawnkeeper.** The application was called Spawnkeeper up to version 1.2.0. `OldData` renames its data folder
-in one step, so nothing is copied and an interruption cannot leave a part of it. This happens in
-`Startup.reserve`, before the lock is taken, because the lock file is in the new folder. If it fails, the window shows
-the error, and nothing may create the new folder, not even the log: the next start would find two folders and stop. The
-file with the technical settings gets its new name only after the lock is taken.
+**Place of the data.** The installed version keeps its data in `~/.config/spawnhelm`, also on Windows, and creates new
+servers in `~/Spawnhelm`. Do not use `AppData/Local/Spawnhelm`: that is the installation folder, and the installer of
+`jpackage` deletes it with everything in it during each update.
+
+**Data of older versions.** Version 1.2.1 used `~/.spawnhelm`, and up to version 1.2.0, when the application was called
+Spawnkeeper, it was `~/.spawnkeeper`. `OldData` moves the files in `Startup.reserve`, after the lock is taken and before
+anything is loaded or logged. Losing the list of servers is the worst that can happen, so keep these rules:
+
+- **Order.** Copy, compare the copy, and only then delete the original. The list of servers comes last. An interruption
+  leaves the original or two equal files, and the next start continues.
+- **Errors.** If a file cannot be read, written, or deleted, the application does not start. A file that may exist counts
+  as existing. Never treat a failure as "not there", or the list would be empty.
+- **Conflicts.** Two different lists stop the start before anything has changed. Different settings do not: the current
+  ones count, the old ones stay, and the log says so. A list of Spawnkeeper is ignored if there is a newer one, as in
+  version 1.2.1.
+- **Lock.** Older versions only know the lock in their own folder, so it is held during the move.
+- **Links.** One folder or file can be a link to the other. The same file is never moved, because deleting the original
+  would delete the only one.
+
+In the portable version, only the file with the technical settings gets its new name.
 
 **Portable version.** The launcher of the portable version sets `spawnhelm.portable` to the application folder.
 `AppStorage` then saves data there instead of the home folder, and saves paths inside that folder as relative paths. The

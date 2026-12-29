@@ -21,26 +21,29 @@ final class Startup implements AutoCloseable {
     private final AppStorage storage;
     private final Configuration.Loaded loaded;
     /**
+     * What happened to the data of an older version, for the log.
+     */
+    private final List<String> notes;
+    /**
      * Why the data cannot be used, or null.
      */
     private final UserException problem;
     private boolean logging;
 
     /**
-     * Takes over the data of an older version and reserves the data folder. A problem is kept for
+     * Reserves the data folder and takes over the data of an older version. A problem is kept for
      * {@link #checkReserved}, because the interface can only show it later.
      */
     static Startup reserve(AppStorage storage) {
         try {
-            // First, because all other steps create the new folder, which would stop the next attempt.
-            storage.moveOldFolder();
             storage.checkWritable();
             storage.lock();
+            List<String> notes = storage.moveOldData();
             storage.renameConfiguration();
-            return new Startup(storage, Configuration.load(storage.configurationFile()), null);
+            return new Startup(storage, Configuration.load(storage.configurationFile()), notes, null);
         } catch (UserException e) {
             storage.unlock();
-            return new Startup(storage, new Configuration.Loaded(Configuration.defaults(), List.of()), e);
+            return new Startup(storage, new Configuration.Loaded(Configuration.defaults(), List.of()), List.of(), e);
         }
     }
 
@@ -76,6 +79,7 @@ final class Startup implements AutoCloseable {
         LOG.info("Spawnhelm " + (version == null ? "(development version)" : version) + " started, Java "
                 + System.getProperty("java.version") + ", " + System.getProperty("os.name") + " "
                 + System.getProperty("os.version"));
+        notes.forEach(LOG::warn);
         loaded.problems().forEach(LOG::warn);
         if (isUnprotected()) {
             LOG.warn("The drive does not support file locks, so a second copy is not noticed", storage.lockProblem());

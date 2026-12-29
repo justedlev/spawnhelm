@@ -78,7 +78,7 @@ class AppStorageLockTest {
         // Neither the refusal nor the release prevents another attempt.
         storage.lock();
         storage.unlock();
-        assertTrue(Files.exists(directory.resolve(".spawnhelm/spawnhelm.lock")));
+        assertTrue(Files.exists(directory.resolve(".config/spawnhelm/spawnhelm.lock")));
     }
 
     @Test
@@ -104,7 +104,7 @@ class AppStorageLockTest {
 
     @Test
     void driveWithoutLocksStillNeedsLockFile() throws IOException {
-        Files.createDirectories(directory.resolve(".spawnhelm/spawnhelm.lock"));
+        Files.createDirectories(directory.resolve(".config/spawnhelm/spawnhelm.lock"));
         assertEquals(
                 "error.data.read-only",
                 assertThrows(UserException.class, UnlockableDrive.storage(directory)::lock).key()
@@ -113,7 +113,7 @@ class AppStorageLockTest {
 
     @Test
     void reportsFolderThatCannotBeUsed() throws IOException {
-        Files.writeString(directory.resolve(".spawnhelm"), "a file instead of a folder");
+        Files.writeString(directory.resolve(".config"), "a file instead of a folder");
         assertEquals(
                 "error.data.read-only",
                 assertThrows(UserException.class, AppStorage.inHome(directory)::lock).key()
@@ -124,7 +124,7 @@ class AppStorageLockTest {
     void relativeHomeGivesAbsoluteFolders() {
         AppStorage storage = AppStorage.inHome(Path.of("target", "test-home"));
         Path home = Path.of("").toAbsolutePath().resolve("target").resolve("test-home");
-        assertEquals(home.resolve(".spawnhelm"), storage.logDirectory());
+        assertEquals(home.resolve(".config/spawnhelm"), storage.logDirectory());
         assertEquals(home.resolve("Spawnhelm"), storage.serversDirectory());
     }
 

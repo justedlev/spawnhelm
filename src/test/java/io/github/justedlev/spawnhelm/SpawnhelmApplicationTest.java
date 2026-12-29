@@ -276,46 +276,39 @@ class SpawnhelmApplicationTest {
         AppStorage storage = AppStorage.inHome(home);
         try (LogFile log = new LogFile(storage.logDirectory())) {
             assertEquals(Optional.empty(), tryStart(storage));
-            assertEquals("[]", Files.readString(home.resolve(".spawnhelm/servers.json")));
+            assertEquals("[]", Files.readString(home.resolve(".config/spawnhelm/servers.json")));
             assertTrue(log.read().contains(" started, Java "), log.read());
         }
     }
 
     @Test
-    void failedMoveCanBeRepeated() throws Exception {
+    void conflictStopsStartUntilUserSolvesIt() throws Exception {
         writeOldList();
-        Path settings = Files.createDirectory(home.resolve(".spawnhelm")).resolve("settings.json");
-        Files.writeString(settings, "{}");
+        Path current = Files.createDirectories(home.resolve(".config/spawnhelm")).resolve("servers.json");
+        Files.writeString(current, "[ ]");
         AppStorage storage = AppStorage.inHome(home);
         try (LogFile ignored = new LogFile(storage.logDirectory())) {
+            Path old = Files.move(home.resolve(".spawnkeeper"), home.resolve(".spawnhelm")).resolve("servers.json");
             assertEquals(Optional.of("error.data.twice"), tryStart(storage));
-            try (Stream<Path> files = Files.list(home.resolve(".spawnhelm"))) {
-                // Not even a log file, which would create the folder and stop the next move.
-                assertEquals(List.of(settings), files.toList());
-            }
-            Files.delete(settings);
-            Files.delete(settings.getParent());
+            assertEquals("[]", Files.readString(old));
+            assertEquals("[ ]", Files.readString(current));
+            assertFalse(Files.exists(storage.logDirectory().resolve("latest.log")));
+            Files.delete(current);
             assertEquals(Optional.empty(), tryStart(storage));
-            assertEquals("[]", Files.readString(home.resolve(".spawnhelm/servers.json")));
+            assertEquals("[]", Files.readString(current));
         }
     }
 
     @Test
-    @DisabledOnOs(OS.WINDOWS)
-    void failedRenameCreatesNoNewFolder() throws Exception {
-        writeOldList();
+    void logsSettingsThatAreNotUsed() throws Exception {
+        Files.createDirectories(home.resolve(".config/spawnhelm"));
+        Files.writeString(home.resolve(".config/spawnhelm/settings.json"), "{}");
+        Files.createDirectory(home.resolve(".spawnhelm"));
+        Files.writeString(home.resolve(".spawnhelm/settings.json"), "{ }");
         AppStorage storage = AppStorage.inHome(home);
-        Set<PosixFilePermission> before = Files.getPosixFilePermissions(home);
-        try (LogFile ignored = new LogFile(storage.logDirectory())) {
-            Files.setPosixFilePermissions(home, PosixFilePermissions.fromString("r-xr-xr-x"));
-            try {
-                assertEquals(Optional.of("error.data.move"), tryStart(storage));
-            } finally {
-                Files.setPosixFilePermissions(home, before);
-            }
-            assertFalse(Files.exists(home.resolve(".spawnhelm")));
+        try (LogFile log = new LogFile(storage.logDirectory())) {
             assertEquals(Optional.empty(), tryStart(storage));
-            assertEquals("[]", Files.readString(home.resolve(".spawnhelm/servers.json")));
+            assertTrue(log.read().contains(": An older version has a different settings.json"), log.read());
         }
     }
 
