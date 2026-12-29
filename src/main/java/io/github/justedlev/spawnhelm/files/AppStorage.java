@@ -250,7 +250,7 @@ public class AppStorage {
     }
 
     /**
-     * Lets another copy use the data, after a start that failed. Does nothing if the data is not reserved.
+     * Lets another copy use the data, when this one does not change it anymore. Does nothing if it is not reserved.
      */
     public void unlock() {
         if (lockChannel != null) {

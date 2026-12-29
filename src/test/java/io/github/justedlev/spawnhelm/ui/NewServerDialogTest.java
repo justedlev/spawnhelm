@@ -35,6 +35,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.Executors;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 
@@ -137,7 +138,9 @@ class NewServerDialogTest {
             );
             dialog = new NewServerDialog(new UiContext(
                     configuration, null, servers,
-                    new VersionCatalog(configuration), null, new Background(), texts, new Dialogs(null, texts, themes),
+                    new VersionCatalog(configuration), null,
+                    new Background(Executors.newVirtualThreadPerTaskExecutor()), texts,
+                    new Dialogs(null, texts, themes),
                     address -> {
                     }, language -> {
             }, Map.of(), shortcuts -> {

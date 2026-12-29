@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -37,7 +38,9 @@ class LatestValueTest {
      * Stands in for the JavaFX thread, which the tests do not start.
      */
     private final BlockingQueue<Runnable> interfaceThread = new LinkedBlockingQueue<>();
-    private final Background background = new Background(interfaceThread::add);
+    private final Background background = new Background(
+            Executors.newVirtualThreadPerTaskExecutor(), interfaceThread::add
+    );
     private final AtomicInteger readings = new AtomicInteger();
     private Server first;
     private Server second;

@@ -1,6 +1,7 @@
 package io.github.justedlev.spawnhelm.ui;
 
 import io.github.justedlev.spawnhelm.Configuration;
+import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.files.AppStorage;
 import io.github.justedlev.spawnhelm.files.Eula;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
@@ -9,6 +10,7 @@ import io.github.justedlev.spawnhelm.server.FakeServer;
 import io.github.justedlev.spawnhelm.server.Server;
 import io.github.justedlev.spawnhelm.server.ServerManager;
 import io.github.justedlev.spawnhelm.server.ServerState;
+import io.github.justedlev.spawnhelm.server.WorldBackup;
 import javafx.application.ColorScheme;
 import javafx.application.Platform;
 import javafx.beans.property.SimpleObjectProperty;
@@ -28,6 +30,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @ExtendWith(JavaFxExtension.class)
@@ -92,6 +95,8 @@ class ExitStepsTest {
         assertTrue(requestAndAnswer("exit.stop"));
         assertTrue(exit.isAccepted());
         assertEquals(0, ends.get());
+        // Otherwise, a server could start while the others stop.
+        assertEquals("error.closing", assertThrows(UserException.class, () -> WorldBackup.create(server)).key());
 
         TestWindow.awaitTrue(
                 "The application did not end", () -> {

@@ -1,8 +1,11 @@
 package io.github.justedlev.spawnhelm;
 
 import io.github.justedlev.spawnhelm.files.AppStorage;
+import io.github.justedlev.spawnhelm.files.Eula;
 import io.github.justedlev.spawnhelm.files.LogFile;
 import io.github.justedlev.spawnhelm.files.UnlockableDrive;
+import io.github.justedlev.spawnhelm.model.ServerProfile;
+import io.github.justedlev.spawnhelm.server.FakeServer;
 import io.github.justedlev.spawnhelm.server.LaunchCommand;
 import io.github.justedlev.spawnhelm.ui.Texts;
 import org.junit.jupiter.api.AfterEach;
@@ -37,6 +40,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * Most tests start the application in a process of its own, because a lock belongs to a process, and JavaFX starts only
@@ -110,6 +114,43 @@ class SpawnhelmApplicationTest {
             assertTrue(last.get(2).endsWith(": Spawnhelm closes"), last.get(2));
             assertFalse(last.toString().contains("secret"));
         }
+        assertFree(storage);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void stopsServerBeforeProcessEnds(boolean signal) throws Exception {
+        AppStorage storage = storage(false);
+        prepare(storage, "en", "");
+        Path jar = FakeServer.createJar(Files.createDirectory(home.resolve("server")));
+        Eula.setAccepted(jar.getParent(), true);
+        storage.saveServers(List.of(ServerProfile.create("First", jar)));
+        start(false);
+        assertEquals(ObservedCopy.WINDOW, shown());
+        copy.getOutputStream().write((ObservedCopy.START + "\n").getBytes(StandardCharsets.UTF_8));
+        copy.getOutputStream().flush();
+        Path log = storage.logDirectory().resolve(LOG);
+        while (!Files.readString(log).contains(": ready")) {
+            assertTrue(copy.isAlive(), errors());
+            Thread.sleep(50);
+        }
+        if (signal) {
+            // Windows can only end a process by force, which runs no shutdown hook.
+            assumeTrue(copy.supportsNormalTermination());
+            copy.destroy();
+            copy.waitFor();
+        } else {
+            // Without the question of the window, as if something else had ended JavaFX.
+            finish();
+        }
+        // After a signal, JavaFX also ends itself. An event of the window can then fail, which is logged in between.
+        List<String> lines = Files.readAllLines(log).stream()
+                .filter(line -> line.contains(".ServerRuntime ") || line.contains(".ServerProcess "))
+                .toList();
+        List<String> last = lines.subList(lines.size() - 3, lines.size());
+        assertTrue(last.get(0).endsWith(": Spawnhelm closes"), lines::toString);
+        assertTrue(last.get(1).endsWith(": stopping"), lines::toString);
+        assertTrue(last.get(2).endsWith(": stopped, exit code 0"), lines::toString);
         assertFree(storage);
     }
 

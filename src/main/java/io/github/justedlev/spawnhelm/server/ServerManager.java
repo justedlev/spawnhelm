@@ -35,6 +35,7 @@ public final class ServerManager {
     private final AppStorage storage;
     private final Configuration configuration;
     private final List<Server> servers = new CopyOnWriteArrayList<>();
+    private volatile boolean closing;
 
     public ServerManager(AppStorage storage, Configuration configuration) throws IOException {
         this.storage = storage;
@@ -72,7 +73,10 @@ public final class ServerManager {
         }
     }
 
-    private synchronized void register(Server server, BackupSchedule schedule) throws IOException {
+    private synchronized void register(Server server, BackupSchedule schedule) throws UserException, IOException {
+        if (closing) {
+            throw new UserException("error.closing");
+        }
         List<Server> all = Stream.concat(servers.stream(), Stream.of(server)).toList();
         if (!schedule.equals(BackupSchedule.OFF)) {
             // Saved first: settings without a server are ignored, but a server without its settings has no backups.
@@ -277,10 +281,34 @@ public final class ServerManager {
     }
 
     /**
+     * Whether the files of any server are being backed up, restored, or deleted.
+     */
+    public boolean hasBusyServers() {
+        return servers.stream().anyMatch(Server::isBusy);
+    }
+
+    /**
      * Whether any server is running, or its files are being backed up, restored, or deleted.
      */
     public boolean hasUnfinishedWork() {
-        return hasActiveServers() || servers.stream().anyMatch(Server::isBusy);
+        return hasActiveServers() || hasBusyServers();
+    }
+
+    /**
+     * Whether no new work with the servers can begin.
+     */
+    public boolean isClosing() {
+        return closing;
+    }
+
+    /**
+     * From now on, no server is added or started, also not after a crash, and no work with the files of a server
+     * begins. Work that has already begun continues, and the servers keep running until they are stopped. A new server
+     * that is being saved to the list is finished first.
+     */
+    public synchronized void beginClosing() {
+        closing = true;
+        servers.forEach(server -> server.process().beginClosing());
     }
 
     /**

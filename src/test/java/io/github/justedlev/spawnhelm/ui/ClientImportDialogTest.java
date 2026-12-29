@@ -39,6 +39,7 @@ import java.time.Duration;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Executors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -134,7 +135,8 @@ class ClientImportDialogTest {
             );
             dialog = new ClientImportDialog(new UiContext(
                     configuration, manager, temporary.resolve("servers"), new VersionCatalog(configuration), null,
-                    new Background(), texts, new Dialogs(null, texts, themes), address -> {
+                    new Background(Executors.newVirtualThreadPerTaskExecutor()), texts,
+                    new Dialogs(null, texts, themes), address -> {
             }, language -> {
             }, Map.of(), shortcuts -> {
             }, true, wrap -> {

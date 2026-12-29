@@ -263,6 +263,24 @@ final class TestWindow implements AutoCloseable {
         );
     }
 
+    /**
+     * The first server in the list.
+     */
+    Server server() throws Exception {
+        return read("serverList", ListView.class, list -> (Server) list.getItems().getFirst());
+    }
+
+    /**
+     * Like the end of JavaFX. Call it before {@link #close} if the user has agreed to exit: the window would otherwise
+     * end JavaFX for all tests as soon as the servers have stopped.
+     */
+    void stopApplication() throws Exception {
+        onInterface(() -> {
+            application.stop();
+            return null;
+        });
+    }
+
     MenuItem menuItem(Predicate<MenuItem> condition) throws Exception {
         return read(
                 "appMenu", MenuButton.class,
