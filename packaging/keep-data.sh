@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Changes the template of the Windows installer, so that it never deletes the data of the user.
+# Changes the template of the Windows installer, so that it never deletes the data of the user and can install to
+# AppData/Local/Programs.
 # Usage: packaging/keep-data.sh <template of the JDK> <changed file>
 #
 # When jpackage's installer removes a version, also during an update, it deletes the installation folder with everything
@@ -9,10 +10,14 @@
 # - ClearFolder clears the property, because the user can choose a folder that has other files.
 # - ForgetOldFolder deletes the path of version 1.2.1 before this version is removed. Its installation folder is the
 #   data folder of newer versions, so installing it again and then updating would delete the list of servers.
+# - ProgramsFolder removes the folder Programs if it is empty. Windows Installer needs such an entry for each folder in
+#   the home folder, but jpackage only adds them for the installation folder and those in it.
 set -euo pipefail
 
-# jpackage calculates this name, and it is always the same. PropertyRef stops the build if a new JDK uses another one.
+# jpackage calculates these names, and they are always the same. The references to them stop the build if a new JDK uses
+# others.
 property=RM_RF48431AECBD69377EA800D62616352F20
+programs=dir3b50371ef2d03bb0b1971278ecbab3a3
 
 # Adds the lines after the line with the anchor.
 add() {
@@ -34,6 +39,16 @@ add '<UIRef Id="JpUI"/>' << EOF
       Value="&quot;[SystemFolder]reg.exe&quot; delete HKCU\Software\justedlev\Spawnhelm\1.2.1 /v $property /f"/>
     <CustomAction Id="ForgetOldFolder" BinaryKey="WixCA" DllEntry="WixQuietExec" Execute="immediate"
       Return="ignore"/>
+    <DirectoryRef Id="$programs">
+      <Component Id="ProgramsFolder" Guid="*">
+        <RegistryValue Root="HKCU" Key="Software\justedlev\Spawnhelm" Name="ProgramsFolder" Type="string" Value="1"
+          KeyPath="yes"/>
+        <RemoveFolder Id="ProgramsFolder" On="uninstall"/>
+      </Component>
+    </DirectoryRef>
+EOF
+add '<ComponentGroupRef Id="FragmentOsCondition"/>' << EOF
+      <ComponentRef Id="ProgramsFolder"/>
 EOF
 add '<LaunchConditions Before="AppSearch"/>' << EOF
       <Custom Action="ClearFolder" After="AppSearch"/>

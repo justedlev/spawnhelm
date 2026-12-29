@@ -61,9 +61,11 @@ elif [ "$type" = exe ]; then
     find "$resources/jdk" -name main.wxs -exec packaging/keep-data.sh {} "$resources/main.wxs" \;
     test -s "$resources/main.wxs"
     # The usual place for applications of one user. The data is in AppData/Local/Spawnhelm.
+    # Without --verbose, jpackage does not show why WiX has failed.
     # The upgrade UUID must never change: Windows uses it to replace the previous version.
     options+=(
         --type exe
+        --verbose
         --dest target/installer
         --resource-dir "$resources"
         --install-dir Programs/Spawnhelm
