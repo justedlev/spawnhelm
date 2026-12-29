@@ -122,6 +122,22 @@ class BackupOverwritingTest {
         assertCurrentWorldStays();
     }
 
+    /**
+     * The files are complete, so a normal restore still helps. It keeps the current world, which overwriting does not.
+     */
+    @Test
+    void restoresBackupWithoutTheListAtItsEnd() throws Exception {
+        write(server.resolve("world/a.dat"), "old");
+        byte[] complete = Files.readAllBytes(Backups.create(server));
+        write(server.resolve("world/a.dat"), "current");
+        // The signature of the first item in the list.
+        byte[] files = Arrays.copyOf(complete, indexOf(complete, "PK\1\2"));
+        assertRefused("error.backup.damaged", Files.write(backups.resolve("cut-off.zip"), files));
+
+        Backups.restore(server, Files.write(backups.resolve("cut-off.zip"), files));
+        assertEquals("old", Files.readString(server.resolve("world/a.dat")));
+    }
+
     @Test
     void refusesArchivesOfSomethingElse() throws Exception {
         write(server.resolve("world/a.dat"), "current");

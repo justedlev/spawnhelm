@@ -126,6 +126,40 @@ class NbtReaderTest {
         }
     }
 
+    @Test
+    void readsNestingUpToTheLimit() throws Exception {
+        for (int type : List.of(9, 10)) {
+            // The compound around everything is the first level.
+            assertEquals(Map.of("b", 1L), read(nested(type, NbtReader.MAX_DEPTH - 1), "b"), "type " + type);
+            byte[] tooDeep = nested(type, NbtReader.MAX_DEPTH);
+            assertThrows(IOException.class, () -> read(tooDeep, "b"), "type " + type);
+        }
+    }
+
+    /**
+     * Creates a complete file with lists or compounds in each other, and the number {@code b} after them.
+     */
+    private static byte[] nested(int type, int levels) throws IOException {
+        return raw(output -> {
+            output.writeByte(type);
+            output.writeUTF("a");
+            for (int i = 1; i < levels; i++) {
+                output.writeByte(type);
+                if (type == 9) {
+                    output.writeInt(1);
+                } else {
+                    output.writeUTF("a");
+                }
+            }
+            // The end of every compound, or an empty list.
+            output.write(new byte[type == 9 ? 5 : levels]);
+            output.writeByte(3);
+            output.writeUTF("b");
+            output.writeInt(1);
+            output.writeByte(0);
+        });
+    }
+
     /**
      * A small compressed file can contain gigabytes.
      */

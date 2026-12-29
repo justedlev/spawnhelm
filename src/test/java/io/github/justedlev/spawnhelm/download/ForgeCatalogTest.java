@@ -10,6 +10,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -203,9 +205,13 @@ class ForgeCatalogTest {
         }
     }
 
-    @Test
-    void stopsInstallerWhenCanceled() throws Exception {
-        serveInstaller(Behavior.WAIT);
+    /**
+     * A program that the installer has started must not stay either. It would go on to use the deleted folder.
+     */
+    @ParameterizedTest
+    @EnumSource(value = Behavior.class, names = {"WAIT", "WAIT_IN_PROGRAM"})
+    void stopsInstallerWhenCanceled(Behavior behavior) throws Exception {
+        serveInstaller(behavior);
         Version version = version("1.20.1");
         CompletableFuture<Throwable> result = new CompletableFuture<>();
         Thread work = new Thread(() -> {
@@ -222,10 +228,15 @@ class ForgeCatalogTest {
             assertFalse(result.isDone(), () -> "Ended early: " + result.join());
             Thread.sleep(20);
         }
-        ProcessHandle installer = ProcessHandle.of(Long.parseLong(Files.readString(waiting))).orElseThrow();
+        ProcessHandle process = ProcessHandle.of(Long.parseLong(Files.readString(waiting))).orElseThrow();
         work.interrupt();
         assertInstanceOf(InterruptedException.class, result.get(30, TimeUnit.SECONDS));
-        assertFalse(installer.isAlive());
+        if (behavior == Behavior.WAIT) {
+            assertFalse(process.isAlive());
+        } else {
+            // Only the end of the installer itself is awaited, so its program can take a moment longer.
+            process.onExit().get(30, TimeUnit.SECONDS);
+        }
         assertFalse(Files.exists(directory));
     }
 
