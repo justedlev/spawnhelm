@@ -180,14 +180,21 @@ jobs:
             if (-not $process.WaitForExit(300000)) { throw "$program did not finish in 5 minutes" }
             if ($process.ExitCode -ne 0) { throw "$program exited with code $($process.ExitCode)" }
           }
-          function Install($file) { Run (Get-Item $file).FullName @('/qn', '/norestart') }
-          function Get-Installed {
-            Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' |
-              Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -eq 'Spawnhelm' }
+          $script:logs = 0
+          function Get-LogOptions {
+            $script:logs++
+            '/qn', '/norestart', '/l*v', "$env:RUNNER_TEMP\update-$($script:logs).log"
           }
-          function Uninstall { Run 'msiexec' @('/x', (Get-Installed).PSChildName, '/qn', '/norestart') }
+          function Install($file) { Run (Get-Item $file).FullName (Get-LogOptions) }
+          function Get-Installed {
+            # Where Windows lists the application depends on the rights of the user
+            $keys = 'HKCU:', 'HKLM:' | ForEach-Object { "$_\Software\Microsoft\Windows\CurrentVersion\Uninstall" }
+            Get-ChildItem ($keys | Where-Object { Test-Path $_ }) |
+              Where-Object { $_.GetValue('DisplayName') -eq 'Spawnhelm' }
+          }
+          function Uninstall { Run 'msiexec' (@('/x', (Get-Installed).PSChildName) + (Get-LogOptions)) }
           function Assert-Version($version) {
-            $found = @(Get-Installed).DisplayVersion -join ', '
+            $found = @(Get-Installed | ForEach-Object { $_.GetValue('DisplayVersion') }) -join ', '
             if ($found -ne $version) { throw "Installed versions: $found, expected: $version" }
           }
           function Get-Hashes($path) {
@@ -228,6 +235,17 @@ jobs:
           taskkill /PID $app.Id /T /F
           $starts = @(Select-String ' started, Java ' "$data\logs\latest.log").Count
           if ($starts -ne 2) { throw "The log has $starts starts instead of 2" }
+
+      - name: Show the logs of the installer
+        if: failure() && matrix.type == 'exe'
+        shell: pwsh
+        run: |
+          foreach ($log in Get-ChildItem "$env:RUNNER_TEMP\update-*.log") {
+            Write-Output "::group::$($log.Name)"
+            Select-String 'Action start|Return value 3|WixRemoveFolders|WixQuietExec|RM_RF|INSTALLDIR =|error' $log |
+              ForEach-Object Line
+            Write-Output '::endgroup::'
+          }
 
       - name: Start the portable application
         if: matrix.type == 'tar.gz'
