@@ -1,5 +1,8 @@
 package io.github.justedlev.spawnhelm.mods.local;
 
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
+
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -13,10 +16,8 @@ import java.util.zip.ZipOutputStream;
 /**
  * Creates small mod files.
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class TestMods {
-
-    private TestMods() {
-    }
 
     static byte[] jar(Map<String, ?> files) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();

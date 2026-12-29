@@ -302,7 +302,7 @@ public class BackupsController {
         if (!automaticPossible) {
             return "";
         }
-        if (automatic.isWorking()) {
+        if (automatic.working()) {
             return texts.get("backups.auto.running");
         }
         return automatic.next(clock).map(planned -> {

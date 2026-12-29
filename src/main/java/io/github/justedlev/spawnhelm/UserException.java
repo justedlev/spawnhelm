@@ -1,10 +1,13 @@
 package io.github.justedlev.spawnhelm;
 
+import lombok.Getter;
+
 /**
  * A failure that is shown to the user. The key refers to a text in the {@code i18n} resource bundle.
  */
 public class UserException extends Exception {
 
+    @Getter
     private final String key;
     private final transient Object[] arguments;
 
@@ -12,10 +15,6 @@ public class UserException extends Exception {
         super(key);
         this.key = key;
         this.arguments = arguments;
-    }
-
-    public String key() {
-        return key;
     }
 
     public Object[] arguments() {

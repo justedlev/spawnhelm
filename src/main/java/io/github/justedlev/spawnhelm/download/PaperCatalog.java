@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.justedlev.spawnhelm.Configuration;
 import io.github.justedlev.spawnhelm.UserException;
+import lombok.RequiredArgsConstructor;
 
 import java.io.IOException;
 import java.net.URI;
@@ -42,16 +43,12 @@ public final class PaperCatalog implements ServerSource {
     /**
      * A project of PaperMC that provides servers.
      */
+    @RequiredArgsConstructor
     public enum Project {
         PAPER("paper", "Paper"), FOLIA("folia", "Folia");
 
         private final String key;
         private final String title;
-
-        Project(String key, String title) {
-            this.key = key;
-            this.title = title;
-        }
     }
 
     private final Project project;

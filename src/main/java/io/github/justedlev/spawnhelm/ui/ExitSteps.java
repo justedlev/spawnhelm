@@ -1,6 +1,8 @@
 package io.github.justedlev.spawnhelm.ui;
 
 import io.github.justedlev.spawnhelm.server.ServerManager;
+import lombok.AccessLevel;
+import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -13,14 +15,11 @@ final class ExitSteps {
     private final Dialogs dialogs;
     private final Texts texts;
     private final Runnable end;
-    private boolean accepted;
-
     /**
      * Whether the user has agreed, so that the application ends as soon as possible.
      */
-    boolean isAccepted() {
-        return accepted;
-    }
+    @Getter(AccessLevel.PACKAGE)
+    private boolean accepted;
 
     /**
      * Ends the application if nothing has to be finished, and asks otherwise. If the user has already agreed, offers to
@@ -58,7 +57,7 @@ final class ExitSteps {
     boolean proceed() {
         if (manager.hasUnfinishedWork()) {
             manager.stopIdle();
-        } else if (!dialogs.isShowingError()) {
+        } else if (!dialogs.showingError()) {
             end.run();
             return true;
         }

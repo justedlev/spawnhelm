@@ -297,7 +297,7 @@ class BackupSchedulerTest {
     void stoppingDuringTheBackupIsNotAFailure() throws Exception {
         start();
         clock.duringBackup = () -> {
-            assertTrue(server.automaticBackups().isWorking());
+            assertTrue(server.automaticBackups().working());
             // Closing the window waits for this, as it does for a manual backup.
             assertTrue(manager.hasUnfinishedWork());
             server.process().stop();
@@ -306,7 +306,7 @@ class BackupSchedulerTest {
         assertEquals(List.of(), backups());
         assertNull(server.automaticBackups().result());
         assertFalse(server.isBusy());
-        assertFalse(server.automaticBackups().isWorking());
+        assertFalse(server.automaticBackups().working());
 
         awaitInactive();
         start();

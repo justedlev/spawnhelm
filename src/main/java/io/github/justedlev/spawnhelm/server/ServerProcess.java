@@ -5,6 +5,7 @@ import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.files.Eula;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
 import io.github.justedlev.spawnhelm.mods.local.ServerSoftware;
+import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.BufferedReader;
@@ -26,6 +27,7 @@ import java.util.TreeSet;
 public final class ServerProcess {
 
     private final Configuration configuration;
+    @Getter
     private final ConsoleLog log;
     private final TreeSet<String> players = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
     private ServerState state = ServerState.STOPPED;
@@ -52,10 +54,6 @@ public final class ServerProcess {
     ServerProcess(Configuration configuration) {
         this.configuration = configuration;
         log = new ConsoleLog(configuration.consoleLines());
-    }
-
-    public ConsoleLog log() {
-        return log;
     }
 
     public synchronized ServerState state() {

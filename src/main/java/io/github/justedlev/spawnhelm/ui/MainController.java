@@ -236,7 +236,7 @@ public class MainController {
         Stream.of(Theme.values()).forEach(theme -> addTheme(theme, themes));
         shortcuts = new Shortcuts(appMenu.getItems(), context.shortcuts());
         rules = Map.of(
-                startItem, server -> isIdle(server) && !exit.isAccepted() && !starting.contains(server),
+                startItem, server -> isIdle(server) && !exit.accepted() && !starting.contains(server),
                 stopItem, MainController::canStop,
                 restartItem, MainController::canStop,
                 killItem, server -> server.process().state() == ServerState.STOPPING,
@@ -315,7 +315,7 @@ public class MainController {
                 () -> version.get() == null ? "" : texts.get("sidebar.new-version", version.get()), version));
         newVersionLink.visibleProperty().bind(version.isNotNull());
         newVersionLink.managedProperty().bind(newVersionLink.visibleProperty());
-        checkReleasesItem.setSelected(context.releaseNotice().isEnabled());
+        checkReleasesItem.setSelected(context.releaseNotice().enabled());
         context.releaseNotice().start();
     }
 
@@ -335,7 +335,7 @@ public class MainController {
 
     private void changeLanguage(String code, ToggleGroup group) {
         // The new window would not know that the user has already agreed to exit.
-        if (!exit.isAccepted() && unsavedChanges.canLeave()) {
+        if (!exit.accepted() && unsavedChanges.canLeave()) {
             context.changeLanguage().accept(code);
         } else {
             group.getToggles().stream()
@@ -464,7 +464,7 @@ public class MainController {
 
     private void startChecked(Server server) {
         // The user can exit or remove the server while its folder is compared.
-        if (exit.isAccepted() || !context.manager().servers().contains(server) || !confirmPort(server, "port.start")) {
+        if (exit.accepted() || !context.manager().servers().contains(server) || !confirmPort(server, "port.start")) {
             return;
         }
         Path directory = server.profile().directoryPath();
@@ -736,7 +736,7 @@ public class MainController {
      * Exits, after finishing backup work and stopping the running servers if the user agrees.
      */
     public void exit() {
-        if ((exit.isAccepted() || unsavedChanges.canLeave()) && exit.request()) {
+        if ((exit.accepted() || unsavedChanges.canLeave()) && exit.request()) {
             // The regular refresh stops the servers and exits when everything has finished.
             closeForms();
             refresh();
@@ -968,7 +968,7 @@ public class MainController {
     }
 
     private void refresh() {
-        if (exit.isAccepted() && exit.proceed()) {
+        if (exit.accepted() && exit.proceed()) {
             return;
         }
         updateServerList();
@@ -999,7 +999,7 @@ public class MainController {
         setShown(stopButton, canStop);
         setShown(restartButton, canStop);
         setShown(killButton, state == ServerState.STOPPING);
-        startButton.setDisable(exit.isAccepted() || starting.contains(server) || server.isBusy());
+        startButton.setDisable(exit.accepted() || starting.contains(server) || server.isBusy());
         consoleController.refresh();
         settingsController.refresh();
         backupsController.refreshState();

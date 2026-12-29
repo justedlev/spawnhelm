@@ -1,6 +1,8 @@
 package io.github.justedlev.spawnhelm.ui;
 
 import javafx.application.Platform;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
@@ -13,9 +15,13 @@ import java.util.function.Consumer;
 /**
  * Runs slow work outside the JavaFX thread and reports the result back on it.
  */
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public final class Background {
 
     private final ExecutorService workers;
+    /**
+     * Runs the actions that receive the results.
+     */
     private final Executor interfaceThread;
 
     /**
@@ -23,14 +29,6 @@ public final class Background {
      */
     public Background(ExecutorService workers) {
         this(workers, Platform::runLater);
-    }
-
-    /**
-     * @param interfaceThread runs the actions that receive the results
-     */
-    Background(ExecutorService workers, Executor interfaceThread) {
-        this.workers = workers;
-        this.interfaceThread = interfaceThread;
     }
 
     /**

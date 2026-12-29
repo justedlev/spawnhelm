@@ -1,5 +1,8 @@
 package io.github.justedlev.spawnhelm.worlds;
 
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
+
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -19,15 +22,13 @@ import java.util.zip.GZIPOutputStream;
 /**
  * Writes small worlds in the format of Minecraft.
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class TestWorlds {
 
     /**
      * Something that changes if anything writes to a file, moves it, or replaces it.
      */
     public record FileState(FileTime modified, Object key, List<Byte> content) {
-    }
-
-    private TestWorlds() {
     }
 
     /**

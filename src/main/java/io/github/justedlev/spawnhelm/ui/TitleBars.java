@@ -11,6 +11,8 @@ import javafx.scene.layout.HeaderBar;
 import javafx.scene.layout.HeaderDragType;
 import javafx.stage.Stage;
 import javafx.stage.StageStyle;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /**
  * Lets windows draw their own title bar, so that it has the colors of the application.
@@ -18,15 +20,13 @@ import javafx.stage.StageStyle;
  * <p>The system still provides the window buttons, the shadow, and resizing. Where it does not support this, windows
  * keep the title bar of the system.
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class TitleBars {
 
     /**
      * Fits the menu button of the main window with a small margin.
      */
     private static final double MAIN_HEIGHT = 40;
-
-    private TitleBars() {
-    }
 
     /**
      * The content of the window must have a {@link HeaderBar} at the top. Otherwise users cannot move the window.
