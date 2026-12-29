@@ -188,7 +188,7 @@ class ServerRuntimeTest {
         Future<Path> backup = runtime.workers().submit(() -> WorldBackup.create(server));
         await(() -> log(server).contains("> save-all flush"));
         CompletableFuture<Void> closed = CompletableFuture.runAsync(runtime::close);
-        await(() -> runtime.manager().isClosing());
+        await(() -> runtime.manager().closing());
         assertEquals(ServerState.RUNNING, server.process().state());
         assertFalse(closed.isDone());
 
