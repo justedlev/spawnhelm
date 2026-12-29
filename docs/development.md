@@ -39,7 +39,7 @@ All packages are inside `io.github.justedlev.spawnhelm`:
 
 | Package | Responsibility |
 |---|---|
-| The package itself | The start of the application, `Configuration`, and `UserException` |
+| The package itself | The start and end of the application with `Startup` and `ServerRuntime`, `Configuration`, and `UserException` |
 | `model` | `ServerProfile`: the saved settings of a server and their validation. `Arguments` splits custom arguments, and `NeoForgeVersion` derives the Minecraft version of NeoForge |
 | `server` | Server processes, log parsing, the list of servers, backups of running servers, exporting and importing servers, and creating them from a client |
 | `files` | Reading and writing files: application data, `server.properties`, `eula.txt`, scripts, backups, exported servers, and deleting a server |
@@ -51,6 +51,57 @@ All packages are inside `io.github.justedlev.spawnhelm`:
 
 Only `ui` and `SpawnhelmApplication` use JavaFX. The layouts and styles are in `src/main/resources/gui`,
 and the texts are in `src/main/resources/i18n`.
+
+### Dependencies between packages
+
+`ArchitectureTest` checks the compiled classes with [ArchUnit](https://www.archunit.org) in every `./mvnw verify`. To
+run only these checks, use `./mvnw test "-Dtest=Architecture*Test"`. The rules are in `ArchitectureRules`:
+
+1. Only `ui` and `SpawnhelmApplication` use JavaFX and MaterialFX.
+2. Packages have no cycles, except for the known ones in `ArchitectureTest`.
+
+The root package counts as three parts, because its classes have different roles: other packages use `UserException` and
+`Configuration`, and all other classes are the start of the application. A new class in the root package belongs to the
+start.
+
+In a cycle, the order of the parts decides which dependency is wrong. A part should only use those before it:
+
+`UserException`, `Configuration`, `model`, `files`, `download`, `mods.local`, `worlds`, `server`, `mods.catalog`, `ui`,
+start
+
+This order needs the fewest exceptions, which are seven pairs of classes. It is not a rule of its own: a dependency
+against it is only an error if it closes a cycle. The start uses `ui`, and `ui` uses the other packages, so a package
+that uses one of these two closes a cycle. A new package needs a place in `ArchitectureRules.ORDER`.
+
+**A failure** lists the dependencies of the new cycle, for example:
+
+```text
+These dependencies are part of a new cycle between packages:
+  files.StorageUse -> server.ServerPorts
+```
+
+Here `StorageUse` must not use `ServerPorts`, because `server` already uses `files`. Move the needed code to the lower
+package, or pass the value in from a higher one. A line with packages, such as `worlds -> files`, goes in the right
+direction, but leads back to a known dependency in the wrong one, here `files.StartScript -> server.LaunchCommand`, and
+so closes another cycle. Remove that dependency first, or avoid the new one. Do not add either to the known cycles.
+Change the order only if the responsibilities of the packages really changed.
+
+**The known cycles** connect `Configuration`, `model`, `files`, `download`, `mods.local`, `worlds`, and `server`. The
+test writes every pair of classes in them to `target/package-cycles.txt`. `ArchitectureTest` allows them with two lists:
+
+- `WRONG_DIRECTION` contains single pairs of classes, so another class cannot join them. `LaunchCommand` is the target
+  of four of the seven, and three of these only ask for the operating system or the Java of this application.
+- `WAYS_BACK` contains the packages that complete the cycles in the right direction. More classes may use a lower
+  package that is already listed.
+
+**To remove an allowance**, change the code so that the class in `WRONG_DIRECTION` no longer needs the other one, and
+run the test. It also fails if an allowance is not needed anymore, so delete all lines that it reports, from both lists.
+
+**ArchUnit cannot see everything**, because it reads compiled classes:
+
+- The compiler copies the value of a constant. `AppStorage` and `OldData` use `Configuration.FILE` this way, so they are
+  not in the report. `jdeps -v target/classes` from the JDK shows such dependencies.
+- Names in texts and resources are not checked, such as the controllers in the FXML files.
 
 ## Technical settings
 
@@ -67,6 +118,49 @@ To add a setting, add it to the file, to `Configuration`, to the test of the def
 [user guide](user-guide.md#technical-settings). Do not make a value configurable if changing it can lose data or
 weaken a check. For example, these stay in the code: the number of backups to keep if the saved number is damaged, the host that
 mod files may come from, checksums, limits for archives, and the `User-Agent`.
+
+## Start and end of the application
+
+`ServerRuntime` owns everything of one run that does not need a window: `Startup` with the lock of the data and the log
+files, the list of servers, the automatic backups, `UsageMonitor`, and the threads of `Background`. It does not use
+JavaFX, so tests create and close it without a window. `SpawnhelmApplication` owns the window, and replaces its content
+when the language changes. The runtime stays the same, so servers keep running and `UsageHistory` is kept.
+
+**Start.** `main` lets `Startup` take the lock and start the log before JavaFX, and `ServerRuntime.start` loads the
+servers. If that fails, it logs the reason, ends the threads, closes the log files, and releases the lock.
+
+**Exit from the window.** `ExitSteps` asks the user, and then calls `ServerManager.beginClosing`. From then on, no
+server is added or started, also not after a crash, and no work with the files of a server begins. Work that has already
+begun ends first, and then its server stops. When everything has ended, JavaFX ends. This has no time limit: the window
+stays open, and closing it again offers to force the servers to stop. Nothing else ever forces a server, because that
+can lose changes of the world.
+
+**Shutdown.** It runs at every end, also if something else has ended JavaFX, in this order:
+
+1. Refuse new work in the background, new work with servers, and automatic backups. This waits until a list that is
+   being saved is complete.
+2. Ask the servers to stop that are not being backed up. Wait for backups, restores, deletions, and all other work that
+   has reserved a server, and ask each server to stop after its backup. After 4 minutes, ask all of them to stop, which
+   discards unfinished backups.
+3. Wait for all servers and that work until 5 minutes have passed since the beginning.
+4. End the measurements. Give the other work in the background 1 second to finish, for example a console that is being
+   saved to a file. Then interrupt it, and wait up to 5 seconds. Only work that reads or downloads, or that undoes its
+   changes after a failure, is left here, so a server or a drive that does not answer cannot hold up the exit.
+5. Only in `ServerRuntime.close`: close the log files, and release the lock last. `main` calls it after JavaFX has
+   ended, because an open window saves settings.
+
+So an exit takes up to 5 minutes and 6 seconds after the window has closed, and usually much less than a second. If
+anything is left then, the log files and the lock stay until the process ends, which follows at once. The limits are in
+the code, because a short one could damage a world.
+
+Work that changes a world or a server must therefore reserve it, with `Server.whileStopped` or `WorldBackup`. Everything
+else must be safe to interrupt.
+
+**Shutdown hook.** Java runs it for a signal, such as Ctrl+C in a terminal or `SIGTERM`, and at the end of `main`. One
+thread does the shutdown for all callers, and they share its time limit, so `main` and the hook never wait one after the
+other. The hook does not release the lock, because the window may still be open. It is only best effort: the operating
+system can end the process earlier, and after a crash, `SIGKILL`, or **End task** on Windows it does not run at all. The
+servers can then continue without Spawnhelm.
 
 ## Code style
 
@@ -194,7 +288,7 @@ with `isOpen` instead of using the selection of the `TabPane` directly.
 
 **Resource usage.** `UsageMonitor` measures all running servers regularly, by default once a second, on its own thread,
 so the charts have no gaps after switching to another server. The results are in the `UsageHistory` of each server, which
-keeps one hour in memory, and the window only reads them. The monitor belongs to `SpawnhelmApplication`, not to the
+keeps one hour in memory, and the window only reads them. The monitor belongs to `ServerRuntime`, not to the
 window, so the history survives a change of the language. `UsageReader` gets the counters from
 [OSHI](https://github.com/oshi/oshi), and
 `UsageSample` calculates usage from two samples. Java can read the processor time of another process but not its memory,
@@ -222,7 +316,9 @@ open at a time.
 Ticks per second (TPS) and the time per tick (MSPT) are missing on purpose. Only commands such as `tps` or `tick query`
 tell them, and servers write each answer to the console and to `logs/latest.log`. Asking regularly would fill both.
 
-**Slow work.** Downloads and backups run through `Background`, which returns results on the JavaFX thread.
+**Slow work.** Downloads and backups run through `Background`, which returns results on the JavaFX thread. Its threads
+belong to `ServerRuntime`. Once the [shutdown](#start-and-end-of-the-application) has begun, new work is ignored, and
+nothing is reported to the window anymore.
 
 **Server sources.** Each service that provides servers has its own class, which implements `ServerSource`:
 
@@ -300,11 +396,11 @@ reports as directories. It refuses a folder that contains the current world. `Wo
 meanwhile. Listing measures whole folders, so it also runs through `Background`.
 
 **Automatic backups.** Every 10 seconds, `SpawnhelmApplication` lets `BackupScheduler` check in the background which
-running servers are due. The time of the last backup comes from the file names, so it survives a restart of the
-application. The name is also the mark: only names that match `auto-<date>_<time>.zip` exactly may be deleted
-automatically, so never give such a name to anything else. `AutomaticBackups` holds the settings and the last result of
-a server, which the window polls instead of opening dialogs. The settings are in `backups.json`, not in `servers.json`,
-because an older version would remove them there.
+running servers are due, except while the application is closing. The time of the last backup comes from the file names,
+so it survives a restart of the application. The name is also the mark: only names that match `auto-<date>_<time>.zip`
+exactly may be deleted automatically, so never give such a name to anything else. `AutomaticBackups` holds the settings
+and the last result of a server, which the window polls instead of opening dialogs. The settings are in `backups.json`,
+not in `servers.json`, because an older version would remove them there.
 
 `AutomaticBackups.next` returns when the next backup is planned, and is quick enough for the interface thread. A time
 that has passed means that the backup is made as soon as the server runs. `BackupSchedule.nextAfter` calculates the set
@@ -433,9 +529,9 @@ deleted.
   the lock and start the log before JavaFX, so that a failure of JavaFX is logged too. `SpawnhelmApplication` shows the
   reason if the data cannot be used. Tests create the application without `main`, so it takes the lock itself and
   starts no log.
-- **Release.** If the saved data cannot be read, `Startup.close` closes the log files and then releases the lock, so the
-  user can try again while the message is still open. Otherwise, the end of the process releases both, because servers
-  are still stopped and logged while Java shuts down.
+- **Release.** `Startup.close` closes the log files and then releases the lock. If the saved data cannot be read, this
+  happens at once, so the user can try again while the message is still open. Otherwise, it is the last step of the
+  [shutdown](#start-and-end-of-the-application). Do not do it earlier, because servers are still stopped and logged.
 - **Drives without locks.** Some network drives do not support locks. Refusing to start there would lock users out of
   their servers, so the application starts without this protection. It logs a warning, and the main window shows one.
   Only this case is allowed: a lock file that cannot be created is an error.

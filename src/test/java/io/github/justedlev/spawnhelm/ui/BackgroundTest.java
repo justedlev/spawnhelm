@@ -5,12 +5,17 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 class BackgroundTest {
 
@@ -18,7 +23,8 @@ class BackgroundTest {
      * Stands in for the JavaFX thread, which the tests do not start.
      */
     private final BlockingQueue<Runnable> interfaceThread = new LinkedBlockingQueue<>();
-    private final Background background = new Background(interfaceThread::add);
+    private final ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor();
+    private final Background background = new Background(workers, interfaceThread::add);
 
     @Test
     void returnsResult() throws InterruptedException {
@@ -38,6 +44,31 @@ class BackgroundTest {
                     })
             );
         }
+    }
+
+    /**
+     * The window is closing, so an error message about an interrupted download would only get in the way.
+     */
+    @Test
+    void reportsNothingAfterShutdown() throws InterruptedException {
+        CountDownLatch begun = new CountDownLatch(1);
+        background.run(
+                () -> {
+                    begun.countDown();
+                    return new CountDownLatch(1).await(1, TimeUnit.MINUTES);
+                }, result -> fail(), error -> fail()
+        );
+        begun.await();
+        workers.shutdownNow();
+        assertTrue(workers.awaitTermination(10, TimeUnit.SECONDS));
+        interfaceThread.forEach(Runnable::run);
+    }
+
+    @Test
+    void refusesWorkAfterShutdown() {
+        workers.shutdown();
+        assertTrue(background.run(() -> fail(), result -> fail(), error -> fail()).isCancelled());
+        assertTrue(interfaceThread.isEmpty());
     }
 
     private Object outcome(Callable<Object> work) throws InterruptedException {

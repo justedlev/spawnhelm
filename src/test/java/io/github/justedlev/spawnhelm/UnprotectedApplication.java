@@ -13,6 +13,6 @@ public final class UnprotectedApplication {
     }
 
     public static SpawnhelmApplication create(Path home) {
-        return new SpawnhelmApplication(Startup.reserve(UnlockableDrive.storage(home)));
+        return new SpawnhelmApplication(new ServerRuntime(Startup.reserve(UnlockableDrive.storage(home))));
     }
 }
