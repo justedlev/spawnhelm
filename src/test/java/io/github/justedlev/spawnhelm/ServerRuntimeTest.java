@@ -434,7 +434,7 @@ class ServerRuntimeTest {
     @ParameterizedTest
     @ValueSource(strings = {"settings.json", "servers.json", "backups.json"})
     void failedStartReleasesEverything(String damaged) throws Exception {
-        Path file = Files.createDirectories(directory.resolve("home/.spawnhelm")).resolve(damaged);
+        Path file = Files.createDirectories(directory.resolve("home/.config/spawnhelm")).resolve(damaged);
         Files.writeString(file, "damaged");
         create(ServerRuntime.Limits.DEFAULT);
         assertThrows(IOException.class, runtime::start);

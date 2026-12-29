@@ -777,7 +777,7 @@ class LogSystemTest {
 
     @Test
     void portableVersionLogsToItsFolder() {
-        assertEquals(directory.resolve(".spawnhelm"), AppStorage.inHome(directory).logDirectory());
+        assertEquals(directory.resolve(".config/spawnhelm"), AppStorage.inHome(directory).logDirectory());
         assertEquals(directory.toAbsolutePath().resolve("data"), AppStorage.portable(directory).logDirectory());
     }
 }

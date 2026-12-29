@@ -21,6 +21,7 @@ import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.List;
@@ -56,9 +57,9 @@ public class AppStorage {
     /**
      * Separate from the servers, so that an older version, which does not know these settings, keeps them.
      */
-    private static final String BACKUPS = "backups.json";
-    private static final String SETTINGS = "settings.json";
-    private static final String LOCK = "spawnhelm.lock";
+    static final String BACKUPS = "backups.json";
+    static final String SETTINGS = "settings.json";
+    static final String LOCK = "spawnhelm.lock";
 
     /**
      * @param language      language tag, for example {@code en}
@@ -123,7 +124,8 @@ public class AppStorage {
     public static AppStorage inHome(Path home) {
         // The shared run configuration uses a relative home folder, but the paths of servers must be absolute.
         Path absolute = home.toAbsolutePath().normalize();
-        return new AppStorage(absolute.resolve(".spawnhelm"), absolute.resolve("Spawnhelm"), null);
+        // The same place on Windows, because the installer deletes AppData/Local/Spawnhelm with everything in it.
+        return new AppStorage(absolute.resolve(".config").resolve("spawnhelm"), absolute.resolve("Spawnhelm"), null);
     }
 
     public static AppStorage portable(Path folder) {
@@ -132,16 +134,15 @@ public class AppStorage {
     }
 
     /**
-     * Takes over the data folder of Spawnkeeper, as the application was called up to version 1.2.0. Call it before all
-     * other methods, because they use or create the new data folder.
+     * Takes over the data of an older version, which had another folder. Call it after {@link #lock} and before all
+     * methods that read data. The portable version has always kept its data in the same place.
      *
-     * @throws UserException if this is not possible. Do not create the data folder then, or the next start could not
-     *                       repeat the move
+     * @return notes for the log, which is not open yet
+     * @throws UserException if the data was not moved completely. Do not load anything then, because the list of
+     *                       servers could be empty. The next start continues
      */
-    public void moveOldFolder() throws UserException {
-        if (portableRoot == null) {
-            OldData.moveFolder(directory.resolveSibling(OldData.DIRECTORY), directory);
-        }
+    public List<String> moveOldData() throws UserException {
+        return portableRoot == null ? new OldData(home(), directory, SafeFiles.ATOMIC).move() : List.of();
     }
 
     /**
@@ -179,13 +180,26 @@ public class AppStorage {
      * Folders that hold more than one server. Neither they nor the folders around them can be deleted as a server.
      */
     public List<Path> protectedFolders() {
-        Path home = portableRoot == null ? directory.getParent() : Path.of(System.getProperty("user.home"));
+        Path home = home();
         return List.of(
                 directory, serversDirectory, portableRoot == null ? home : portableRoot, home,
                 // Servers that were created with Spawnkeeper stay there.
                 home.resolve(OldData.SERVERS_DIRECTORY),
+                home.resolve(OldData.DIRECTORY), home.resolve(OldData.SPAWNKEEPER_DIRECTORY),
                 home.resolve("Desktop"), home.resolve("Documents"), home.resolve("Downloads")
         );
+    }
+
+    private Path home() {
+        return portableRoot == null ? serversDirectory.getParent() : Path.of(System.getProperty("user.home"));
+    }
+
+    /**
+     * True also if the system does not tell, or for a link to a drive that is not connected. Reading the file then
+     * fails, instead of continuing with an empty list.
+     */
+    static boolean exists(Path file) {
+        return !Files.notExists(file, LinkOption.NOFOLLOW_LINKS);
     }
 
     /**
@@ -270,7 +284,7 @@ public class AppStorage {
 
     public List<ServerProfile> loadServers() throws IOException {
         Path file = directory.resolve(SERVERS);
-        if (!Files.exists(file)) {
+        if (!exists(file)) {
             return List.of();
         }
         List<ServerProfile> servers = MAPPER.readValue(
@@ -295,7 +309,7 @@ public class AppStorage {
      */
     public Map<String, BackupSchedule> loadBackupSchedules() throws IOException {
         Path file = directory.resolve(BACKUPS);
-        return Files.exists(file) ? MAPPER.readValue(
+        return exists(file) ? MAPPER.readValue(
                 file.toFile(), new TypeReference<>() {
                 }
         ) : Map.of();
@@ -324,7 +338,7 @@ public class AppStorage {
 
     public Settings loadSettings() throws IOException {
         Path file = directory.resolve(SETTINGS);
-        return Files.exists(file)
+        return exists(file)
                 ? MAPPER.readValue(file.toFile(), Settings.class)
                 : new Settings(Locale.getDefault().toLanguageTag(), Map.of(), true, Theme.DARK, true, true, true);
     }

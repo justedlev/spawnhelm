@@ -200,7 +200,7 @@ class BackupSchedulerTest {
     void failedDisableKeepsThePreviousWarning() throws Exception {
         var failed = new AutomaticBackups.Result(clock.now, null, new IOException());
         server.automaticBackups().setResult(failed);
-        Path file = home.resolve(".spawnhelm/backups.json");
+        Path file = home.resolve(".config/spawnhelm/backups.json");
         Files.delete(file);
         Files.createDirectories(file.resolve("folder"));
         assertThrows(IOException.class, () -> manager.updateBackups(server, BackupSchedule.OFF));
@@ -559,13 +559,13 @@ class BackupSchedulerTest {
         );
 
         // Data from a version without automatic backups.
-        Files.delete(home.resolve(".spawnhelm/backups.json"));
+        Files.delete(home.resolve(".config/spawnhelm/backups.json"));
         Server loaded = loadManager().servers().get(0);
         assertEquals(server.profile(), loaded.profile());
         assertEquals(BackupSchedule.OFF, loaded.automaticBackups().schedule());
 
         Files.writeString(
-                home.resolve(".spawnhelm/backups.json"),
+                home.resolve(".config/spawnhelm/backups.json"),
                 "{\"" + server.profile().id() + "\": {\"intervalHours\": 5}, \"removed\": {\"new\": true}}"
         );
         assertEquals(
@@ -573,7 +573,7 @@ class BackupSchedulerTest {
         );
 
         // Starting with empty settings would overwrite the saved ones.
-        Files.writeString(home.resolve(".spawnhelm/backups.json"), "{");
+        Files.writeString(home.resolve(".config/spawnhelm/backups.json"), "{");
         assertThrows(IOException.class, this::loadManager);
     }
 
@@ -829,7 +829,7 @@ class BackupSchedulerTest {
 
     private BackupSchedule load(String saved) throws IOException {
         Files.writeString(
-                home.resolve(".spawnhelm/backups.json"),
+                home.resolve(".config/spawnhelm/backups.json"),
                 "{\"" + server.profile().id() + "\": " + saved + "}"
         );
         return load().automaticBackups().schedule();

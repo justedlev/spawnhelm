@@ -65,8 +65,8 @@ body:
       label: 🧾 Application log
       description: >-
         The part of `latest.log` about the problem, if there is one. Older messages are in the archives that end with
-        `.log.gz`, which the user guide explains how to open. The files are in the `.spawnhelm` folder in your home
-        folder, or in the `data` folder of the portable version. Check it for private data first, such as your
+        `.log.gz`, which the user guide explains how to open. The files are in the `.config/spawnhelm` folder in
+        your home folder, or in the `data` folder of the portable version. Check it for private data first, such as your
         user name in folder names, because issues are public.
       render: text
 
