@@ -26,8 +26,13 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -52,6 +57,7 @@ class ServerRuntimeTest {
 
     private static final Duration LONG = Duration.ofMinutes(1);
     private static final Duration SHORT = Duration.ofMillis(200);
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-01-02T00:00:00Z"), ZoneOffset.UTC);
 
     @TempDir
     Path directory;
@@ -329,20 +335,100 @@ class ServerRuntimeTest {
 
     @Test
     void makesNoAutomaticBackupsWhileClosing() throws Exception {
-        start(new ServerRuntime.Limits(LONG, LONG, SHORT, LONG));
+        startWithBackups(new ServerRuntime.Limits(LONG, LONG, SHORT, LONG));
         Server first = add("first");
         Server second = add("second");
         for (Server server : List.of(first, second)) {
             startServer(server);
         }
         runtime.manager().updateBackups(first, new BackupSchedule(1, 3));
-        runtime.checkBackups();
+        await(() -> first.automaticBackups().result() != null);
         assertEquals(1, Backups.list(first.profile().directoryPath()).size());
 
-        runtime.manager().updateBackups(second, new BackupSchedule(1, 3));
+        // As the window does before it asks the user. Everything else still runs.
         runtime.manager().beginClosing();
-        runtime.checkBackups();
+        runtime.manager().updateBackups(second, new BackupSchedule(1, 3));
+        // Many times longer than the time between two checks.
+        Thread.sleep(200);
+        // A check would have found that there is no backup yet, and would have planned the first one.
+        assertEquals(Optional.empty(), second.automaticBackups().next(CLOCK));
         assertEquals(List.of(), Backups.list(second.profile().directoryPath()));
+    }
+
+    @Test
+    void finishesAutomaticBackupBeforeStoppingServer() throws Exception {
+        startWithBackups(new ServerRuntime.Limits(LONG, LONG, SHORT, LONG));
+        Server server = add("server");
+        startServer(server);
+        server.process().send("ignore saves");
+        runtime.manager().updateBackups(server, new BackupSchedule(1, 3));
+        await(() -> log(server).contains("> save-all flush"));
+        CompletableFuture<Void> closed = CompletableFuture.runAsync(runtime::close);
+        await(() -> runtime.manager().closing());
+        assertEquals(ServerState.RUNNING, server.process().state());
+        assertFalse(closed.isDone());
+        assertTrue(isReserved());
+
+        // The fake server repeats it, which confirms the save.
+        server.process().send("Saved the game");
+        closed.get();
+        assertEquals(1, Backups.list(server.profile().directoryPath()).size());
+        List<String> log = log(server);
+        assertTrue(log.indexOf("> save-on") < log.indexOf("> stop"), log::toString);
+        assertFalse(isReserved());
+        await(() -> timers() == 0);
+    }
+
+    /**
+     * A drive that does not answer blocks the check before it has reserved the server.
+     */
+    @Test
+    void waitsOnlyShortlyForBlockedCheck() throws Exception {
+        CountDownLatch begun = new CountDownLatch(1);
+        create(new ServerRuntime.Limits(LONG, LONG, SHORT, SHORT), new Clock() {
+
+            @Override
+            public Instant instant() {
+                begun.countDown();
+                awaitFinish();
+                return CLOCK.instant();
+            }
+
+            @Override
+            public ZoneId getZone() {
+                return CLOCK.getZone();
+            }
+
+            @Override
+            public Clock withZone(ZoneId zone) {
+                throw new UnsupportedOperationException();
+            }
+        });
+        runtime.start();
+        runtime.manager().updateBackups(add("server"), new BackupSchedule(1, 3));
+        begun.await();
+        CompletableFuture.runAsync(runtime::close).get(15, TimeUnit.SECONDS);
+        // It still uses the data.
+        assertTrue(isReserved());
+    }
+
+    /**
+     * After a failure, the user can solve the problem and start again.
+     */
+    @Test
+    void onlyOneTimerRunsAfterFailedStart() throws Exception {
+        Path file = storage().configurationFile().resolveSibling("servers.json");
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, "damaged");
+        create(ServerRuntime.Limits.DEFAULT);
+        assertThrows(IOException.class, runtime::start);
+        await(() -> timers() == 0);
+
+        Files.delete(file);
+        start(ServerRuntime.Limits.DEFAULT);
+        assertEquals(1, timers());
+        runtime.close();
+        await(() -> timers() == 0);
     }
 
     @ParameterizedTest
@@ -391,6 +477,25 @@ class ServerRuntimeTest {
     private void create(ServerRuntime.Limits limits) {
         startup = Startup.reserve(storage());
         runtime = new ServerRuntime(startup, limits);
+    }
+
+    /**
+     * Checks all the time whether automatic backups are due.
+     */
+    private void create(ServerRuntime.Limits limits, Clock clock) {
+        startup = Startup.reserve(storage());
+        runtime = new ServerRuntime(startup, limits, clock, Duration.ofMillis(1));
+    }
+
+    private void startWithBackups(ServerRuntime.Limits limits) throws Exception {
+        create(limits, CLOCK);
+        runtime.start();
+    }
+
+    private static long timers() {
+        return Thread.getAllStackTraces().keySet().stream()
+                .filter(thread -> thread.getName().equals("backup-schedule"))
+                .count();
     }
 
     private void start(ServerRuntime.Limits limits) throws Exception {
