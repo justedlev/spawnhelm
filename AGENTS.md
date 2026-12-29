@@ -19,7 +19,7 @@ Use the Maven Wrapper (`mvnw.cmd` on Windows). There is no separate linter or fo
 ```
 
 To run the application, use a separate home folder. Otherwise it reads and changes the user's real server list in
-`~/.config/spawnhelm`:
+`~/.config/spawnhelm` or, on Windows, `AppData/Local/Spawnhelm`:
 
 ```bash
 ./mvnw clean package && java -Duser.home=/tmp/spawnhelm-test -jar target/spawnhelm-*.jar

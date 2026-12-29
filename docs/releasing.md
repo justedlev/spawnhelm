@@ -105,6 +105,10 @@ Spawnkeeper. They must remove it, and the first start must take over its data. F
 `packaging/change-package.sh` adds the necessary lines to the templates of jpackage. If a new JDK changes these
 templates, the build stops. The version in `Obsoletes` is fixed, because 1.2.0 is the last version with the old name.
 
+For `exe`, the workflow also builds the same application as version 99.0.0, which is not attached to the run. It checks
+that the data and the log files stay when this version is installed as an update, when it is uninstalled, and when it
+replaces version 1.2.1.
+
 Each installer and portable archive must stay open for 20 seconds:
 
 | Type | Where it is tested |
@@ -142,6 +146,11 @@ The result is saved in `target/installer`.
   on the library versions of the build system. A package built on a new system may not install on an older one.
 - **Windows upgrades.** Never change `--win-upgrade-uuid` in `packaging/build-installer.sh`. Windows uses it to replace
   the previous version.
+- **Data on Windows.** When the installer of jpackage removes a version, also during an update, it deletes the
+  installation folder with everything in it. `packaging/keep-data.sh` changes the template `main.wxs`, so that only
+  installed files are removed. It also stops version 1.2.1 from deleting its folder, `AppData/Local/Spawnhelm`, where
+  newer versions keep their data. This works only during an update, not if the user uninstalls version 1.2.1. If a new
+  JDK changes the template or the name of the property, the build stops.
 - **Third-party licenses.** The packages include `NOTICE` and the `licenses` folder. When you add, remove, or replace a
   dependency, update both. Include the libraries, fonts, and icons that the dependency brings with it.
 - **Signing.** The Windows installer and portable version are not signed. Signing needs a code signing certificate.

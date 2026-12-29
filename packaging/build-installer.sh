@@ -55,10 +55,18 @@ if [ "$type" = zip ] || [ "$type" = tar.gz ]; then
         --java-options '-Djna.tmpdir=$ROOTDIR/cache'
     )
 elif [ "$type" = exe ]; then
+    # jpackage uses the files in this folder instead of its own templates, if they have the right names.
+    resources=target/installer-resources
+    "$JAVA_HOME/bin/jimage" extract --dir "$resources/jdk" --include "**/main.wxs" "$JAVA_HOME/lib/modules"
+    find "$resources/jdk" -name main.wxs -exec packaging/keep-data.sh {} "$resources/main.wxs" \;
+    test -s "$resources/main.wxs"
+    # The usual place for applications of one user. The data is in AppData/Local/Spawnhelm.
     # The upgrade UUID must never change: Windows uses it to replace the previous version.
     options+=(
         --type exe
         --dest target/installer
+        --resource-dir "$resources"
+        --install-dir Programs/Spawnhelm
         --license-file LICENSE
         --win-per-user-install
         --win-dir-chooser
@@ -89,6 +97,17 @@ else
 fi
 
 "${JAVA_HOME:?Set JAVA_HOME to a JDK 25}/bin/jpackage" "${options[@]}"
+
+# Only for the test of an update: the same application as a newer version.
+if [ "$type" = exe ] && [ -n "${UPDATE_TEST_VERSION:-}" ]; then
+    for i in "${!options[@]}"; do
+        case "${options[i]}" in
+            --app-version) options[i + 1]="$UPDATE_TEST_VERSION" ;;
+            --dest) options[i + 1]=target/update-test ;;
+        esac
+    done
+    "$JAVA_HOME/bin/jpackage" "${options[@]}"
+fi
 
 mkdir -p target/installer
 case "$type" in

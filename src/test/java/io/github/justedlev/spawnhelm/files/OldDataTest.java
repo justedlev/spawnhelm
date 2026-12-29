@@ -35,7 +35,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class OldDataTest {
 
     private static final String LOCKED = "locked";
-    private static final String CURRENT = ".config/spawnhelm/";
+    private static final String CURRENT = OS.WINDOWS.isCurrentOs()
+            ? "AppData/Local/Spawnhelm/"
+            : ".config/spawnhelm/";
 
     @TempDir
     Path home;

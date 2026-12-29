@@ -1,6 +1,7 @@
 package io.github.justedlev.spawnhelm;
 
 import io.github.justedlev.spawnhelm.files.AppStorage;
+import io.github.justedlev.spawnhelm.files.DataFolder;
 import io.github.justedlev.spawnhelm.files.Eula;
 import io.github.justedlev.spawnhelm.files.LogFile;
 import io.github.justedlev.spawnhelm.files.UnlockableDrive;
@@ -50,7 +51,6 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 class SpawnhelmApplicationTest {
 
     private static final String LOG = "latest.log";
-    private static final String DATA = ".config/spawnhelm";
 
     @TempDir
     Path home;
@@ -210,7 +210,7 @@ class SpawnhelmApplicationTest {
         if (portable) {
             return home.resolve("portable/data/logs");
         }
-        return home.resolve(OS.WINDOWS.isCurrentOs() ? "AppData/Local/Spawnhelm Logs" : ".local/state/spawnhelm/logs");
+        return home.resolve(OS.WINDOWS.isCurrentOs() ? "AppData/Local/Spawnhelm/logs" : ".local/state/spawnhelm/logs");
     }
 
     /**
@@ -288,7 +288,7 @@ class SpawnhelmApplicationTest {
         AppStorage storage = AppStorage.inHome(home);
         try (LogFile log = new LogFile(logs(false))) {
             assertEquals(Optional.empty(), tryStart(storage));
-            assertEquals("[]", Files.readString(home.resolve(".config/spawnhelm/servers.json")));
+            assertEquals("[]", Files.readString(DataFolder.of(home).resolve("servers.json")));
             assertTrue(log.read().contains(" started, Java "), log.read());
         }
     }
@@ -296,7 +296,7 @@ class SpawnhelmApplicationTest {
     @Test
     void conflictStopsStartUntilUserSolvesIt() throws Exception {
         writeOldList();
-        Path current = Files.createDirectories(home.resolve(".config/spawnhelm")).resolve("servers.json");
+        Path current = Files.createDirectories(DataFolder.of(home)).resolve("servers.json");
         Files.writeString(current, "[ ]");
         AppStorage storage = AppStorage.inHome(home);
         try (LogFile ignored = new LogFile(logs(false))) {
@@ -313,8 +313,8 @@ class SpawnhelmApplicationTest {
 
     @Test
     void logsSettingsThatAreNotUsed() throws Exception {
-        Files.createDirectories(home.resolve(".config/spawnhelm"));
-        Files.writeString(home.resolve(".config/spawnhelm/settings.json"), "{}");
+        Files.createDirectories(DataFolder.of(home));
+        Files.writeString(DataFolder.of(home).resolve("settings.json"), "{}");
         Files.createDirectory(home.resolve(".spawnhelm"));
         Files.writeString(home.resolve(".spawnhelm/settings.json"), "{ }");
         AppStorage storage = AppStorage.inHome(home);
@@ -341,7 +341,7 @@ class SpawnhelmApplicationTest {
      */
     @Test
     void leavesOlderLogFilesInDataFolder() throws Exception {
-        Path data = Files.createDirectories(home.resolve(DATA));
+        Path data = Files.createDirectories(DataFolder.of(home));
         List<String> names = List.of(
                 "latest.log", "spawnhelm-2020-01-01-1.log", "spawnhelm-2020-01-01-2.log.gz", "spawnhelm.0.log"
         );

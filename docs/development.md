@@ -587,14 +587,14 @@ that work on Windows and Linux and that nothing else uses. When Spawnhelm begins
 add it to `AppStorage.isDataFile`, or the log could be written into it. Older files have a number after the whole name,
 such as `latest.log.1`.
 
-**Log folder.** The log files are not configuration, so the installed version keeps them where each system expects them:
-in `~/.local/state/spawnhelm/logs` on Linux, as in the XDG Base Directory Specification, and in
-`AppData/Local/Spawnhelm Logs` on Windows. `AppData/Local/Spawnhelm` is the installation folder, which each update
-deletes. The portable version uses `data/logs`. `LogFolder` uses the folder only if it was empty or missing, and marks
-it with the file `.spawnhelm-logs`. The names of the files cannot show whose folder it is, because Minecraft also writes `latest.log`. If
-something else is there, the log goes to `spawnhelm-logs` next to it. A link does not count as an own folder, because
-the lock does not protect its target. If neither folder can be used, `Startup` logs a warning, and the application
-starts without a log file. `LogArchives` lists only the log folder, and in it only names that it creates itself.
+**Log folder.** The log files are in `logs` in the data folder. Only the installed version on Linux keeps them in
+`~/.local/state/spawnhelm/logs`, because the XDG Base Directory Specification has a place of its own for them.
+
+`LogFolder` uses the folder only if it was empty or missing, and marks it with the file `.spawnhelm-logs`. The names of
+the files cannot show whose folder it is, because Minecraft also writes `latest.log`. If something else is there, the
+log goes to `spawnhelm-logs` next to it. A link does not count as an own folder, because the lock does not protect its
+target. If neither folder can be used, `Startup` logs a warning, and the application starts without a log file.
+`LogArchives` lists only the log folder, and in it only names that it creates itself.
 
 Log files with the names from before (`spawnhelm.N.log` in version 1.2.1, and `spawnkeeper.N.log` until 1.2.0) stay
 untouched. They can still be needed to report a problem from before the update, and they do not grow any more. The same
@@ -646,9 +646,10 @@ deleted.
   their servers, so the application starts without this protection. It logs a warning, and the main window shows one.
   Only this case is allowed: a lock file that cannot be created is an error.
 
-**Place of the data.** The installed version keeps its data in `~/.config/spawnhelm`, also on Windows, and creates new
-servers in `~/Spawnhelm`. Do not use `AppData/Local/Spawnhelm`: that is the installation folder, and the installer of
-`jpackage` deletes it with everything in it during each update.
+**Place of the data.** The installed version keeps its data in `~/.config/spawnhelm` on Linux and in
+`AppData/Local/Spawnhelm` on Windows, and creates new servers in `~/Spawnhelm`. On Windows, the application is in
+`AppData/Local/Programs/Spawnhelm`. Up to version 1.2.1, it was in the folder that now has the data; see the
+[release guide](releasing.md#good-to-know) for how the installer protects it.
 
 **Data of older versions.** Version 1.2.1 used `~/.spawnhelm`, and up to version 1.2.0, when the application was called
 Spawnkeeper, it was `~/.spawnkeeper`. `OldData` moves the files in `Startup.reserve`, after the lock is taken and before

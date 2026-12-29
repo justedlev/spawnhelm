@@ -698,8 +698,8 @@ Spawnhelm is the new name of Spawnkeeper, which was used up to version 1.2.0. St
 then install Spawnhelm. The installer removes Spawnkeeper.
 
 **Your servers and settings.** The first start moves the files from the folder `.spawnkeeper` in your home folder to
-`.config/spawnhelm`, and renames `spawnkeeper.properties` to `spawnhelm.properties`. Your servers stay where they
-are, also those in the folder `Spawnkeeper`. New ones are created in the folder `Spawnhelm`.
+[the new one](#where-your-data-is), and renames `spawnkeeper.properties` to `spawnhelm.properties`. Your servers stay
+where they are, also those in the folder `Spawnkeeper`. New ones are created in the folder `Spawnhelm`.
 
 **Portable version.** Extract Spawnhelm to another place, and move the `data` and `servers` folders from the old version
 to the new one, as for [every update](#portable-version).
@@ -715,22 +715,23 @@ import servers that Spawnhelm has exported. Spawnhelm can import those from Spaw
 
 ## Where your data is
 
-| Data | Installed version | Portable version |
-|---|---|---|
-| List of servers, language, theme, and shortcuts | `.config/spawnhelm` in your home folder | `data` in the Spawnhelm folder |
-| Log files of Spawnhelm | Windows: `AppData\Local\Spawnhelm Logs` in your home folder. Linux: `.local/state/spawnhelm/logs` in your home folder | `data/logs` in the Spawnhelm folder |
-| New servers, unless you choose another place | `Spawnhelm` in your home folder | `servers` in the Spawnhelm folder |
-| Backups | `backups` in the folder of each server | `backups` in the folder of each server |
-| Technical settings, if you create the file | `.config/spawnhelm` in your home folder | `data` in the Spawnhelm folder |
-| Settings of automatic backups | `.config/spawnhelm` in your home folder | `data` in the Spawnhelm folder |
+| Data | Windows | Linux | Portable version |
+|---|---|---|---|
+| List of servers, language, theme, and shortcuts | `AppData\Local\Spawnhelm` | `.config/spawnhelm` | `data` |
+| Settings of automatic backups | `AppData\Local\Spawnhelm` | `.config/spawnhelm` | `data` |
+| Technical settings, if you create the file | `AppData\Local\Spawnhelm` | `.config/spawnhelm` | `data` |
+| Log files of Spawnhelm | `AppData\Local\Spawnhelm\logs` | `.local/state/spawnhelm/logs` | `data/logs` |
+| New servers, unless you choose another place | `Spawnhelm` | `Spawnhelm` | `servers` |
+| Backups | `backups` in the folder of each server | `backups` in the folder of each server | `backups` in the folder of each server |
 
-Except for the log files, the folders are the same on Windows and Linux. For example, `.config/spawnhelm` is
-`C:\Users\Alex\.config\spawnhelm` on Windows, and `/home/alex/.config/spawnhelm` on Linux. File managers on Linux hide
-folders whose name starts with a dot. Windows hides `AppData`: to open the log files, press Windows+R and enter
-`%LOCALAPPDATA%\Spawnhelm Logs`.
+The folders for Windows and Linux are in your home folder, such as `C:\Users\Alex` or `/home/alex`. Those of the
+portable version are in the Spawnhelm folder. Windows hides `AppData`: to open the data, press Windows+R and enter
+`%LOCALAPPDATA%\Spawnhelm`. File managers on Linux hide folders whose name starts with a dot.
 
-Updating or uninstalling Spawnhelm does not touch these folders. If you uninstall it and do not need the data anymore,
-delete `.config/spawnhelm` and the folder of the log files yourself.
+On Windows, the application itself is in `AppData\Local\Programs\Spawnhelm`, unless you choose another folder.
+
+Updating or uninstalling Spawnhelm does not touch your data. If you uninstall it and do not need the data anymore,
+delete these folders yourself.
 
 Only one copy of Spawnhelm can use the same data at a time. The installed version and portable versions in different
 folders have separate data, so they can be open together.
@@ -741,13 +742,16 @@ window. If you see it, do not open Spawnhelm twice: the copies could overwrite e
 ### Update from version 1.2.1 or earlier
 
 Until version 1.2.1, the installed version kept its data in `.spawnhelm` in your home folder. The first start of a newer
-version moves the files to `.config/spawnhelm`. You do not have to do anything, but close the old version first. Your
-servers stay where they are, and the portable version does not change.
+version moves the files to [the new folder](#where-your-data-is). You do not have to do anything, but close the old
+version first. Your servers stay where they are, and the portable version does not change.
 
 - **Do not open the old version again afterwards.** It starts with an empty list of servers, because it does not know the
   new folder. Your servers are still there, and the new version shows them.
+- **If you install version 1.2.1 again on Windows,** do not uninstall it. It was installed in the folder where newer
+  versions keep their data, and uninstalling it deletes this folder. Install the new version over it instead, which
+  keeps the data.
 - **Settings in both folders.** If `settings.json` or `spawnhelm.properties` is different in the two folders, the one in
-  `.config/spawnhelm` counts, and the other one stays where it is.
+  the new folder counts, and the other one stays where it is.
 - **What stays in the old folder.** Log files and your own files are not moved. You can delete `.spawnhelm` when you do
   not need them anymore. Look for servers in it first, if you ever created one there.
 
@@ -884,9 +888,9 @@ firewall must allow it. Spawnhelm does not set this up. See [Play over the inter
 later, stop the server and back it up then, or [allow more time](#technical-settings). Servers older than Minecraft
 1.5.2, and CraftBukkit for 1.6 and earlier, do not confirm it reliably. Always stop them before a backup.
 
-**Spawnhelm could not read its saved data.** One of the files in the `.config/spawnhelm` folder, or in `data` for the
-portable version, is damaged. Move `servers.json`, `backups.json`, and `settings.json` out of that folder, start
-Spawnhelm, and add your servers again. Your worlds are not affected.
+**Spawnhelm could not read its saved data.** One of the files in the [data folder](#where-your-data-is) is damaged. Move
+`servers.json`, `backups.json`, and `settings.json` out of that folder, start Spawnhelm, and add your servers again.
+Your worlds are not affected.
 
 **"Spawnkeeper, the previous version of Spawnhelm, is still open."** Spawnhelm cannot take over the data while
 Spawnkeeper uses it. Close Spawnkeeper, and wait until its servers have stopped.
@@ -915,6 +919,6 @@ only one entry is left. Your other servers work as usual.
 is still stopping its servers counts as open. If there is no window, end the Spawnhelm process in Task Manager on
 Windows or the system monitor on Linux, or restart the computer. You do not need to delete any file.
 
-**Spawnhelm cannot save its data in this folder.** The portable version is in a protected place, such as
-`Program Files` or a read-only drive. Move its folder to a place where you can create files. For the installed version,
-check that your user account can change the `.config/spawnhelm` folder and the `spawnhelm.lock` file in it.
+**Spawnhelm cannot save its data in this folder.** The portable version is in a protected place, such as `Program Files`
+or a read-only drive. Move its folder to a place where you can create files. For the installed version, check that your
+user account can change the [data folder](#where-your-data-is) and the `spawnhelm.lock` file in it.

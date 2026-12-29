@@ -56,6 +56,9 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y fakeroot rpm xvfb libgtk-3-0
 
       - name: Build installer
+        env:
+          # Also builds a newer version of the Windows installer, for the test of an update
+          UPDATE_TEST_VERSION: 99.0.0
         run: packaging/build-installer.sh ${{ matrix.type }}
 
       - name: Install and start the application
@@ -148,7 +151,10 @@ jobs:
           Set-Content "$oldData\servers.json" '[]' -NoNewline
           Install target/installer/*.exe
           if (Test-Path $oldFolder) { throw 'The old version is still there' }
-          $app = Start-Process "$env:LOCALAPPDATA\Spawnhelm\Spawnhelm.exe" -PassThru
+          $folder = "$env:LOCALAPPDATA\Programs\Spawnhelm"
+          $data = "$env:LOCALAPPDATA\Spawnhelm"
+          $log = "$data\logs\latest.log"
+          $app = Start-Process "$folder\Spawnhelm.exe" -PassThru
           Start-Sleep 20
           if ($app.HasExited) { throw "The application exited with code $($app.ExitCode)" }
           # If Java cannot start, the launcher stays open too, but with an error message instead of the main window
@@ -156,9 +162,72 @@ jobs:
           if ($titles -cnotcontains 'Spawnhelm') { throw "The main window is not open. Open windows: $titles" }
           taskkill /PID $app.Id /T /F
           # The first start takes over the data
-          if ((Get-Content "$HOME\.config\spawnhelm\servers.json" -Raw) -cne '[]') { throw 'The list was not moved' }
-          if (-not (Test-Path "$env:LOCALAPPDATA\Spawnhelm Logs\latest.log")) { throw 'There is no log file' }
+          if ((Get-Content "$data\servers.json" -Raw) -cne '[]') { throw 'The list was not moved' }
           if (Test-Path $oldData) { throw 'The old data folder is still there' }
+          if (-not (Test-Path $log)) { throw 'There is no log file' }
+
+      - name: Update and uninstall the application
+        if: matrix.type == 'exe'
+        shell: pwsh
+        timeout-minutes: 20
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $folder = "$env:LOCALAPPDATA\Programs\Spawnhelm"
+          $data = "$env:LOCALAPPDATA\Spawnhelm"
+          function Run($program, $arguments) {
+            $process = Start-Process $program $arguments -PassThru
+            if (-not $process.WaitForExit(300000)) { throw "$program did not finish in 5 minutes" }
+            if ($process.ExitCode -ne 0) { throw "$program exited with code $($process.ExitCode)" }
+          }
+          function Install($file) { Run (Get-Item $file).FullName @('/qn', '/norestart') }
+          function Get-Installed {
+            Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' |
+              Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -eq 'Spawnhelm' }
+          }
+          function Uninstall { Run 'msiexec' @('/x', (Get-Installed).PSChildName, '/qn', '/norestart') }
+          function Assert-Version($version) {
+            $found = @(Get-Installed).DisplayVersion -join ', '
+            if ($found -ne $version) { throw "Installed versions: $found, expected: $version" }
+          }
+          function Get-Hashes($path) {
+            Get-ChildItem $path -Recurse -File | ForEach-Object { "$($_.FullName) $((Get-FileHash $_.FullName).Hash)" }
+          }
+          # A folder that the user has added to the installation folder must stay too
+          New-Item -ItemType Directory "$folder\server" | Out-Null
+          Set-Content "$folder\server\world.txt" 'world'
+          $before = (Get-Hashes $data) -join "`n"
+          function Assert-Kept($step) {
+            $now = (Get-Hashes $data) -join "`n"
+            if ($now -cne $before) { throw "$step changed the data. Before:`n$before`nAfter:`n$now" }
+            if (-not (Test-Path "$folder\server\world.txt")) { throw "$step deleted a file of the user" }
+          }
+
+          Install target/update-test/*.exe
+          Assert-Version '99.0.0'
+          Assert-Kept 'The update'
+          if (-not (Test-Path "$folder\Spawnhelm.exe")) { throw 'The update did not install the application' }
+
+          Uninstall
+          Assert-Kept 'Uninstalling'
+          $left = @(Get-ChildItem $folder -Name)
+          if ("$left" -ne 'server') { throw "Uninstalling left files: $left" }
+
+          # Version 1.2.1 is installed in the folder that has the data, and deletes this folder when it is removed
+          gh release download v1.2.1 --pattern '*.exe' --dir "$env:RUNNER_TEMP\previous"
+          Install "$env:RUNNER_TEMP\previous\*.exe"
+          Assert-Version '1.2.1'
+          if (-not (Test-Path "$data\Spawnhelm.exe")) { throw 'Version 1.2.1 is not in the data folder' }
+          Install target/update-test/*.exe
+          Assert-Version '99.0.0'
+          Assert-Kept 'The update from version 1.2.1'
+
+          $app = Start-Process "$folder\Spawnhelm.exe" -PassThru
+          Start-Sleep 20
+          if ($app.HasExited) { throw "The updated application exited with code $($app.ExitCode)" }
+          taskkill /PID $app.Id /T /F
+          $starts = @(Select-String ' started, Java ' "$data\logs\latest.log").Count
+          if ($starts -ne 2) { throw "The log has $starts starts instead of 2" }
 
       - name: Start the portable application
         if: matrix.type == 'tar.gz'
@@ -193,7 +262,7 @@ jobs:
           foreach ($name in 'data\logs\latest.log', 'cache') {
             if (-not (Test-Path "$folder\Spawnhelm\$name")) { throw "$name was not created" }
           }
-          $others = '.config\spawnhelm', 'AppData\Local\Spawnhelm Logs', '.spawnhelm', '.spawnkeeper', '.openjfx'
+          $others = 'AppData\Local\Spawnhelm', '.config\spawnhelm', '.spawnhelm', '.spawnkeeper', '.openjfx'
           foreach ($name in $others) {
             if (Test-Path "$HOME\$name") { throw "The application created $name in the home folder" }
           }

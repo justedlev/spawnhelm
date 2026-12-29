@@ -4,6 +4,7 @@ import io.github.justedlev.spawnhelm.Configuration;
 import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.files.AppStorage;
 import io.github.justedlev.spawnhelm.files.Backups;
+import io.github.justedlev.spawnhelm.files.DataFolder;
 import io.github.justedlev.spawnhelm.files.Eula;
 import io.github.justedlev.spawnhelm.model.BackupSchedule;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
@@ -200,7 +201,7 @@ class BackupSchedulerTest {
     void failedDisableKeepsThePreviousWarning() throws Exception {
         var failed = new AutomaticBackups.Result(clock.now, null, new IOException());
         server.automaticBackups().setResult(failed);
-        Path file = home.resolve(".config/spawnhelm/backups.json");
+        Path file = DataFolder.of(home).resolve("backups.json");
         Files.delete(file);
         Files.createDirectories(file.resolve("folder"));
         assertThrows(IOException.class, () -> manager.updateBackups(server, BackupSchedule.OFF));
@@ -559,13 +560,13 @@ class BackupSchedulerTest {
         );
 
         // Data from a version without automatic backups.
-        Files.delete(home.resolve(".config/spawnhelm/backups.json"));
+        Files.delete(DataFolder.of(home).resolve("backups.json"));
         Server loaded = loadManager().servers().get(0);
         assertEquals(server.profile(), loaded.profile());
         assertEquals(BackupSchedule.OFF, loaded.automaticBackups().schedule());
 
         Files.writeString(
-                home.resolve(".config/spawnhelm/backups.json"),
+                DataFolder.of(home).resolve("backups.json"),
                 "{\"" + server.profile().id() + "\": {\"intervalHours\": 5}, \"removed\": {\"new\": true}}"
         );
         assertEquals(
@@ -573,7 +574,7 @@ class BackupSchedulerTest {
         );
 
         // Starting with empty settings would overwrite the saved ones.
-        Files.writeString(home.resolve(".config/spawnhelm/backups.json"), "{");
+        Files.writeString(DataFolder.of(home).resolve("backups.json"), "{");
         assertThrows(IOException.class, this::loadManager);
     }
 
@@ -829,7 +830,7 @@ class BackupSchedulerTest {
 
     private BackupSchedule load(String saved) throws IOException {
         Files.writeString(
-                home.resolve(".config/spawnhelm/backups.json"),
+                DataFolder.of(home).resolve("backups.json"),
                 "{\"" + server.profile().id() + "\": " + saved + "}"
         );
         return load().automaticBackups().schedule();

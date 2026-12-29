@@ -22,10 +22,9 @@ class LogFolderTest {
 
     @Test
     void usesOwnFolderOfEachVersion() throws Exception {
-        assertEquals(home.resolve(".local/state/spawnhelm/logs"), AppStorage.installedLogDirectory(home, false));
-        assertEquals(home.resolve("AppData/Local/Spawnhelm Logs"), AppStorage.installedLogDirectory(home, true));
         Path installed = AppStorage.inHome(home).prepareLogDirectory();
-        assertEquals(AppStorage.installedLogDirectory(home, OS.WINDOWS.isCurrentOs()), installed);
+        String expected = OS.WINDOWS.isCurrentOs() ? "AppData/Local/Spawnhelm/logs" : ".local/state/spawnhelm/logs";
+        assertEquals(home.resolve(expected), installed);
         assertTrue(Files.isDirectory(installed));
         assertEquals(home.resolve("data/logs"), AppStorage.portable(home).prepareLogDirectory());
         assertTrue(Files.isDirectory(home.resolve("data/logs")));
