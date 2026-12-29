@@ -47,7 +47,7 @@ public class OverviewController {
     private final Texts texts;
     private final UsageTexts usageTexts;
     private final long interval;
-    private String maxPlayers = "";
+    private String maxPlayers = UNKNOWN;
     /**
      * The server in the charts, or null if they are not up to date.
      */
@@ -136,9 +136,11 @@ public class OverviewController {
 
     /**
      * Uses the values of {@code server.properties}, or their defaults.
+     *
+     * @param properties null while they are not known yet
      */
     void showProperties(Map<String, String> properties) {
-        maxPlayers = properties.getOrDefault("max-players", "20");
+        maxPlayers = properties == null ? UNKNOWN : properties.getOrDefault("max-players", "20");
     }
 
     @FXML

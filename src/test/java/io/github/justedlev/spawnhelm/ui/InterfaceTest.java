@@ -76,6 +76,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.io.TempDirDeletionStrategy;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
@@ -94,6 +95,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -945,6 +947,497 @@ class InterfaceTest {
                             servers.resolve("First").resolve("server.properties")).get("server-port")
             );
         }
+    }
+
+    /**
+     * Everything that loads another server into the forms or closes them.
+     */
+    private enum Leaving {
+        SELECT, SERVER_MENU, LANGUAGE, REMOVE, CREATE, IMPORT_CLIENT, EXIT
+    }
+
+    /**
+     * Opens two servers, and changes the first one. The second one runs, because an exit would otherwise end JavaFX for
+     * all tests.
+     */
+    private TestWindow openWithEdits(String language) throws Exception {
+        Texts texts = new Texts(language);
+        prepare(language, "First", "Second");
+        PropertiesFile.update(properties("Second"), Map.of("server-port", "25570", "max-players", "7"));
+        TestWindow window = TestWindow.open(home);
+        try {
+            startSecond(window, texts);
+            window.selectServer("First");
+            window.awaitText("serverName", "First");
+            window.selectTab("propertiesTab");
+            window.awaitProperty("motd", "Welcome to First");
+            window.typeProperty("motd", "Edited");
+            return window;
+        } catch (Throwable e) {
+            window.close();
+            throw e;
+        }
+    }
+
+    private static void startSecond(TestWindow window, Texts texts) throws Exception {
+        window.selectServer("Second");
+        window.awaitText("serverName", "Second");
+        window.click("startButton");
+        window.awaitText("stateLabel", texts.get("state.RUNNING"));
+    }
+
+    private Path properties(String server) {
+        return servers.resolve(server).resolve("server.properties");
+    }
+
+    private static void leave(TestWindow window, Leaving way, Texts texts) throws Exception {
+        switch (way) {
+            case SELECT -> window.selectServer("Second");
+            case SERVER_MENU -> {
+                window.rightClickServer("Second");
+                TestWindow.fireServerMenuItem("dashboard");
+            }
+            case LANGUAGE -> {
+                MenuItem russian = window.menuItem(item -> Texts.languages().get("ru").equals(item.getText()));
+                Platform.runLater(russian::fire);
+            }
+            case REMOVE -> {
+                window.fireMenuItem("removeServer");
+                TestWindow.answerMessage(
+                        texts.get("settings.remove.confirm", "First"), texts.get("settings.remove"));
+            }
+            case CREATE -> window.fireMenuItem("createServer");
+            case IMPORT_CLIENT -> window.fireMenuItem("importFromClient");
+            case EXIT -> window.fireMenuItem("exit");
+        }
+    }
+
+    private static void answerUnsaved(Texts texts, String button) throws Exception {
+        TestWindow.answerMessage(
+                texts.get("unsaved.confirm", "First", texts.get("tab.properties")), texts.get(button));
+    }
+
+    /**
+     * Fails unless the form of the first server is still open and nothing else has happened.
+     */
+    private void assertNotLeft(TestWindow window) throws Exception {
+        TestWindow.awaitNoDialogs();
+        assertTab(window, "propertiesTab", "First");
+        assertEquals("First", selectedServer(window));
+        window.awaitProperty("motd", "Edited");
+        assertEquals("en", AppStorage.inHome(home).loadSettings().language());
+        assertEquals(List.of("First", "Second"), savedNames());
+    }
+
+    private void awaitLeft(TestWindow window, Leaving way, Texts texts) throws Exception {
+        switch (way) {
+            case SELECT -> window.awaitText("serverName", "Second");
+            case SERVER_MENU -> {
+                window.awaitText("serverName", "Second");
+                window.await("overview", Region.class, pane -> true);
+            }
+            case LANGUAGE -> {
+                window.awaitText("stateLabel", new Texts("ru").get("state.STOPPED"));
+                assertEquals("ru", AppStorage.inHome(home).loadSettings().language());
+            }
+            case REMOVE -> {
+                window.awaitText("serverName", "Second");
+                assertEquals(List.of("Second"), savedNames());
+            }
+            case CREATE -> TestWindow.answer(texts.get("create.title"), texts.get("action.cancel"));
+            case IMPORT_CLIENT -> TestWindow.answer(texts.get("client.title"), texts.get("action.cancel"));
+            case EXIT -> TestWindow.answerMessage(texts.get("exit.confirm"), texts.get("action.cancel"));
+        }
+        // A second one would open another dialog.
+        TestWindow.awaitNoDialogs();
+    }
+
+    @ParameterizedTest
+    @EnumSource(Leaving.class)
+    void leavesFormOnlyAfterSaving(Leaving way) throws Exception {
+        Texts texts = new Texts("en");
+        try (TestWindow window = openWithEdits("en");
+             PropertiesGate gate = PropertiesGate.beforeSaving(window, properties("First"))) {
+            leave(window, way, texts);
+            answerUnsaved(texts, "action.save");
+            gate.awaitReached();
+            window.awaitText("status", texts.get("properties.saving"));
+            assertNotLeft(window);
+            assertEquals("Welcome to First", PropertiesFile.read(properties("First")).get("motd"));
+
+            // An impatient user tries it again.
+            leave(window, way, texts);
+            if (way == Leaving.EXIT) {
+                TestWindow.answerMessage(texts.get("exit.saving", "First"), texts.get("exit.keep-waiting"));
+            } else {
+                TestWindow.answerMessage(texts.get("unsaved.busy", "First"), texts.get("action.close"));
+            }
+            assertNotLeft(window);
+
+            gate.open();
+            awaitLeft(window, way, texts);
+            assertEquals("Edited", PropertiesFile.read(properties("First")).get("motd"));
+            assertEquals("Welcome to Second", PropertiesFile.read(properties("Second")).get("motd"));
+            assertEquals(1, gate.saves());
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(Leaving.class)
+    void failedSaveKeepsUserInForm(Leaving way) throws Exception {
+        Texts texts = new Texts("en");
+        IOException failure = new IOException("The drive is gone");
+        try (TestWindow window = openWithEdits("en");
+             PropertiesGate gate = PropertiesGate.beforeSaving(window, properties("First"))) {
+            leave(window, way, texts);
+            answerUnsaved(texts, "action.save");
+            gate.awaitReached();
+            // The user can look at something else meanwhile.
+            window.click("dashboardButton");
+            gate.fail(failure);
+            TestWindow.answerMessage(
+                    texts.get("properties.failed", "First", texts.describe(failure)), texts.get("action.close"));
+            assertNotLeft(window);
+            window.awaitText("status", texts.get("unsaved"));
+            assertFalse(window.isDisabled("saveButton"));
+            assertEquals("Welcome to First", PropertiesFile.read(properties("First")).get("motd"));
+
+            // Nothing is left of the first attempt.
+            leave(window, way, texts);
+            answerUnsaved(texts, "action.save");
+            awaitLeft(window, way, texts);
+            assertEquals("Edited", PropertiesFile.read(properties("First")).get("motd"));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "ru"})
+    void exitsWithoutWaitingForBlockedSave(String language) throws Exception {
+        Texts texts = new Texts(language);
+        try (TestWindow window = openWithEdits(language);
+             PropertiesGate gate = PropertiesGate.beforeSaving(window, properties("First"))) {
+            Server second = window.read("serverList", ListView.class, list -> (Server) list.getItems().get(1));
+            second.process().send("ignore stop");
+            window.fireMenuItem("exit");
+            answerUnsaved(texts, "action.save");
+            gate.awaitReached();
+            window.fireMenuItem("exit");
+            TestWindow.answerMessage(texts.get("exit.saving", "First"), texts.get("exit.saving.force"));
+            TestWindow.answerMessage(texts.get("exit.confirm"), texts.get("exit.stop"));
+            try {
+                TestWindow.awaitTrue(
+                        "The server is not stopped", () -> second.process().state() == ServerState.STOPPING);
+                assertTrue(window.withProperty("motd", Node::isDisabled));
+                // The step that has waited for the save must not ask again.
+                gate.open();
+                gate.awaitPassed();
+                TestWindow.awaitTrue(
+                        "The file was not saved",
+                        () -> "Edited".equals(PropertiesFile.read(properties("First")).get("motd"))
+                );
+                TestWindow.awaitNoDialogs();
+            } finally {
+                window.stopApplication();
+            }
+        }
+    }
+
+    @Test
+    void keepsEditsMadeDuringSave() throws Exception {
+        Texts texts = new Texts("en");
+        try (TestWindow window = openWithEdits("en");
+             PropertiesGate gate = PropertiesGate.beforeSaving(window, properties("First"))) {
+            window.typeProperty("max-players", "5");
+            window.click("saveButton");
+            gate.awaitReached();
+            window.awaitText("status", texts.get("properties.saving"));
+            assertTrue(window.isDisabled("saveButton"));
+            assertTrue(window.isDisabled("reloadButton"));
+            // Back to the old value, which is an edit again as soon as the other one is in the file.
+            window.typeProperty("motd", "Welcome to First");
+            window.typeProperty("level-seed", "42");
+            assertTrue(window.isDisabled("saveButton"));
+            window.pressShortcut(KeyCode.S);
+
+            gate.open();
+            window.awaitText("status", texts.get("unsaved"));
+            assertFalse(window.isDisabled("saveButton"));
+            Map<String, String> saved = PropertiesFile.read(properties("First"));
+            assertEquals("Edited", saved.get("motd"));
+            assertEquals("5", saved.get("max-players"));
+            assertNull(saved.get("level-seed"));
+            assertEquals(1, gate.saves());
+
+            window.selectServer("Second");
+            answerUnsaved(texts, "action.save");
+            window.awaitText("serverName", "Second");
+            saved = PropertiesFile.read(properties("First"));
+            assertEquals("Welcome to First", saved.get("motd"));
+            assertEquals("5", saved.get("max-players"));
+            assertEquals("42", saved.get("level-seed"));
+        }
+    }
+
+    @Test
+    void keepsEditsMadeDuringFailedSave() throws Exception {
+        Texts texts = new Texts("en");
+        IOException failure = new IOException("The drive is gone");
+        try (TestWindow window = openWithEdits("en");
+             PropertiesGate gate = PropertiesGate.beforeSaving(window, properties("First"))) {
+            window.typeProperty("max-players", "5");
+            window.click("saveButton");
+            gate.awaitReached();
+            window.typeProperty("max-players", "6");
+            gate.fail(failure);
+            TestWindow.answerMessage(
+                    texts.get("properties.failed", "First", texts.describe(failure)), texts.get("action.close"));
+            window.awaitText("status", texts.get("unsaved"));
+            window.awaitProperty("motd", "Edited");
+            window.click("saveButton");
+            window.awaitText("status", texts.get("properties.saved"));
+            Map<String, String> saved = PropertiesFile.read(properties("First"));
+            assertEquals("Edited", saved.get("motd"));
+            assertEquals("6", saved.get("max-players"));
+        }
+    }
+
+    /**
+     * New edits appear while the first ones are saved, so the user has to decide about them too.
+     */
+    @Test
+    void asksAgainAboutEditsMadeWhileLeaving() throws Exception {
+        Texts texts = new Texts("en");
+        try (TestWindow window = openWithEdits("en");
+             PropertiesGate gate = PropertiesGate.beforeSaving(window, properties("First"))) {
+            window.selectServer("Second");
+            answerUnsaved(texts, "action.save");
+            gate.awaitReached();
+            window.typeProperty("max-players", "5");
+            gate.open();
+            answerUnsaved(texts, "unsaved.stay");
+            assertNotLeft(window);
+            window.awaitProperty("max-players", "5");
+            window.awaitText("status", texts.get("unsaved"));
+        }
+    }
+
+    /**
+     * Saving was begun with the button, so there is nothing to ask, but leaving must still wait for its result.
+     */
+    @Test
+    void selectingServerWaitsForRunningSave() throws Exception {
+        Texts texts = new Texts("en");
+        try (TestWindow window = openWithEdits("en");
+             PropertiesGate gate = PropertiesGate.beforeSaving(window, properties("First"))) {
+            window.click("saveButton");
+            gate.awaitReached();
+            window.selectServer("Second");
+            // Runs after the decision about the selection, which waits for the next event.
+            TestWindow.awaitTrue("The selection was not reset", () -> "First".equals(selectedServer(window)));
+            assertNotLeft(window);
+            gate.open();
+            window.awaitText("serverName", "Second");
+            TestWindow.awaitNoDialogs();
+            window.awaitProperty("motd", "Welcome to Second");
+            assertTrue(window.isDisabled("saveButton"));
+            window.selectServer("First");
+            window.awaitProperty("motd", "Edited");
+        }
+    }
+
+    /**
+     * Otherwise, the server could start with the old settings, or its folder could return after it was deleted.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"start", "deleteServer"})
+    void otherActionsWaitForRunningSave(String action) throws Exception {
+        Texts texts = new Texts("en");
+        try (TestWindow window = openWithEdits("en");
+             PropertiesGate gate = PropertiesGate.beforeSaving(window, properties("First"))) {
+            window.click("saveButton");
+            gate.awaitReached();
+            window.fireMenuItem(action);
+            TestWindow.awaitTrue("The action does not wait", () -> window.main().isWaitingForSave());
+            TestWindow.awaitNoDialogs();
+            window.awaitText("stateLabel", texts.get("state.STOPPED"));
+            gate.open();
+            if (action.equals("start")) {
+                window.awaitText("stateLabel", texts.get("state.RUNNING"));
+            } else {
+                TestWindow.answer("Spawnhelm", texts.get("delete.action"));
+                window.awaitText("serverName", "Second");
+                assertFalse(Files.exists(servers.resolve("First")));
+            }
+            TestWindow.awaitNoDialogs();
+        }
+    }
+
+    @Test
+    void lateReadingChangesNothing() throws Exception {
+        Texts texts = new Texts("en");
+        String unknown = "\u2013";
+        prepare("en", "First", "Second");
+        PropertiesFile.update(properties("First"), Map.of("max-players", "5"));
+        PropertiesFile.update(properties("Second"), Map.of("server-port", "25570", "max-players", "7"));
+        try (TestWindow window = TestWindow.open(home)) {
+            window.click("startButton");
+            window.awaitText("stateLabel", texts.get("state.RUNNING"));
+            startSecond(window, texts);
+            window.click("dashboardButton");
+            window.awaitText("playersValue", "0 / 7");
+            try (PropertiesGate gate = PropertiesGate.beforeReading(window, properties("First"))) {
+                window.selectServer("First");
+                gate.awaitReached();
+                window.awaitText("serverName", "First");
+                // Not the limit of the other server.
+                window.awaitText("playersValue", "0 / " + unknown);
+                window.click("manageButton");
+                window.selectTab("propertiesTab");
+                window.awaitText("status", texts.get("properties.loading"));
+
+                window.selectServer("Second");
+                window.awaitProperty("motd", "Welcome to Second");
+                window.typeProperty("motd", "Edited");
+                gate.open();
+                gate.awaitPassed();
+                window.awaitProperty("motd", "Edited");
+                window.click("dashboardButton");
+                window.awaitText("playersValue", "0 / 7");
+            }
+        }
+    }
+
+    @Test
+    void lateReadingOfReplacedWindowChangesNothing() throws Exception {
+        Texts russian = new Texts("ru");
+        try (TestWindow window = open("en", "First", "Second")) {
+            window.selectTab("propertiesTab");
+            window.awaitProperty("motd", "Welcome to First");
+            try (PropertiesGate gate = PropertiesGate.beforeReading(window, properties("Second"))) {
+                window.selectServer("Second");
+                gate.awaitReached();
+                leave(window, Leaving.LANGUAGE, russian);
+                window.awaitText("stateLabel", russian.get("state.STOPPED"));
+                window.selectTab("propertiesTab");
+                window.awaitProperty("motd", "Welcome to First");
+                window.typeProperty("motd", "Edited");
+                gate.open();
+                gate.awaitPassed();
+                TestWindow.awaitNoDialogs();
+                window.awaitText("serverName", "First");
+                window.awaitProperty("motd", "Edited");
+                window.awaitText("status", russian.get("unsaved"));
+            }
+        }
+    }
+
+    /**
+     * The form is already shown while the file is read again.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void keepsEditsMadeDuringReading(boolean save) throws Exception {
+        Texts texts = new Texts("en");
+        try (TestWindow window = open("en", "First")) {
+            window.selectTab("propertiesTab");
+            window.awaitProperty("motd", "Welcome to First");
+            window.selectTab("consoleTab");
+            try (PropertiesGate gate = PropertiesGate.beforeReading(window, properties("First"))) {
+                window.selectTab("propertiesTab");
+                gate.awaitReached();
+                window.typeProperty("motd", "Edited");
+                if (save) {
+                    // The blocked reading has the values from before.
+                    window.click("saveButton");
+                    window.awaitText("status", texts.get("properties.saved"));
+                }
+                gate.open();
+                gate.awaitPassed();
+                window.awaitProperty("motd", "Edited");
+                window.awaitText("status", texts.get(save ? "properties.saved" : "unsaved"));
+                assertEquals(save, window.isDisabled("saveButton"));
+            }
+        }
+    }
+
+    @Test
+    void reloadDiscardsEditsWhileFileIsRead() throws Exception {
+        Texts texts = new Texts("en");
+        try (TestWindow window = open("en", "First")) {
+            window.selectTab("propertiesTab");
+            window.awaitProperty("motd", "Welcome to First");
+            window.selectTab("consoleTab");
+            try (PropertiesGate gate = PropertiesGate.beforeReading(window, properties("First"))) {
+                window.selectTab("propertiesTab");
+                gate.awaitReached();
+                window.typeProperty("motd", "Edited");
+                // The blocked reading does not know this value.
+                PropertiesFile.update(properties("First"), Map.of("motd", "Changed"));
+                window.click("reloadButton");
+                assertEquals(texts.get("properties.loading"), window.read("status", Label.class, Label::getText));
+                assertTrue(window.isDisabled("saveButton"));
+                gate.open();
+                window.awaitProperty("motd", "Changed");
+                window.awaitText("status", "");
+            }
+        }
+    }
+
+    /**
+     * Real work, not a blocked file, so this also shows that saving never runs on the interface thread instead.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "ru"})
+    void keepsEditsIfSavingIsRefused(String language) throws Exception {
+        Texts texts = new Texts(language);
+        CountDownLatch finish = new CountDownLatch(1);
+        try (TestWindow window = openWithEdits(language)) {
+            Background background = window.background();
+            // First all threads, so that the work of the window cannot leave a place in the queue afterwards.
+            CountDownLatch begun = new CountDownLatch(Workers.LIGHT.places());
+            for (int i = 0; i < Workers.LIGHT.places(); i++) {
+                background.run(
+                        () -> {
+                            begun.countDown();
+                            return finish.await(1, TimeUnit.MINUTES);
+                        }, done -> {
+                        }, error -> {
+                        }
+                );
+            }
+            assertTrue(begun.await(20, TimeUnit.SECONDS));
+            while (runNothing(background).state() != Future.State.FAILED) {
+                // The queue still has a place.
+            }
+            window.click("saveButton");
+            TestWindow.answerMessage(
+                    texts.get("properties.failed", "First", texts.get("error.background.full")),
+                    texts.get("action.close")
+            );
+            window.awaitText("status", texts.get("unsaved"));
+            finish.countDown();
+            TestWindow.awaitTrue(
+                    "The work has not ended", () -> runNothing(background).state() != Future.State.FAILED);
+
+            window.stopApplication();
+            // Does not wait, because the message appears at once.
+            Platform.runLater(window.properties()::save);
+            TestWindow.answerMessage(
+                    texts.get("properties.failed", "First", texts.get("error.closing")), texts.get("action.close"));
+            window.awaitText("status", texts.get("unsaved"));
+            window.awaitProperty("motd", "Edited");
+            assertEquals("Welcome to First", PropertiesFile.read(properties("First")).get("motd"));
+        } finally {
+            finish.countDown();
+        }
+    }
+
+    private static Future<?> runNothing(Background background) {
+        return background.run(
+                () -> null, done -> {
+                }, error -> {
+                }
+        );
     }
 
     @Test

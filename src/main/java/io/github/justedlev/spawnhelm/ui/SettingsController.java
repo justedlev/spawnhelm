@@ -156,7 +156,7 @@ public class SettingsController {
     }
 
     /**
-     * Sets the changes to ask about before the server is removed.
+     * Sets the changes to decide about before the server is removed.
      */
     void setUnsavedChanges(UnsavedChanges changes) {
         unsavedChanges = changes;
@@ -289,14 +289,18 @@ public class SettingsController {
 
     @FXML
     void remove() {
-        if (!context.dialogs().confirm(
-                texts.get("settings.remove.confirm", server.profile().name()),
+        Server target = server;
+        if (context.dialogs().confirm(
+                texts.get("settings.remove.confirm", target.profile().name()),
                 texts.get("settings.remove")
-        ) || !unsavedChanges.canLeave()) {
-            return;
+        )) {
+            unsavedChanges.leave(() -> remove(target));
         }
+    }
+
+    private void remove(Server target) {
         try {
-            context.manager().remove(server);
+            context.manager().remove(target);
             onRemoved.run();
         } catch (UserException | IOException e) {
             context.dialogs().error(e);
@@ -312,6 +316,11 @@ public class SettingsController {
         }
         deleting = true;
         Server target = server;
+        // Saving its settings later would create the folder again.
+        unsavedChanges.afterSaving(() -> askToDelete(target), () -> deleting = false);
+    }
+
+    private void askToDelete(Server target) {
         context.background().run(
                 () -> context.manager().inspectFiles(target), contents -> {
                     if (context.dialogs().confirmIrreversible(describe(target, contents), texts.get("delete.action"))) {
