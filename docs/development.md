@@ -52,6 +52,57 @@ All packages are inside `io.github.justedlev.spawnhelm`:
 Only `ui` and `SpawnhelmApplication` use JavaFX. The layouts and styles are in `src/main/resources/gui`,
 and the texts are in `src/main/resources/i18n`.
 
+### Dependencies between packages
+
+`ArchitectureTest` checks the compiled classes with [ArchUnit](https://www.archunit.org) in every `./mvnw verify`. To
+run only these checks, use `./mvnw test "-Dtest=Architecture*Test"`. The rules are in `ArchitectureRules`:
+
+1. Only `ui` and `SpawnhelmApplication` use JavaFX and MaterialFX.
+2. Packages have no cycles, except for the known ones in `ArchitectureTest`.
+
+The root package counts as three parts, because its classes have different roles: other packages use `UserException` and
+`Configuration`, and all other classes are the start of the application. A new class in the root package belongs to the
+start.
+
+In a cycle, the order of the parts decides which dependency is wrong. A part should only use those before it:
+
+`UserException`, `Configuration`, `model`, `files`, `download`, `mods.local`, `worlds`, `server`, `mods.catalog`, `ui`,
+start
+
+This order needs the fewest exceptions, which are seven pairs of classes. It is not a rule of its own: a dependency
+against it is only an error if it closes a cycle. The start uses `ui`, and `ui` uses the other packages, so a package
+that uses one of these two closes a cycle. A new package needs a place in `ArchitectureRules.ORDER`.
+
+**A failure** lists the dependencies of the new cycle, for example:
+
+```text
+These dependencies are part of a new cycle between packages:
+  files.StorageUse -> server.ServerPorts
+```
+
+Here `StorageUse` must not use `ServerPorts`, because `server` already uses `files`. Move the needed code to the lower
+package, or pass the value in from a higher one. A line with packages, such as `worlds -> files`, goes in the right
+direction, but leads back to a known dependency in the wrong one, here `files.StartScript -> server.LaunchCommand`, and
+so closes another cycle. Remove that dependency first, or avoid the new one. Do not add either to the known cycles.
+Change the order only if the responsibilities of the packages really changed.
+
+**The known cycles** connect `Configuration`, `model`, `files`, `download`, `mods.local`, `worlds`, and `server`. The
+test writes every pair of classes in them to `target/package-cycles.txt`. `ArchitectureTest` allows them with two lists:
+
+- `WRONG_DIRECTION` contains single pairs of classes, so another class cannot join them. `LaunchCommand` is the target
+  of four of the seven, and three of these only ask for the operating system or the Java of this application.
+- `WAYS_BACK` contains the packages that complete the cycles in the right direction. More classes may use a lower
+  package that is already listed.
+
+**To remove an allowance**, change the code so that the class in `WRONG_DIRECTION` no longer needs the other one, and
+run the test. It also fails if an allowance is not needed anymore, so delete all lines that it reports, from both lists.
+
+**ArchUnit cannot see everything**, because it reads compiled classes:
+
+- The compiler copies the value of a constant. `AppStorage` and `OldData` use `Configuration.FILE` this way, so they are
+  not in the report. `jdeps -v target/classes` from the JDK shows such dependencies.
+- Names in texts and resources are not checked, such as the controllers in the FXML files.
+
 ## Technical settings
 
 `Configuration` contains the technical settings, such as time limits and the addresses of the services. The defaults and
