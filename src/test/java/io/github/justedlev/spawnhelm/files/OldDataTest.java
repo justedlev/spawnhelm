@@ -1,7 +1,6 @@
 package io.github.justedlev.spawnhelm.files;
 
 import io.github.justedlev.spawnhelm.UserException;
-import io.github.justedlev.spawnhelm.server.LaunchCommand;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.condition.DisabledOnOs;
@@ -226,7 +225,7 @@ class OldDataTest {
         write(folder + "/servers.json", "[]");
         write(folder + "/" + lock, "");
         Process old = new ProcessBuilder(
-                LaunchCommand.defaultJava(),
+                LocalSystem.defaultJava(),
                 "-cp",
                 System.getProperty("java.class.path"),
                 OldVersion.class.getName(),

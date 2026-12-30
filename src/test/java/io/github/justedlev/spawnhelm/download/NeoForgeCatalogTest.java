@@ -3,6 +3,7 @@ package io.github.justedlev.spawnhelm.download;
 import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.download.FakeInstaller.Behavior;
 import io.github.justedlev.spawnhelm.download.ServerSource.Version;
+import io.github.justedlev.spawnhelm.files.LocalSystem;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
 import io.github.justedlev.spawnhelm.mods.local.GameSetup;
 import io.github.justedlev.spawnhelm.mods.local.Loader;
@@ -132,7 +133,7 @@ class NeoForgeCatalogTest {
                 share -> {
                 }
         );
-        assertEquals(directory.resolve(LaunchCommand.isWindows() ? "run.bat" : "run.sh"), download.jar());
+        assertEquals(directory.resolve(LocalSystem.isWindows() ? "run.bat" : "run.sh"), download.jar());
         assertEquals(21, download.javaVersion());
         ServerProfile profile = ServerProfile.create("NeoForge", download.jar());
         assertEquals(new GameSetup(Loader.NEOFORGE, "1.21.1"), ServerSetup.detectCertain(profile));

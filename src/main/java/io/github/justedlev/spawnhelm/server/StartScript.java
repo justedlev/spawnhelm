@@ -1,8 +1,8 @@
-package io.github.justedlev.spawnhelm.files;
+package io.github.justedlev.spawnhelm.server;
 
 import io.github.justedlev.spawnhelm.UserException;
+import io.github.justedlev.spawnhelm.files.SafeFiles;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
-import io.github.justedlev.spawnhelm.server.LaunchCommand;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 

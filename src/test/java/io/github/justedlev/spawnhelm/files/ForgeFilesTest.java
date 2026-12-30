@@ -12,14 +12,13 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class ForgeFilesTest {
+public class ForgeFilesTest {
 
     private static final String FORGE = "net/minecraftforge/forge/1.20.1-47.4.32";
     private static final String FORGE_WITH_SHIM = "net/minecraftforge/forge/1.21.1-52.1.22";
@@ -67,15 +66,6 @@ class ForgeFilesTest {
                         + "java @libraries\\" + NEOFORGE.replace('/', '\\') + "\\win_args.txt %*\r\n"
         );
         assertEquals("libraries/" + NEOFORGE + "/win_args.txt", ForgeFiles.argumentFile(directory, "run.bat", true));
-    }
-
-    @Test
-    void replacingTheRunScriptWithAStartScriptKeepsItRecognizable() throws Exception {
-        install(directory, NEOFORGE);
-        for (String script : ForgeFiles.RUN_SCRIPTS) {
-            StartScript.write(profile("run.sh", "", ""), directory.resolve(script));
-            assertEquals("libraries/" + NEOFORGE + "/unix_args.txt", ForgeFiles.argumentFile(directory, script, false));
-        }
     }
 
     @Test
@@ -130,67 +120,6 @@ class ForgeFilesTest {
         assertEquals("-Xms512M", LaunchCommand.of(profile("run.sh", "", "")).get(1));
     }
 
-    @Test
-    void scriptsUseTheFileOfTheirSystem() throws Exception {
-        install(directory, FORGE);
-        ServerProfile profile = profile("run.sh", "", "");
-        assertTrue(StartScript.shell(profile).endsWith(" '@libraries/" + FORGE + "/unix_args.txt' 'nogui'\n"));
-        assertTrue(StartScript.batch(profile)
-                .endsWith(" \"@libraries/" + FORGE + "/win_args.txt\" \"nogui\"\r\npause\r\n"));
-    }
-
-    /**
-     * Runs the start script of this system with a real Java, which reads both argument files.
-     */
-    @ParameterizedTest
-    @ValueSource(
-            strings = {
-                    "-Dother=1 -jar printer.jar",
-                    "-Dother=1\n-classpath\nprinter.jar\nio.github.justedlev.spawnhelm.files.ArgumentPrinter\n"
-                            + "--fml.mcVersion 1.20.1\n"}
-    )
-    void javaReadsTheArgumentFiles(String arguments, @TempDir Path parent) throws Exception {
-        Path server = Files.createDirectories(parent.resolve("my server"));
-        install(server, FORGE);
-        ArgumentPrinter.createJar(server);
-        for (String file : List.of("unix_args.txt", "win_args.txt")) {
-            Files.writeString(server.resolve("libraries/" + FORGE).resolve(file), arguments);
-        }
-        Files.writeString(server.resolve("user_jvm_args.txt"), "# -Dprinted=no\n-Dprinted=file\n-Xmx1T\n");
-        ServerProfile created = ServerProfile.create("A", server.resolve("run.sh"));
-        ServerProfile profile = new ServerProfile(
-                "id",
-                "A",
-                created.directory(),
-                created.jarName(),
-                512,
-                512,
-                "",
-                "",
-                "--port 1",
-                false,
-                false,
-                false
-        );
-
-        boolean windows = System.getProperty("os.name").startsWith("Windows");
-        Path script = server.resolve(windows ? "start.cmd" : "start.sh");
-        StartScript.write(profile, script);
-        ProcessBuilder builder = windows
-                ? new ProcessBuilder("cmd.exe", "/c", script.toString())
-                : new ProcessBuilder("sh", script.toString());
-        Path output = parent.resolve("output.txt");
-        Process process = builder.redirectErrorStream(true).redirectOutput(output.toFile()).start();
-        // Ends the "pause" command of the batch file.
-        process.getOutputStream().close();
-        assertTrue(process.waitFor(30, TimeUnit.SECONDS));
-        List<String> printed = Files.readAllLines(output).stream().filter(line -> line.startsWith("[")).toList();
-        List<String> expected = arguments.contains("--fml")
-                ? List.of("[file]", "[--fml.mcVersion]", "[1.20.1]", "[nogui]", "[--port]", "[1]")
-                : List.of("[file]", "[nogui]", "[--port]", "[1]");
-        assertEquals(expected, printed);
-    }
-
     private ServerProfile profile(String file, String javaArguments, String serverArguments) {
         return new ServerProfile(
                 "id",
@@ -211,7 +140,7 @@ class ForgeFilesTest {
     /**
      * Creates the files that the official installers create, except the game and its libraries.
      */
-    static void install(Path directory, String version) throws IOException {
+    public static void install(Path directory, String version) throws IOException {
         Path files = Files.createDirectories(directory.resolve("libraries").resolve(version));
         Files.writeString(files.resolve("unix_args.txt"), "-DlibraryDirectory=libraries\n");
         Files.writeString(files.resolve("win_args.txt"), "-DlibraryDirectory=libraries\n");

@@ -1,7 +1,6 @@
 package io.github.justedlev.spawnhelm.files;
 
 import io.github.justedlev.spawnhelm.UserException;
-import io.github.justedlev.spawnhelm.server.LaunchCommand;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -138,7 +137,7 @@ class AppStorageLockTest {
 
     private Process start(String version, Path folder) throws IOException {
         Process copy = new ProcessBuilder(
-                LaunchCommand.defaultJava(),
+                LocalSystem.defaultJava(),
                 "-cp",
                 System.getProperty("java.class.path"),
                 Copy.class.getName(),
