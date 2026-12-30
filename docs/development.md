@@ -297,6 +297,18 @@ combines the list with the `ServerAddress` and writes the text that players ente
 lines appear in the log, such as `Done (4.1s)! For help`. `LogEvents` contains these patterns. They must not match chat
 messages, or players could fake them.
 
+`ServerProcess` keeps the lock, the threads, the reservation, and the order of the steps. Two classes make its decisions.
+They have no process, thread, or lock, so their tests need none either:
+
+- `ServerSession` is one launch, from the request until the end of its process. It decides which state follows from a
+  request, a log line, or an exit code, and knows the players, a confirmed save, and a requested restart. Each launch
+  gets a new instance, and the thread that reads a process only changes the session of that process.
+- `RestartPolicy` counts the crashes in a row and decides whether another automatic restart is allowed. It gets the
+  uptime as a value and reads no clock.
+
+A session can only begin after the previous one has ended. The thread that reads the output reports the end as its last
+step, and it is the last thing that a launch starts, so a failed launch leaves no thread that could report anything.
+
 **Blocked servers and drives.** Launching a process, writing to its input, and reading files can block for any time. All
 of this is in `ProcessIO`, and `ServerProcess` calls it without holding its lock. Reading the state, sending commands,
 stopping, and killing only change the state, so they are quick and also possible on the JavaFX thread:

@@ -13,7 +13,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import java.util.TreeSet;
 
 /**
  * Runs a server and tracks its state from the process and its log. All methods are thread-safe.
@@ -27,21 +26,21 @@ import java.util.TreeSet;
 public final class ServerProcess {
 
     /**
-     * One attempt to launch the server.
+     * One attempt to launch the server. What its process reports later belongs to the same attempt.
      *
-     * @param input     the commands for the new process, also those that are sent before it exists
-     * @param fallback  the state after a failure
-     * @param automatic whether this is a restart after a crash
+     * @param input the commands for the new process, also those that are sent before it exists
      */
-    private record Attempt(ServerProfile profile, ServerInput input, ServerState fallback, boolean automatic) {
+    private record Attempt(ServerProfile profile, ServerSession session, ServerInput input) {
     }
 
-    private final ServerSettings settings;
     private final ProcessIO io = new ProcessIO();
     @Getter
     private final ConsoleLog log;
-    private final TreeSet<String> players = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
-    private ServerState state = ServerState.STOPPED;
+    private final RestartPolicy restarts;
+    /**
+     * Only the last launch can be active, because the next one does not begin before it has ended.
+     */
+    private ServerSession session = ServerSession.none();
     private ServerProfile profile;
     /**
      * Null until the first launch, and during a launch as long as the new process does not exist.
@@ -57,48 +56,37 @@ public final class ServerProcess {
     private boolean killRequested;
     private Instant startedAt;
     private ServerAddress address;
-    private boolean restartRequested;
     private boolean reserved;
     /**
      * Whether the application ends, so that nothing new begins.
      */
     private boolean closing;
-    /**
-     * The number of the command whose confirmation {@link #save} waits for, or null.
-     */
-    private Long saveCommand;
-    private boolean saved;
     private boolean savesOnRequest = true;
-    private boolean unsupportedJava;
-    /**
-     * Without a stable time in between.
-     */
-    private int restartsInRow;
     private int crashes;
     private int automaticRestarts;
 
     ServerProcess(ServerSettings settings) {
-        this.settings = settings;
         log = new ConsoleLog(settings.consoleLines());
+        restarts = new RestartPolicy(settings.automaticRestarts(), settings.stableUptime());
     }
 
     public synchronized ServerState state() {
-        return state;
+        return session.state();
     }
 
     public synchronized List<String> players() {
-        return List.copyOf(players);
+        return session.players();
     }
 
     /**
      * The address the server was started with, or empty if it is not active. The file may have changed since.
      */
     public synchronized Optional<ServerAddress> address() {
-        return Optional.ofNullable(address).filter(current -> state.isActive());
+        return Optional.ofNullable(address).filter(current -> session.isActive());
     }
 
     public synchronized Duration uptime() {
-        return state.isActive() && process != null ? Duration.between(startedAt, Instant.now()) : Duration.ZERO;
+        return session.isActive() && process != null ? Duration.between(startedAt, Instant.now()) : Duration.ZERO;
     }
 
     /**
@@ -126,14 +114,14 @@ public final class ServerProcess {
      * The running process of the server, or empty if the server is not active.
      */
     synchronized Optional<ProcessHandle> handle() {
-        return Optional.ofNullable(process).filter(current -> state.isActive()).map(Process::toHandle);
+        return Optional.ofNullable(process).filter(current -> session.isActive()).map(Process::toHandle);
     }
 
     /**
      * Whether the last launch failed because the server needs a newer Java version.
      */
     public synchronized boolean needsNewerJava() {
-        return unsupportedJava;
+        return session.needsNewerJava();
     }
 
     /**
@@ -143,22 +131,23 @@ public final class ServerProcess {
     public void start(ServerProfile newProfile) throws UserException, IOException {
         Attempt attempt;
         synchronized (this) {
-            if (state.isActive()) {
+            if (session.isActive()) {
                 throw new UserException("error.server.running");
             }
             checkNotClosing();
             if (reserved) {
                 throw new UserException("error.server.busy");
             }
-            restartsInRow = 0;
-            attempt = beginLaunch(newProfile, state, false);
+            restarts.reset();
+            attempt = beginLaunch(newProfile, session.next());
         }
         launch(attempt);
     }
 
     public synchronized void stop() {
-        restartRequested = false;
-        requestStop();
+        if (session.stop()) {
+            requestStop("stopping");
+        }
     }
 
     /**
@@ -174,10 +163,10 @@ public final class ServerProcess {
      */
     synchronized void reserve(boolean onlyStopped) throws UserException {
         checkNotClosing();
-        if (reserved || state.isActive() && process == null) {
+        if (reserved || session.isActive() && process == null) {
             throw new UserException("error.server.busy");
         }
-        if (onlyStopped && state.isActive()) {
+        if (onlyStopped && session.isActive()) {
             throw new UserException("error.backup.running");
         }
         reserved = true;
@@ -187,7 +176,7 @@ public final class ServerProcess {
      * Reserves the world files of a running server. Returns false if it is not running or already reserved.
      */
     synchronized boolean reserveRunning() {
-        if (closing || reserved || state != ServerState.RUNNING) {
+        if (closing || reserved || session.state() != ServerState.RUNNING) {
             return false;
         }
         reserved = true;
@@ -212,7 +201,7 @@ public final class ServerProcess {
      */
     synchronized void beginClosing() {
         closing = true;
-        restartRequested = false;
+        session.cancelRestart();
     }
 
     private void checkNotClosing() throws UserException {
@@ -225,17 +214,17 @@ public final class ServerProcess {
      * Stops the server and starts it again with the given profile. Does nothing while the application is closing.
      */
     public synchronized void restart(ServerProfile newProfile) {
-        if (state.isActive() && !closing) {
+        if (session.isActive() && !closing) {
             profile = newProfile;
-            restartRequested = true;
-            requestStop();
+            if (session.restart()) {
+                requestStop("stopping for a restart");
+            }
         }
     }
 
     public synchronized void kill() {
-        if (state.isActive()) {
-            restartRequested = false;
-            state = ServerState.STOPPING;
+        if (session.isActive()) {
+            session.stop();
             LOG.info(profile.logName() + ": forced to stop");
             if (process == null) {
                 killRequested = true;
@@ -264,7 +253,7 @@ public final class ServerProcess {
         if (line.isEmpty()) {
             return;
         }
-        if (!state.isActive()) {
+        if (!session.isActive()) {
             throw new UserException("error.server.stopped");
         }
         if (input.isFull()) {
@@ -277,7 +266,7 @@ public final class ServerProcess {
      * Switches automatic saving on again after a backup, also if the server does not read its commands at the moment.
      */
     synchronized void resumeSaving() {
-        if (state.isActive()) {
+        if (session.isActive()) {
             input.add("save-on");
         }
     }
@@ -294,14 +283,14 @@ public final class ServerProcess {
      * Asks the server to write the world to disk and waits until it confirms.
      */
     public synchronized boolean save(Duration timeout) throws InterruptedException {
-        if (!state.isActive()) {
+        if (!session.isActive()) {
             return false;
         }
-        saved = false;
-        saveCommand = input.add("save-all flush");
+        ServerSession saving = session;
+        saving.beginSaving(input.add("save-all flush"));
         long deadline = System.nanoTime() + timeout.toNanos();
         try {
-            while (!saved && state.isActive()) {
+            while (!saving.saved() && saving.isActive()) {
                 long remaining = (deadline - System.nanoTime()) / 1_000_000;
                 if (remaining <= 0) {
                     break;
@@ -309,32 +298,29 @@ public final class ServerProcess {
                 wait(remaining);
             }
         } finally {
-            saveCommand = null;
+            saving.endSaving();
         }
-        LOG.debug(profile.logName() + (saved ? ": saved its world" : ": did not confirm that its world is saved"));
-        return saved;
+        LOG.debug(profile.logName()
+                + (saving.saved() ? ": saved its world" : ": did not confirm that its world is saved"));
+        return saving.saved();
     }
 
-    private void requestStop() {
-        if (state == ServerState.STARTING || state == ServerState.RUNNING) {
-            state = ServerState.STOPPING;
-            LOG.info(profile.logName() + (restartRequested ? ": stopping for a restart" : ": stopping"));
-            input.add("stop");
-        }
+    private void requestStop(String reason) {
+        LOG.info(profile.logName() + ": " + reason);
+        input.add("stop");
     }
 
     /**
      * From now on, the server counts as active, so nothing else can start it or use its files.
      */
-    private Attempt beginLaunch(ServerProfile newProfile, ServerState fallback, boolean automatic) {
+    private Attempt beginLaunch(ServerProfile newProfile, ServerSession newSession) {
         profile = newProfile;
         process = null;
         address = null;
         input = new ServerInput(log, io);
         killRequested = false;
-        restartRequested = false;
-        state = ServerState.STARTING;
-        return new Attempt(newProfile, input, fallback, automatic);
+        session = newSession;
+        return new Attempt(newProfile, newSession, input);
     }
 
     /**
@@ -348,16 +334,15 @@ public final class ServerProcess {
                 return;
             }
         } catch (Throwable e) {
-            endLaunch(attempt, attempt.fallback());
+            failed(attempt);
             throw e;
         }
         LOG.info(attempt.profile().logName() + ": not started, because it was stopped before");
         log.add("[Spawnhelm] Not started, because it was stopped before");
         Optional<Attempt> restart;
         synchronized (this) {
-            boolean again = restartRequested;
-            endLaunch(attempt, ServerState.STOPPED);
-            restartRequested = again;
+            attempt.session().canceled();
+            endLaunch(attempt);
             restart = beginRestart();
         }
         restart.ifPresent(this::relaunch);
@@ -370,107 +355,103 @@ public final class ServerProcess {
         // Already now, so that another server that starts at the same time notices the port.
         address = prepared.address();
         savesOnRequest = prepared.savesOnRequest();
-        return state == ServerState.STARTING && !closing;
+        return session.state() == ServerState.STARTING && !closing;
     }
 
     private synchronized void launched(Attempt attempt, ProcessIO.Launch prepared, Process started) {
         process = started;
         startedAt = Instant.now();
-        unsupportedJava = false;
-        players.clear();
-        automaticRestarts += attempt.automatic() ? 1 : 0;
+        attempt.session().processCreated();
+        automaticRestarts += attempt.session().automatic() ? 1 : 0;
         log.add("[Spawnhelm] " + String.join(" ", prepared.command()));
         LOG.info(attempt.profile().logName() + ": started, process " + started.pid());
         if (killRequested) {
             forceStop();
         }
-        // The name of a thread is in the log file, so it must not contain the name of the server.
-        Thread reader = new Thread(() -> read(started), "server-output");
+        attempt.input().start(started);
+        // Last, because no event may come from a launch that fails here: another one could have begun by then. The name
+        // of a thread is in the log file, so it must not contain the name of the server.
+        Thread reader = new Thread(() -> read(attempt, started), "server-output");
         reader.setDaemon(true);
         reader.start();
-        attempt.input().start(started);
     }
 
-    /**
-     * Ends a launch that has created no process.
-     */
-    private synchronized void endLaunch(Attempt attempt, ServerState newState) {
+    private synchronized void failed(Attempt attempt) {
         if (process != null) {
             // Only possible if no thread could be created. The process exists, so it must not be forgotten.
             forceStop();
         }
-        state = newState;
-        restartRequested = false;
+        attempt.session().failed();
+        endLaunch(attempt);
+    }
+
+    /**
+     * What follows after a session has ended without the end of a process.
+     */
+    private void endLaunch(Attempt attempt) {
         attempt.input().close();
         notifyAll();
     }
 
-    private void read(Process source) {
+    private void read(Attempt attempt, Process source) {
         try (
                 BufferedReader reader = new BufferedReader(
                         new InputStreamReader(source.getInputStream(), StandardCharsets.UTF_8))
         ) {
             String line;
             while ((line = reader.readLine()) != null) {
-                handle(LogEvents.clean(line));
+                handle(attempt, LogEvents.clean(line));
             }
         } catch (IOException e) {
             log.add("[Spawnhelm] " + e.getMessage());
         }
         try {
-            exited(source.waitFor()).ifPresent(this::relaunch);
+            exited(attempt, source.waitFor()).ifPresent(this::relaunch);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
     }
 
-    private synchronized void handle(String line) {
+    private synchronized void handle(Attempt attempt, String line) {
         log.add(line);
-        if (state == ServerState.STARTING && LogEvents.isReady(line)) {
-            state = ServerState.RUNNING;
+        ServerSession source = attempt.session();
+        ServerState before = source.state();
+        source.handle(line, attempt.input()::hasBegun);
+        if (source.state() != before) {
             LOG.info(profile.logName() + ": ready");
         }
-        if (LogEvents.needsNewerJava(line)) {
-            unsupportedJava = true;
-        }
-        // The server can also confirm something else while the command still waits.
-        if (saveCommand != null && input.hasBegun(saveCommand) && LogEvents.isSaved(line)) {
-            saved = true;
+        if (source.saved()) {
             notifyAll();
         }
-        LogEvents.playerChange(line).ifPresent(change -> {
-            if (change.joined()) {
-                players.add(change.name());
-            } else {
-                players.remove(change.name());
-            }
-        });
     }
 
     /**
      * Returns the restart that follows, if any.
      */
-    private synchronized Optional<Attempt> exited(int code) {
-        boolean crashed = state != ServerState.STOPPING && code != 0;
+    private synchronized Optional<Attempt> exited(Attempt attempt, int code) {
+        ServerSession ended = attempt.session();
+        Duration uptime = uptime();
+        ended.exited(code);
+        boolean crashed = ended.state() == ServerState.CRASHED;
         crashes += crashed ? 1 : 0;
-        boolean stable = uptime().compareTo(settings.stableUptime()) > 0;
-        state = crashed ? ServerState.CRASHED : ServerState.STOPPED;
-        players.clear();
-        input.close();
+        attempt.input().close();
         log.add("[Spawnhelm] Exit code: " + code);
         if (crashed) {
             LOG.warn(profile.logName() + ": crashed, exit code " + code
-                    + (unsupportedJava ? ", needs a newer Java" : ""));
+                    + (ended.needsNewerJava() ? ", needs a newer Java" : ""));
         } else {
             LOG.info(profile.logName() + ": stopped, exit code " + code);
         }
         notifyAll();
 
-        if (crashed && profile.autoRestart() && !unsupportedJava && !closing) {
-            restartsInRow = stable ? 1 : restartsInRow + 1;
-            restartRequested = restartsInRow <= settings.automaticRestarts();
-            LOG.info(profile.logName() + (restartRequested ? ": automatic restart " + restartsInRow + " of "
-                    + settings.automaticRestarts() : ": no automatic restart, too many crashes in a row"));
+        if (ended.canRestartAfterCrash() && profile.autoRestart() && !closing) {
+            if (restarts.allowsRestart(uptime)) {
+                ended.restartAfterCrash();
+                LOG.info(profile.logName() + ": automatic restart " + restarts.crashesInRow() + " of "
+                        + restarts.limit());
+            } else {
+                LOG.info(profile.logName() + ": no automatic restart, too many crashes in a row");
+            }
         }
         return beginRestart();
     }
@@ -480,12 +461,10 @@ public final class ServerProcess {
      * after it has released the lock.
      */
     private Optional<Attempt> beginRestart() {
-        if (!restartRequested || reserved || closing || state.isActive()) {
+        if (!session.restartRequested() || reserved || closing || session.isActive()) {
             return Optional.empty();
         }
-        // Only a running server can be restarted by the user, and that is not a crash.
-        boolean automatic = state == ServerState.CRASHED;
-        return Optional.of(beginLaunch(profile, ServerState.CRASHED, automatic));
+        return Optional.of(beginLaunch(profile, session.nextRestart()));
     }
 
     private void relaunch(Attempt attempt) {

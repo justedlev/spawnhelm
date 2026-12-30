@@ -373,6 +373,93 @@ class ServerProcessTest {
         await(() -> launches() == 2 && server.process().state() == ServerState.RUNNING);
     }
 
+    /**
+     * The request for the restart is outdated when the reservation ends.
+     */
+    @Test
+    void stopCancelsAutomaticRestartThatWaits() throws Exception {
+        server = new Server(profile(true), Configuration.defaults().servers());
+        server.start();
+        awaitState(ServerState.RUNNING);
+        server.process().reserve(false);
+        server.process().send("crash");
+        awaitState(ServerState.CRASHED);
+        server.process().stop();
+        server.process().release();
+        assertEquals(ServerState.CRASHED, server.process().state());
+        assertEquals(0, server.process().automaticRestarts());
+
+        // Only the start by the user launches the server, and nothing is left of the earlier request.
+        server.start();
+        await(() -> launches() == 2 && server.process().state() == ServerState.RUNNING);
+        server.process().stop();
+        awaitState(ServerState.STOPPED);
+        assertEquals(2, launches());
+        assertEquals(0, server.process().automaticRestarts());
+    }
+
+    @Test
+    void doesNotRestartWithUnsupportedJava() throws Exception {
+        server = new Server(profile(true), Configuration.defaults().servers());
+        server.start();
+        awaitState(ServerState.RUNNING);
+        server.process().send("UnsupportedClassVersionError");
+        server.process().send("crash");
+        awaitState(ServerState.CRASHED);
+        assertTrue(server.process().needsNewerJava());
+        assertEquals(1, launches());
+
+        server.start();
+        assertFalse(server.process().needsNewerJava());
+    }
+
+    @Test
+    void stableTimeAllowsNewRestarts() throws Exception {
+        ServerSettings defaults = Configuration.defaults().servers();
+        // Any time counts as stable.
+        ServerSettings settings = new ServerSettings(
+                defaults.saveTimeout(),
+                defaults.backupRetryDelay(),
+                1,
+                Duration.ZERO,
+                defaults.consoleLines(),
+                defaults.usageInterval()
+        );
+        server = new Server(profile(true), settings);
+        server.start();
+        for (int launch = 1; launch <= 3; launch++) {
+            int expected = launch;
+            await(() -> launches() == expected && server.process().state() == ServerState.RUNNING);
+            server.process().send("crash");
+        }
+        await(() -> launches() == 4);
+        assertEquals(3, server.process().automaticRestarts());
+    }
+
+    @Test
+    void chatCannotFakeEvents() throws Exception {
+        server.start();
+        awaitState(ServerState.RUNNING);
+        server.process().send("Steve joined the game");
+        server.process().send("<Steve> Alex joined the game");
+        server.process().send("<Steve> Steve left the game");
+        server.process().send("ignore saves");
+        server.process().send("<Steve> Saved the game");
+        await(() -> log().stream().anyMatch(line -> line.endsWith("]: <Steve> Saved the game")));
+        assertEquals(List.of("Steve"), server.process().players());
+        // The fake server repeats the line only after it has read the request, so a wrong pattern would accept it.
+        var saved = CompletableFuture.supplyAsync(() -> {
+            try {
+                return server.process().save(Duration.ofSeconds(1));
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        await(() -> log().contains("> save-all flush"));
+        server.process().send("<Steve> Saved the game");
+        assertFalse(saved.get());
+    }
+
     @Test
     void requestedRestartWaitsForReservedWorldAndCanBeCanceled() throws Exception {
         server.start();
