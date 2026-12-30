@@ -62,6 +62,10 @@ class ClientImportTest {
         }
 
         private int downloads;
+        /**
+         * Name of the file that starts the server. Null for the downloaded one.
+         */
+        private String serverFile;
         private Action action = () -> {
         };
 
@@ -81,7 +85,7 @@ class ClientImportTest {
                 throw new InterruptedException();
             }
             progress.installing();
-            return new Download(jar, 21);
+            return new Download(serverFile == null ? jar : jar.resolveSibling(serverFile), 21);
         }
     }
 
@@ -201,6 +205,16 @@ class ClientImportTest {
         assertFalse(Files.exists(target.resolve("eula.txt")));
         assertEquals(ServerState.STOPPED, result.server().process().state());
         assertEquals(before, TestWorlds.state(client));
+    }
+
+    @Test
+    void takesOverMemoryOfForge() throws Exception {
+        source.serverFile = "run.sh";
+        source.action = () -> Files.writeString(target.resolve("user_jvm_args.txt"), "-Xms3G -Xmx4G");
+        ServerProfile profile = create("1.21.4", new Steps()).server().profile();
+        assertEquals("run.sh", profile.jarName());
+        assertEquals(3072, profile.minRamMb());
+        assertEquals(4096, profile.maxRamMb());
     }
 
     @Test

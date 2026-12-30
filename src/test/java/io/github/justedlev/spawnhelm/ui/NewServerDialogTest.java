@@ -242,6 +242,9 @@ class NewServerDialogTest {
         ServerProfile profile = dialog.getResult();
         assertEquals(servers.resolve("Survival"), profile.directoryPath());
         assertTrue(profile.jarName().startsWith("run."), profile.jarName());
+        assertEquals(1024, profile.minRamMb());
+        // From the options that the installer has created.
+        assertEquals(3072, profile.maxRamMb());
     }
 
     @Test

@@ -64,6 +64,7 @@ public class FakeInstaller {
         switch (FakeInstaller.class.getPackage().getImplementationTitle()) {
             case "SUCCEED" -> {
                 Files.writeString(Path.of(version, "win_args.txt"), "");
+                Files.writeString(Path.of("user_jvm_args.txt"), "# -Xmx4G\n-Xmx3G\n");
                 Files.writeString(Path.of("run.sh"), "java @user_jvm_args.txt @" + version + "/unix_args.txt \"$@\"\n");
                 Files.writeString(Path.of("run.bat"), "java @user_jvm_args.txt @" + version + "/win_args.txt %*\r\n");
             }

@@ -164,7 +164,7 @@ class ForgeCatalogTest {
         try (var files = Files.list(directory)) {
             // The installer and its messages are not needed anymore.
             assertEquals(
-                    List.of("libraries", "run.bat", "run.sh"),
+                    List.of("libraries", "run.bat", "run.sh", "user_jvm_args.txt"),
                     files.map(file -> file.getFileName().toString()).sorted().toList()
             );
         }

@@ -67,7 +67,7 @@ In a cycle, the order of the parts decides which dependency is wrong. A part sho
 
 `UserException`, `model`, `files`, `download`, `mods.local`, `worlds`, `server`, `mods.catalog`, `ui`, start
 
-This order needs the fewest exceptions, which are six pairs of classes. It is not a rule of its own: a dependency
+This order needs the fewest exceptions, which are five pairs of classes. It is not a rule of its own: a dependency
 against it is only an error if it closes a cycle. The start uses `ui`, and `ui` uses the other packages, so a package
 that uses one of these two closes a cycle. A new package needs a place in `ArchitectureRules.ORDER`.
 
@@ -84,11 +84,11 @@ direction, but leads back to a known dependency in the wrong one, here `files.St
 so closes another cycle. Remove that dependency first, or avoid the new one. Do not add either to the known cycles.
 Change the order only if the responsibilities of the packages really changed.
 
-**The known cycles** connect `model`, `files`, `download`, `mods.local`, `worlds`, and `server`. The test writes every
-pair of classes in them to `target/package-cycles.txt`. `ArchitectureTest` allows them with two lists:
+**The known cycles** connect `files`, `download`, `mods.local`, `worlds`, and `server`. The test writes every pair of
+classes in them to `target/package-cycles.txt`. `ArchitectureTest` allows them with two lists:
 
 - `WRONG_DIRECTION` contains single pairs of classes, so another class cannot join them. `LaunchCommand` is the target
-  of four of the six, and three of these only ask for the operating system or the Java of this application.
+  of four of the five, and three of these only ask for the operating system or the Java of this application.
 - `WAYS_BACK` contains the packages that complete the cycles in the right direction. More classes may use a lower
   package that is already listed.
 
@@ -278,6 +278,11 @@ contains the name of the installer's `run` script as `jarName`. `ForgeFiles` rea
 start, because an update replaces the script but keeps the files of the old version. `LaunchCommand` then starts Java
 directly with `user_jvm_args.txt`, the settings of the application, and the argument file, in this order, because Java
 uses the last value of a repeated option. The script itself never runs: **Force stop** would end only the script.
+
+For the same reason, the memory limits in `user_jvm_args.txt` have no effect. `NewProfile` in `files` takes them over
+once, when a server is added from a file, a download, or a client. If they cannot be read, the server gets the default
+memory. `ServerProfile.create` knows only the defaults, because `model` does not read the files of a server. A server
+imported from an exported file keeps the memory saved in it.
 
 ## How it works
 

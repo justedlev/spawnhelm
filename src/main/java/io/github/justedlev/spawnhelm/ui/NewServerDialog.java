@@ -4,6 +4,7 @@ import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.download.ServerSource;
 import io.github.justedlev.spawnhelm.download.ServerSource.Download;
 import io.github.justedlev.spawnhelm.download.ServerSource.Version;
+import io.github.justedlev.spawnhelm.files.NewProfile;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
 import io.github.palexdev.materialfx.controls.MFXButton;
 import io.github.palexdev.materialfx.controls.MFXProgressBar;
@@ -212,7 +213,7 @@ final class NewServerDialog extends Dialog<ServerProfile> {
         if (!isShowing()) {
             return;
         }
-        setResult(ServerProfile.create(serverName, download.jar()));
+        setResult(NewProfile.create(serverName, download.jar()));
         close();
         int current = Runtime.version().feature();
         if (download.javaVersion() > current) {
