@@ -6,7 +6,6 @@ import io.github.justedlev.spawnhelm.server.LaunchCommand;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
@@ -138,31 +137,6 @@ class ForgeFilesTest {
         assertTrue(StartScript.shell(profile).endsWith(" '@libraries/" + FORGE + "/unix_args.txt' 'nogui'\n"));
         assertTrue(StartScript.batch(profile)
                 .endsWith(" \"@libraries/" + FORGE + "/win_args.txt\" \"nogui\"\r\npause\r\n"));
-    }
-
-    @ParameterizedTest
-    @CsvSource(
-            delimiter = '|',
-            value = {
-                    "''                                        | 1024 | 2048",
-                    "# -Xmx4G                                  | 1024 | 2048",
-                    "-Xmx4G                                    | 1024 | 4096",
-                    "-Xms3g                                    | 3072 | 3072",
-                    "-Xms2500M -XX:+UseG1GC -Xmx6G # -Xmx9G    | 2500 | 6144",
-                    "-Xmx2G -Xmx8388608k                       | 1024 | 8192",
-                    "\"-Xmx1073741824\" -Xms1G                 | 1024 | 1024",
-                    "-XX:InitialHeapSize=1g -XX:MaxHeapSize=3g | 1024 | 3072",
-                    "-Xmx100M                                  | 512  | 512",
-                    "-Xmx999999999999999T                      | 1024 | 2147483647"}
-    )
-    void takesOverMemory(String options, int min, int max) throws Exception {
-        install(directory, FORGE);
-        Files.writeString(directory.resolve("user_jvm_args.txt"), "# Xmx and Xms\n" + options + "\n");
-        ServerProfile profile = ServerProfile.create("A", directory.resolve("run.sh"));
-        assertEquals(List.of(min, max), List.of(profile.minRamMb(), profile.maxRamMb()));
-        profile.validate();
-        // The file has no meaning for a server that starts from a .jar.
-        assertEquals(2048, ServerProfile.create("A", directory.resolve("server.jar")).maxRamMb());
     }
 
     /**

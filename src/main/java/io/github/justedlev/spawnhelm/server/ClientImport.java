@@ -3,6 +3,7 @@ package io.github.justedlev.spawnhelm.server;
 import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.download.ServerSource;
 import io.github.justedlev.spawnhelm.files.NewFolder;
+import io.github.justedlev.spawnhelm.files.NewProfile;
 import io.github.justedlev.spawnhelm.files.PropertiesFile;
 import io.github.justedlev.spawnhelm.files.ServerLayout;
 import io.github.justedlev.spawnhelm.files.StorageUse;
@@ -11,7 +12,6 @@ import io.github.justedlev.spawnhelm.files.WorldFiles;
 import io.github.justedlev.spawnhelm.mods.local.ClientFolder;
 import io.github.justedlev.spawnhelm.mods.local.ModCopy;
 import io.github.justedlev.spawnhelm.mods.local.ModFile;
-import io.github.justedlev.spawnhelm.model.ServerProfile;
 import io.github.justedlev.spawnhelm.worlds.ClientWorld;
 import io.github.justedlev.spawnhelm.worlds.WorldLock;
 import io.github.justedlev.spawnhelm.worlds.WorldVersion;
@@ -109,7 +109,7 @@ public record ClientImport(
                     }
                     steps.accept(1);
                     ServerPorts.adapt(directory, manager.servers());
-                    Server server = manager.add(ServerProfile.create(name, download.jar()));
+                    Server server = manager.add(NewProfile.create(name, download.jar()));
                     LOG.info(server.profile().logName() + ": created from a client, Minecraft " + version.id()
                             + ", mods: " + mods.size() + ", world: " + (world != null));
                     return new Result(server, download.javaVersion());

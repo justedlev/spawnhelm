@@ -3,6 +3,7 @@ package io.github.justedlev.spawnhelm.ui;
 import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.files.Eula;
 import io.github.justedlev.spawnhelm.files.FolderOpener;
+import io.github.justedlev.spawnhelm.files.NewProfile;
 import io.github.justedlev.spawnhelm.files.ServerArchive;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
 import io.github.justedlev.spawnhelm.model.Theme;
@@ -452,7 +453,7 @@ public class MainController {
                 file -> {
                     Path jar = file.toAbsolutePath();
                     Path folder = jar.getParent().getFileName();
-                    add(ServerProfile.create(folder == null ? "Minecraft" : folder.toString(), jar), false);
+                    add(NewProfile.create(folder == null ? "Minecraft" : folder.toString(), jar), false);
                 }
         );
     }
