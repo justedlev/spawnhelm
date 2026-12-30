@@ -474,8 +474,9 @@ repositories and artifacts.
 In tests, `FakeInstaller` imitates the installers.
 
 **Downloads.** All sources and `ModCatalog` share `Downloader`. It stops a download when no data arrives for 30
-seconds. It does not limit the total time, because slow connections are valid. Interrupting the thread cancels the download, and an unfinished file is deleted.
-See [the HTTP client comparison](decisions/0001-http-transport.md) for the reasons behind this design.
+seconds. It does not limit the total time, because slow connections are valid. Interrupting the thread cancels the
+download, and an unfinished file is deleted. The [decision record](decisions/0001-http-transport.md) explains why it uses
+the HTTP client of the JDK.
 
 **What the user does with backups.** `ServerBackups` has one method for each action, and `snapshot` returns what the
 window polls as one immutable record. `BackupsController` and `DetailsController` use only this service for backups, so

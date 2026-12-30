@@ -1,7 +1,7 @@
 package io.github.justedlev.spawnhelm.download;
 
 import io.github.justedlev.spawnhelm.UserException;
-import io.github.justedlev.spawnhelm.server.LaunchCommand;
+import io.github.justedlev.spawnhelm.files.LocalSystem;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -78,7 +78,8 @@ class DownloaderTest {
 
     private void serve(String path, String... headers) {
         service.serve(
-                path, connection -> {
+                path,
+                connection -> {
                     connection.head(200, headers);
                     connection.body(CONTENT);
                 }
@@ -115,12 +116,16 @@ class DownloaderTest {
             Downloader downloader = new Downloader(LONG);
             Downloader.Check wrong = Downloader.checksum("SHA-256", "0".repeat(64));
             assertFails("error.download.checksum", () -> downloader.file(
-                    catalog.uri().resolve("file"), target, 0, temporary -> {
+                    catalog.uri().resolve("file"),
+                    target,
+                    0,
+                    temporary -> {
                         assertEquals(directory.resolve("file.tmp"), temporary);
                         assertTrue(Files.notExists(target));
                         assertArrayEquals(CONTENT, Files.readAllBytes(temporary));
                         return wrong.passes(temporary);
-                    }, progress -> {
+                    },
+                    progress -> {
                     }
             ));
             assertFiles();
@@ -130,7 +135,8 @@ class DownloaderTest {
     @Test
     void downloadsFile() throws Exception {
         service.serve(
-                "/file", connection -> {
+                "/file",
+                connection -> {
                     connection.head(200, length(3L * CONTENT.length));
                     for (int part = 0; part < 3; part++) {
                         connection.body(CONTENT);
@@ -169,7 +175,8 @@ class DownloaderTest {
     void allowsSlowDownload() throws Exception {
         Duration stallTimeout = Duration.ofSeconds(2);
         service.serve(
-                "/file", connection -> {
+                "/file",
+                connection -> {
                     connection.head(200, length(10L * CONTENT.length));
                     for (int part = 0; part < 10; part++) {
                         connection.body(CONTENT);
@@ -188,7 +195,8 @@ class DownloaderTest {
      */
     private URI stalled(Stall stall) {
         service.serve(
-                "/file", connection -> {
+                "/file",
+                connection -> {
                     if (stall == Stall.BODY) {
                         connection.head(200, length(1000));
                         connection.body(CONTENT);
@@ -218,7 +226,12 @@ class DownloaderTest {
         CountDownLatch received = new CountDownLatch(stall == Stall.BODY ? 1 : 0);
         AtomicReference<Throwable> error = new AtomicReference<>();
         Executable download = () -> new Downloader(LONG).file(
-                uri, directory.resolve("file"), 0, file -> true, progress -> received.countDown());
+                uri,
+                directory.resolve("file"),
+                0,
+                file -> true,
+                progress -> received.countDown()
+        );
         Thread thread = Thread.ofPlatform().start(() -> error.set(assertThrows(Exception.class, download)));
         assertTrue(service.awaitStall());
         // An interrupt while the data is written could end the download with another exception.
@@ -243,7 +256,8 @@ class DownloaderTest {
     @Test
     void reportsConnectionClosedWithoutAnswer() throws Exception {
         service.serve(
-                "/file", connection -> {
+                "/file",
+                connection -> {
                 }
         );
         assertFails("error.download.connection", () -> download(LONG, service.uri("/file")));
@@ -257,7 +271,8 @@ class DownloaderTest {
     @ValueSource(strings = {"Content-Length: 1000", "Transfer-Encoding: chunked"})
     void reportsIncompleteFile(String header) throws Exception {
         service.serve(
-                "/file", connection -> {
+                "/file",
+                connection -> {
                     connection.head(200, header);
                     // One complete chunk, without the empty one that marks the end
                     connection.body("5\r\nabcde\r\n".getBytes(StandardCharsets.UTF_8));
@@ -274,7 +289,8 @@ class DownloaderTest {
     @ValueSource(ints = {404, 429, 503})
     void reportsStatusWithoutRetry(int status) throws Exception {
         service.serve(
-                "/file", connection -> {
+                "/file",
+                connection -> {
                     connection.head(status, "Retry-After: 0", length(CONTENT.length));
                     connection.body(CONTENT);
                 }
@@ -324,9 +340,13 @@ class DownloaderTest {
             secure.serve("/link", connection -> connection.head(302, "Location: " + service.uri("/plain"), length(0)));
             // Only this JVM trusts the temporary certificate. The shared client in the tests keeps its normal trust.
             Process child = new ProcessBuilder(
-                    LaunchCommand.defaultJava(), "-Djavax.net.ssl.trustStore=" + store,
-                    "-Djavax.net.ssl.trustStorePassword=password", "-cp", System.getProperty("java.class.path"),
-                    RedirectCheck.class.getName(), secure.uri("https", "/link").toString()
+                    LocalSystem.defaultJava(),
+                    "-Djavax.net.ssl.trustStore=" + store,
+                    "-Djavax.net.ssl.trustStorePassword=password",
+                    "-cp",
+                    System.getProperty("java.class.path"),
+                    RedirectCheck.class.getName(),
+                    secure.uri("https", "/link").toString()
             ).inheritIO().start();
             try {
                 assertTrue(child.waitFor(30, TimeUnit.SECONDS));
@@ -342,7 +362,8 @@ class DownloaderTest {
     public static class RedirectCheck {
         public static void main(String[] args) {
             var error = assertThrows(
-                    Downloader.StatusException.class, () -> new Downloader(LONG).content(URI.create(args[0]))
+                    Downloader.StatusException.class,
+                    () -> new Downloader(LONG).content(URI.create(args[0]))
             );
             assertEquals(302, error.status());
         }
@@ -351,9 +372,22 @@ class DownloaderTest {
     private static ServerSocketFactory certificate(Path file) throws Exception {
         char[] password = "password".toCharArray();
         Process keytool = new ProcessBuilder(
-                Path.of(System.getProperty("java.home"), "bin", "keytool").toString(), "-genkeypair",
-                "-alias", "test", "-keyalg", "EC", "-dname", "CN=127.0.0.1", "-ext", "san=ip:127.0.0.1",
-                "-storetype", "PKCS12", "-keystore", file.toString(), "-storepass", new String(password)
+                Path.of(System.getProperty("java.home"), "bin", "keytool").toString(),
+                "-genkeypair",
+                "-alias",
+                "test",
+                "-keyalg",
+                "EC",
+                "-dname",
+                "CN=127.0.0.1",
+                "-ext",
+                "san=ip:127.0.0.1",
+                "-storetype",
+                "PKCS12",
+                "-keystore",
+                file.toString(),
+                "-storepass",
+                new String(password)
         ).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
         try {
             assertTrue(keytool.waitFor(30, TimeUnit.SECONDS));
@@ -377,7 +411,8 @@ class DownloaderTest {
      */
     private void serveEndlessFile() {
         service.serve(
-                "/file", connection -> {
+                "/file",
+                connection -> {
                     connection.head(200);
                     byte[] part = new byte[1024 * 1024];
                     while (true) {
@@ -403,9 +438,12 @@ class DownloaderTest {
         serveEndlessFile();
         IOException failure = new IOException("full");
         assertSame(
-                failure, assertThrows(
-                        IOException.class, () -> new Downloader(LONG).fetch(
-                                service.uri("/file"), part -> {
+                failure,
+                assertThrows(
+                        IOException.class,
+                        () -> new Downloader(LONG).fetch(
+                                service.uri("/file"),
+                                part -> {
                                     throw failure;
                                 }
                         )
@@ -422,7 +460,8 @@ class DownloaderTest {
         int parts = 64;
         byte[] part = new byte[1024 * 1024];
         service.serve(
-                "/file", connection -> {
+                "/file",
+                connection -> {
                     connection.head(200, length((long) parts * part.length));
                     for (int i = 0; i < parts; i++) {
                         connection.body(part);
@@ -432,7 +471,8 @@ class DownloaderTest {
         AtomicLong received = new AtomicLong();
         AtomicLong ahead = new AtomicLong();
         new Downloader(LONG).fetch(
-                service.uri("/file"), data -> {
+                service.uri("/file"),
+                data -> {
                     if (received.getAndAdd(data.length) == 0) {
                         ahead.set(sentWhileWaiting());
                     }
