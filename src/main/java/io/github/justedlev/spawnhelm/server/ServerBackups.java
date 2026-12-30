@@ -94,8 +94,12 @@ public final class ServerBackups {
     public Snapshot snapshot(Server server) {
         AutomaticBackups automatic = server.automaticBackups();
         return new Snapshot(
-                automatic.schedule(), automatic.result(), automatic.working(), automatic.next(clock).orElse(null),
-                server.process().state(), server.isBusy()
+                automatic.schedule(),
+                automatic.result(),
+                automatic.working(),
+                automatic.next(clock).orElse(null),
+                server.process().state(),
+                server.isBusy()
         );
     }
 
@@ -142,7 +146,10 @@ public final class ServerBackups {
      */
     public Restore agreeToRestore(Server server, Backup backup) {
         return new Restore(
-                server, backup.file(), server.process().lastStart().orElse(null), server.profile().directoryPath()
+                server,
+                backup.file(),
+                server.process().lastStart().orElse(null),
+                server.profile().directoryPath()
         );
     }
 

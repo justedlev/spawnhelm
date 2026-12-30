@@ -161,7 +161,9 @@ class ServerBackupsTest {
         server.whileStopped(() -> {
             assertTrue(backups.snapshot(server).busy());
             for (Executable work : List.<Executable>of(
-                    () -> backups.create(server), agreed::keepCurrent, agreed::deleteCurrent,
+                    () -> backups.create(server),
+                    agreed::keepCurrent,
+                    agreed::deleteCurrent,
                     () -> backups.delete(server, backup)
             )) {
                 assertRefused("error.server.busy", work);
@@ -221,13 +223,15 @@ class ServerBackupsTest {
         Path other = createFolder("Other", "other");
         Files.createDirectory(other.resolve("backups"));
         Server slow = new Server(
-                server.profile(), Configuration.defaults().servers(), checked -> {
-            if (moved) {
-                checked.setProfile(checked.profile().withDirectory(other.toString()));
-            } else {
-                assertDoesNotThrow(() -> startAndStop(checked));
-            }
-        }
+                server.profile(),
+                Configuration.defaults().servers(),
+                checked -> {
+                    if (moved) {
+                        checked.setProfile(checked.profile().withDirectory(other.toString()));
+                    } else {
+                        assertDoesNotThrow(() -> startAndStop(checked));
+                    }
+                }
         );
         ServerBackups.Restore agreed = backups.agreeToRestore(slow, backup);
         assertRefused("error.backup.changed", delete ? agreed::deleteCurrent : agreed::keepCurrent);
@@ -246,7 +250,9 @@ class ServerBackupsTest {
     @Test
     void damagedBackupChangesNothing() throws Exception {
         Path file = Files.writeString(
-                Files.createDirectory(directory.resolve("backups")).resolve("damaged.zip"), "damaged");
+                Files.createDirectory(directory.resolve("backups")).resolve("damaged.zip"),
+                "damaged"
+        );
         Backup backup = backups.list(server).getFirst();
         ServerBackups.Restore agreed = backups.agreeToRestore(server, backup);
         assertRefused("error.backup.damaged", agreed::deleteCurrent);
@@ -293,7 +299,9 @@ class ServerBackupsTest {
     @Test
     void snapshotShowsAutomaticBackupsOfItsServer() throws Exception {
         Server other = manager.add(ServerProfile.create(
-                "Other", createFolder("Other", "other").resolve("my server.jar")));
+                "Other",
+                createFolder("Other", "other").resolve("my server.jar")
+        ));
         backups.changeSchedule(server, new BackupSchedule(6, 3));
         backups.changeSchedule(other, new BackupSchedule(12, 5));
         start();
