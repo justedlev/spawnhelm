@@ -10,6 +10,7 @@ import io.github.justedlev.spawnhelm.mods.catalog.ModCatalog;
 import io.github.justedlev.spawnhelm.mods.catalog.ServerMods;
 import io.github.justedlev.spawnhelm.server.FakeServer;
 import io.github.justedlev.spawnhelm.server.Server;
+import io.github.justedlev.spawnhelm.server.ServerBackups;
 import io.github.justedlev.spawnhelm.server.ServerManager;
 import io.github.justedlev.spawnhelm.server.ServerState;
 import io.github.justedlev.spawnhelm.server.Workers;
@@ -36,6 +37,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -95,7 +97,8 @@ class WaitingWorkTest {
             );
             Configuration defaults = Configuration.defaults();
             UiContext context = new UiContext(
-                    defaults.downloads(), defaults.servers(), defaults.folderTimeout(), manager, directory, null,
+                    defaults.downloads(), defaults.servers(), defaults.folderTimeout(), manager,
+                    new ServerBackups(manager, Clock.systemDefaultZone()), directory, null,
                     new ServerMods(new ModCatalog(defaults.downloads())), background, texts,
                     new Dialogs(new Stage(), texts, themes), address -> {
             }, code -> {

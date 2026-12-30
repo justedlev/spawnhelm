@@ -138,7 +138,7 @@ class NewServerDialogTest {
             }
             );
             dialog = new NewServerDialog(new UiContext(
-                    downloads, defaults.servers(), defaults.folderTimeout(), null, servers,
+                    downloads, defaults.servers(), defaults.folderTimeout(), null, null, servers,
                     new VersionCatalog(downloads), null,
                     background, texts,
                     new Dialogs(null, texts, themes),

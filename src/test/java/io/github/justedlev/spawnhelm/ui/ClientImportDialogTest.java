@@ -132,7 +132,7 @@ class ClientImportDialogTest {
             }
             );
             dialog = new ClientImportDialog(new UiContext(
-                    downloads, defaults.servers(), defaults.folderTimeout(), manager,
+                    downloads, defaults.servers(), defaults.folderTimeout(), manager, null,
                     temporary.resolve("servers"), new VersionCatalog(downloads), null,
                     new Background(new Workers()), texts,
                     new Dialogs(null, texts, themes), address -> {

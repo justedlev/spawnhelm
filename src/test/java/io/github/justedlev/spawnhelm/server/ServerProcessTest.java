@@ -258,14 +258,17 @@ class ServerProcessTest {
         Path backup = WorldBackup.create(server);
         assertTrue(log().indexOf("> save-off") < log().indexOf("> save-all flush"));
         assertTrue(log().contains("> save-on"));
-        assertThrows(UserException.class, () -> WorldBackup.restore(server, backup));
-        assertThrows(UserException.class, () -> WorldBackup.restoreAndDeleteCurrent(server, backup));
+        assertThrows(UserException.class, () -> WorldBackup.restore(server, backup, server.profile()::directoryPath));
+        assertThrows(
+                UserException.class,
+                () -> WorldBackup.restoreAndDeleteCurrent(server, backup, server.profile()::directoryPath)
+        );
         assertEquals("old", Files.readString(level));
 
         server.process().stop();
         awaitState(ServerState.STOPPED);
         Files.writeString(level, "new");
-        WorldBackup.restore(server, backup);
+        WorldBackup.restore(server, backup, server.profile()::directoryPath);
         assertEquals("old", Files.readString(level));
         assertEquals(
                 Set.of(Backups.Kind.ARCHIVE, Backups.Kind.REPLACED_WORLD),

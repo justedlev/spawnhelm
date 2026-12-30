@@ -5,6 +5,7 @@ import io.github.justedlev.spawnhelm.files.AppStorage;
 import io.github.justedlev.spawnhelm.mods.catalog.ModCatalog;
 import io.github.justedlev.spawnhelm.mods.catalog.ServerMods;
 import io.github.justedlev.spawnhelm.server.BackupScheduler;
+import io.github.justedlev.spawnhelm.server.ServerBackups;
 import io.github.justedlev.spawnhelm.server.ServerManager;
 import io.github.justedlev.spawnhelm.server.UsageMonitor;
 import io.github.justedlev.spawnhelm.server.Workers;
@@ -62,6 +63,7 @@ final class ServerRuntime implements AutoCloseable {
     private final VersionCatalog catalog;
     @Getter
     private final ServerMods mods;
+    private final Clock clock;
     private final BackupScheduler scheduler;
     private final Duration backupCheckInterval;
     /**
@@ -75,6 +77,11 @@ final class ServerRuntime implements AutoCloseable {
      */
     @Getter
     private ServerManager manager;
+    /**
+     * Null until the start.
+     */
+    @Getter
+    private ServerBackups backups;
     private UsageMonitor usage;
     private boolean stopping;
     private long stoppingSince;
@@ -98,6 +105,7 @@ final class ServerRuntime implements AutoCloseable {
     ServerRuntime(Startup startup, Limits limits, Clock clock, Duration backupCheckInterval) {
         this.startup = startup;
         this.limits = limits;
+        this.clock = clock;
         catalog = new VersionCatalog(configuration().downloads());
         mods = new ServerMods(new ModCatalog(configuration().downloads()));
         scheduler = new BackupScheduler(clock, configuration().servers().backupRetryDelay());
@@ -130,6 +138,7 @@ final class ServerRuntime implements AutoCloseable {
             startup.checkReserved();
             AppStorage.Settings settings = storage().loadSettings();
             manager = new ServerManager(storage(), configuration().servers());
+            backups = new ServerBackups(manager, clock);
             usage = new UsageMonitor(configuration().servers().usageInterval(), manager::servers);
             Runtime.getRuntime().addShutdownHook(hook);
             // None while the application is closing. The window begins that long before the shutdown here.
