@@ -43,7 +43,9 @@ public final class ForgeFiles {
     private static final Pattern OTHER_JAR = Pattern.compile("(?:neo)?forge-.*-(?:shim|installer)\\.jar");
 
     private static final Pattern MEMORY = Pattern.compile(
-            "(-Xms|-ms|-XX:InitialHeapSize=|-Xmx|-mx|-XX:MaxHeapSize=)(\\d{1,15})([kmgt]?)", Pattern.CASE_INSENSITIVE);
+            "(-Xms|-ms|-XX:InitialHeapSize=|-Xmx|-mx|-XX:MaxHeapSize=)(\\d{1,15})([kmgt]?)",
+            Pattern.CASE_INSENSITIVE
+    );
 
     /**
      * Memory limits in megabytes. Null if they are not set.

@@ -51,9 +51,14 @@ class OldDataTest {
         assertEquals(List.of(), move());
         assertEquals(
                 Map.of(
-                        CURRENT + "servers.json", "[]", CURRENT + "settings.json", "{}",
-                        CURRENT + "backups.json", "{ }"
-                ), content()
+                        CURRENT + "servers.json",
+                        "[]",
+                        CURRENT + "settings.json",
+                        "{}",
+                        CURRENT + "backups.json",
+                        "{ }"
+                ),
+                content()
         );
         assertFalse(Files.exists(home.resolve(old)));
         assertUnchanged();
@@ -81,9 +86,14 @@ class OldDataTest {
         move();
         assertEquals(
                 Map.of(
-                        CURRENT + "servers.json", "[]", ".spawnhelm/spawnhelm.0.log", "old",
-                        ".spawnhelm/server/world/level.dat", "world"
-                ), content()
+                        CURRENT + "servers.json",
+                        "[]",
+                        ".spawnhelm/spawnhelm.0.log",
+                        "old",
+                        ".spawnhelm/server/world/level.dat",
+                        "world"
+                ),
+                content()
         );
     }
 
@@ -94,8 +104,14 @@ class OldDataTest {
     @CsvSource({"0, false", "1, false", "2, false", "3, false", "0, true", "1, true", "2, true", "3, true"})
     void continuesAfterInterruption(int step, boolean replaced) throws Exception {
         Map<String, String> data = Map.of(
-                "settings.json", "{}", "spawnhelm.properties", "console.lines=300", "backups.json", "{ }",
-                "servers.json", "[]"
+                "settings.json",
+                "{}",
+                "spawnhelm.properties",
+                "console.lines=300",
+                "backups.json",
+                "{ }",
+                "servers.json",
+                "[]"
         );
         for (var file : data.entrySet()) {
             write(".spawnhelm/" + file.getKey(), file.getValue());
@@ -118,7 +134,8 @@ class OldDataTest {
         for (var file : data.entrySet()) {
             assertTrue(
                     file.getValue().equals(after.get(".spawnhelm/" + file.getKey()))
-                            || file.getValue().equals(after.get(CURRENT + file.getKey())), file.getKey()
+                            || file.getValue().equals(after.get(CURRENT + file.getKey())),
+                    file.getKey()
             );
         }
         assertTrue(after.containsKey(".spawnhelm/servers.json"));
@@ -209,8 +226,11 @@ class OldDataTest {
         write(folder + "/servers.json", "[]");
         write(folder + "/" + lock, "");
         Process old = new ProcessBuilder(
-                LaunchCommand.defaultJava(), "-cp", System.getProperty("java.class.path"),
-                OldVersion.class.getName(), home.resolve(folder).resolve(lock).toString()
+                LaunchCommand.defaultJava(),
+                "-cp",
+                System.getProperty("java.class.path"),
+                OldVersion.class.getName(),
+                home.resolve(folder).resolve(lock).toString()
         )
                 .redirectError(ProcessBuilder.Redirect.INHERIT)
                 .start();
@@ -241,9 +261,12 @@ class OldDataTest {
         assertEquals(1, move().size());
         assertEquals(
                 Map.of(
-                        ".spawnhelm/spawnkeeper.properties", "console.lines=300",
-                        CURRENT + "spawnhelm.properties", "console.lines=400"
-                ), content()
+                        ".spawnhelm/spawnkeeper.properties",
+                        "console.lines=300",
+                        CURRENT + "spawnhelm.properties",
+                        "console.lines=400"
+                ),
+                content()
         );
     }
 
@@ -331,7 +354,8 @@ class OldDataTest {
         write(".spawnkeeper/servers.json", "[]");
         AppStorage.portable(home).renameConfiguration();
         assertEquals(
-                Map.of("data/spawnhelm.properties", "console.lines=300", ".spawnkeeper/servers.json", "[]"), content()
+                Map.of("data/spawnhelm.properties", "console.lines=300", ".spawnkeeper/servers.json", "[]"),
+                content()
         );
     }
 
@@ -343,7 +367,8 @@ class OldDataTest {
         Set<PosixFilePermission> before = protect(home.resolve("data"));
         try {
             assertEquals(
-                    "error.data.move-file", assertThrows(UserException.class, portable::renameConfiguration).key()
+                    "error.data.move-file",
+                    assertThrows(UserException.class, portable::renameConfiguration).key()
             );
         } finally {
             Files.setPosixFilePermissions(home.resolve("data"), before);

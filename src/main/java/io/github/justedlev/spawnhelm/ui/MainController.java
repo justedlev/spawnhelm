@@ -246,19 +246,29 @@ public class MainController {
         Stream.of(Theme.values()).forEach(theme -> addTheme(theme, themes));
         shortcuts = new Shortcuts(appMenu.getItems(), context.shortcuts());
         rules = Map.of(
-                startItem, server -> isIdle(server) && !exit.accepted() && !isStarting(server),
-                stopItem, MainController::canStop,
-                restartItem, MainController::canStop,
-                killItem, server -> server.process().state() == ServerState.STOPPING,
-                backupItem, server -> !server.isBusy(),
-                addModsItem, MainController::isIdle,
-                exportItem, MainController::isIdle,
-                removeItem, MainController::isIdle,
-                deleteItem, MainController::isIdle
+                startItem,
+                server -> isIdle(server) && !exit.accepted() && !isStarting(server),
+                stopItem,
+                MainController::canStop,
+                restartItem,
+                MainController::canStop,
+                killItem,
+                server -> server.process().state() == ServerState.STOPPING,
+                backupItem,
+                server -> !server.isBusy(),
+                addModsItem,
+                MainController::isIdle,
+                exportItem,
+                MainController::isIdle,
+                removeItem,
+                MainController::isIdle,
+                deleteItem,
+                MainController::isIdle
         );
         contextMenu = new ServerContextMenu(serverList, this::isPossible, this::leaveFor);
         contextMenu.setItems(
-                serverMenu.getItems(), texts.get("menu.open"),
+                serverMenu.getItems(),
+                texts.get("menu.open"),
                 viewMenu.getItems().subList(0, tabs.getTabs().size() + 1)
         );
 
@@ -277,11 +287,16 @@ public class MainController {
                         texts.get("unsaved.confirm", shown.profile().name(), String.join(", ", names))),
                 () -> context.dialogs().info(texts.get("unsaved.busy", shownName())),
                 form(
-                        propertiesTab, propertiesController::canSave, propertiesController::isSaving,
+                        propertiesTab,
+                        propertiesController::canSave,
+                        propertiesController::isSaving,
                         propertiesController::saveAndReport
                 ),
                 form(
-                        settingsTab, settingsController::canSave, () -> false, onEnd -> {
+                        settingsTab,
+                        settingsController::canSave,
+                        () -> false,
+                        onEnd -> {
                             settingsController.save();
                             onEnd.accept(!settingsController.canSave());
                         }
@@ -331,7 +346,9 @@ public class MainController {
     private void showNewVersion() {
         ReadOnlyStringProperty version = context.releaseNotice().newVersion();
         newVersionLink.textProperty().bind(Bindings.createStringBinding(
-                () -> version.get() == null ? "" : texts.get("sidebar.new-version", version.get()), version));
+                () -> version.get() == null ? "" : texts.get("sidebar.new-version", version.get()),
+                version
+        ));
         newVersionLink.visibleProperty().bind(version.isNotNull());
         newVersionLink.managedProperty().bind(newVersionLink.visibleProperty());
         checkReleasesItem.setSelected(context.releaseNotice().enabled());
@@ -412,7 +429,9 @@ public class MainController {
             context.dialogs().info(texts.get("create.java", needed, current, needed));
         }
         if (imported.undecided() != null && context.dialogs().confirm(
-                texts.get("client.undecided"), texts.get("client.undecided.choose"), texts.get("client.undecided.later")
+                texts.get("client.undecided"),
+                texts.get("client.undecided.choose"),
+                texts.get("client.undecided.later")
         )) {
             new ClientModsDialog(context, imported.server(), imported.undecided()).showAndWait();
             modsController.refresh(isOpen(modsTab));
@@ -428,7 +447,9 @@ public class MainController {
         FileChooser chooser = new FileChooser();
         chooser.setTitle(texts.get("import.title"));
         ServerFileChooser.choose(
-                context, chooser, file -> {
+                context,
+                chooser,
+                file -> {
                     Path jar = file.toAbsolutePath();
                     Path folder = jar.getParent().getFileName();
                     add(ServerProfile.create(folder == null ? "Minecraft" : folder.toString(), jar), false);
@@ -454,7 +475,8 @@ public class MainController {
                 // Asked first, because the imported server is shown afterwards.
                 archive -> unsavedChanges.leave(
                         () -> new ImportDialog(context, archive).showAndWait().ifPresent(this::reloadServers)
-                ), context.dialogs()::error
+                ),
+                context.dialogs()::error
         );
     }
 
@@ -477,7 +499,8 @@ public class MainController {
 
     private void prepareStart(Server server) {
         context.background().run(
-                () -> ServerStart.prepare(server, context.manager().servers()), start -> confirmStart(server, start),
+                () -> ServerStart.prepare(server, context.manager().servers()),
+                start -> confirmStart(server, start),
                 error -> finishStart(server, error)
         );
     }
@@ -497,13 +520,15 @@ public class MainController {
                 () -> {
                     start.launch();
                     return null;
-                }, done -> {
+                },
+                done -> {
                     // The user may look at something else by now.
                     if (server == shown) {
                         openTab(consoleTab);
                     }
                     finishStart(server, null);
-                }, error -> finishStart(server, error)
+                },
+                error -> finishStart(server, error)
         );
     }
 
@@ -550,14 +575,16 @@ public class MainController {
     private void prepareRestart(Server server) {
         // Asked before stopping, so the server keeps running if the user cancels.
         context.background().run(
-                () -> ServerPorts.findConflict(server, context.manager().servers()), conflict -> {
+                () -> ServerPorts.findConflict(server, context.manager().servers()),
+                conflict -> {
                     // It can stop while the file is read or the question is open. That must not become a restart.
                     if (canStop(server) && confirmPort(server, conflict, "port.restart") && canStop(server)) {
                         server.restart();
                     }
                     restarting.remove(server);
                     refresh();
-                }, error -> {
+                },
+                error -> {
                     restarting.remove(server);
                     context.dialogs().error(error);
                 }
@@ -582,8 +609,10 @@ public class MainController {
                 () -> {
                     FolderOpener.open(folder, context.folderTimeout());
                     return null;
-                }, done -> {
-                }, context.dialogs()::error
+                },
+                done -> {
+                },
+                context.dialogs()::error
         );
     }
 
@@ -807,7 +836,8 @@ public class MainController {
         } else if (!isWaitingForSave()) {
             unsavedChanges.leave(this::requestExit);
         } else if (context.dialogs().confirm(
-                texts.get("exit.saving", shownName()), texts.get("exit.saving.force"),
+                texts.get("exit.saving", shownName()),
+                texts.get("exit.saving.force"),
                 texts.get("exit.keep-waiting")
         )) {
             if (isWaitingForSave()) {
@@ -835,9 +865,12 @@ public class MainController {
         return found
                 .map(conflict -> context.dialogs().confirm(
                         texts.get(
-                                "port.confirm", conflict.server().profile().name(),
-                                conflict.port(), server.profile().name()
-                        ), texts.get(action)
+                                "port.confirm",
+                                conflict.server().profile().name(),
+                                conflict.port(),
+                                server.profile().name()
+                        ),
+                        texts.get(action)
                 ))
                 .orElse(true);
     }
@@ -862,7 +895,9 @@ public class MainController {
                         }
                     }
                     return new Added(server, null);
-                }, this::showAdded, context.dialogs()::error
+                },
+                this::showAdded,
+                context.dialogs()::error
         );
     }
 
@@ -883,7 +918,8 @@ public class MainController {
         }
         // Asks first if the user has begun to edit another server meanwhile.
         leaveFor(
-                server, () -> {
+                server,
+                () -> {
                 }
         );
     }
@@ -955,7 +991,8 @@ public class MainController {
         }
         selectInList(shown);
         leaveFor(
-                target, () -> {
+                target,
+                () -> {
                 }
         );
     }
@@ -987,12 +1024,17 @@ public class MainController {
     }
 
     private UnsavedChanges.Form form(
-            Tab tab, BooleanSupplier canSave, BooleanSupplier isSaving, Consumer<Consumer<Boolean>> save
+            Tab tab,
+            BooleanSupplier canSave,
+            BooleanSupplier isSaving,
+            Consumer<Consumer<Boolean>> save
     ) {
         // Without a server, the forms are hidden and can still have the discarded changes of a removed one.
         return new UnsavedChanges.Form(
-                tab.getText(), () -> shown != null && canSave.getAsBoolean(),
-                () -> shown != null && isSaving.getAsBoolean(), onEnd -> saveIn(tab, save, onEnd)
+                tab.getText(),
+                () -> shown != null && canSave.getAsBoolean(),
+                () -> shown != null && isSaving.getAsBoolean(),
+                onEnd -> saveIn(tab, save, onEnd)
         );
     }
 

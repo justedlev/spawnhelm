@@ -48,15 +48,30 @@ class ThemesTest {
      */
     private static final Map<String, List<String>> TEXTS = Map.ofEntries(
             Map.entry(
-                    "-sk-text", List.of(
-                            "-fx-background", "-sk-sidebar", "-sk-surface", "-sk-raised", "-sk-hover",
-                            "-sk-field", "-sk-console", "-sk-match", "-fx-accent"
+                    "-sk-text",
+                    List.of(
+                            "-fx-background",
+                            "-sk-sidebar",
+                            "-sk-surface",
+                            "-sk-raised",
+                            "-sk-hover",
+                            "-sk-field",
+                            "-sk-console",
+                            "-sk-match",
+                            "-fx-accent"
                     )
             ),
             Map.entry(
-                    "-sk-muted", List.of(
-                            "-fx-background", "-sk-sidebar", "-sk-surface", "-sk-raised", "-sk-hover",
-                            "-sk-field", "-sk-console", "-sk-match"
+                    "-sk-muted",
+                    List.of(
+                            "-fx-background",
+                            "-sk-sidebar",
+                            "-sk-surface",
+                            "-sk-raised",
+                            "-sk-hover",
+                            "-sk-field",
+                            "-sk-console",
+                            "-sk-match"
                     )
             ),
             // A line of the console is on -sk-raised while it is selected, and on -sk-surface under the mouse.
@@ -64,22 +79,39 @@ class ThemesTest {
             Map.entry("-sk-debug", List.of("-sk-surface", "-sk-raised", "-sk-console", "-sk-match")),
             Map.entry("-sk-prompt", List.of("-sk-field")),
             Map.entry(
-                    "-sk-grass", List.of(
-                            "-fx-background", "-sk-sidebar", "-sk-surface", "-sk-raised", "-sk-console",
-                            "-sk-match", "-sk-running-back"
+                    "-sk-grass",
+                    List.of(
+                            "-fx-background",
+                            "-sk-sidebar",
+                            "-sk-surface",
+                            "-sk-raised",
+                            "-sk-console",
+                            "-sk-match",
+                            "-sk-running-back"
                     )
             ),
             Map.entry(
-                    "-sk-warning", List.of(
-                            "-fx-background", "-sk-surface", "-sk-raised", "-sk-console",
-                            "-sk-match", "-sk-warning-back"
+                    "-sk-warning",
+                    List.of(
+                            "-fx-background",
+                            "-sk-surface",
+                            "-sk-raised",
+                            "-sk-console",
+                            "-sk-match",
+                            "-sk-warning-back"
                     )
             ),
             // The option that deletes a server is on -sk-hover while it is selected in a menu.
             Map.entry(
-                    "-sk-danger", List.of(
-                            "-fx-background", "-sk-surface", "-sk-raised", "-sk-hover", "-sk-console",
-                            "-sk-match", "-sk-danger-back"
+                    "-sk-danger",
+                    List.of(
+                            "-fx-background",
+                            "-sk-surface",
+                            "-sk-raised",
+                            "-sk-hover",
+                            "-sk-console",
+                            "-sk-match",
+                            "-sk-danger-back"
                     )
             ),
             Map.entry("-sk-notice-text", List.of("-sk-warning-back")),
@@ -172,7 +204,8 @@ class ThemesTest {
     void baseOfButtonsIsVisible(String theme) throws Exception {
         Map<String, String> variables = variables(theme);
         assertEquals(
-                List.of(), Stream.of("-fx-background", "-sk-sidebar", "-sk-surface", "-sk-console")
+                List.of(),
+                Stream.of("-fx-background", "-sk-sidebar", "-sk-surface", "-sk-console")
                         .flatMap(area -> check(variables, "-sk-button-base", area, 3))
                         .toList()
         );

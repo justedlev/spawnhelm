@@ -39,9 +39,6 @@ class ArgumentsTest {
     @ParameterizedTest
     @ValueSource(strings = {"a\nb", "\"a\r\nb\"", "\"a\u001A\"", "a\0"})
     void rejectsControlCharacters(String line) {
-        assertEquals(
-                "error.arguments.control",
-                assertThrows(UserException.class, () -> Arguments.split(line)).key()
-        );
+        assertEquals("error.arguments.control", assertThrows(UserException.class, () -> Arguments.split(line)).key());
     }
 }

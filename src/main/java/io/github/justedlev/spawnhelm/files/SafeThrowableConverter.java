@@ -40,11 +40,23 @@ public final class SafeThrowableConverter extends ThrowableHandlingConverter {
      * Frequent messages of the operating system and of Java, which are always the same.
      */
     private static final Set<String> FIXED = Set.of(
-            "No space left on device", "There is not enough space on the disk", "Input/output error",
-            "Read-only file system", "Too many open files", "Permission denied", "Operation not permitted",
-            "Device or resource busy", "Is a directory", "Not a directory", "File name too long",
+            "No space left on device",
+            "There is not enough space on the disk",
+            "Input/output error",
+            "Read-only file system",
+            "Too many open files",
+            "Permission denied",
+            "Operation not permitted",
+            "Device or resource busy",
+            "Is a directory",
+            "Not a directory",
+            "File name too long",
             "The process cannot access the file because it is being used by another process",
-            "Connection reset", "Broken pipe", "Java heap space", "GC overhead limit exceeded", "Metaspace"
+            "Connection reset",
+            "Broken pipe",
+            "Java heap space",
+            "GC overhead limit exceeded",
+            "Metaspace"
     );
     private static final ResourceBundle TEXTS = ResourceBundle.getBundle("i18n.messages", Locale.ROOT);
 

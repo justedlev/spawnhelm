@@ -31,7 +31,15 @@ final class ArchitectureRules {
      * The parts from the lowest to the highest one. A part should only use those before it.
      */
     static final List<String> ORDER = List.of(
-            "UserException", "model", "files", "download", "mods.local", "worlds", "server", "mods.catalog", "ui",
+            "UserException",
+            "model",
+            "files",
+            "download",
+            "mods.local",
+            "worlds",
+            "server",
+            "mods.catalog",
+            "ui",
             "start"
     );
     private static final String GUIDE = "\"Dependencies between packages\" in docs/development.md explains this rule";
@@ -69,13 +77,20 @@ final class ArchitectureRules {
                 .map(Dependency::allowance)
                 .collect(Collectors.toSet());
         String added = lines(found, allowed);
-        assertTrue(added.isEmpty(), () -> "These dependencies are part of a new cycle between packages:" + added
-                + "\nIf a line names classes, the one on the left must not use the one on the right, because its "
-                + "package comes first in " + ORDER + ".\nIf a line names packages, it leads back to a dependency that "
-                + "goes in the wrong direction. target/package-cycles.txt lists the classes.\n" + GUIDE);
+        assertTrue(
+                added.isEmpty(),
+                () -> "These dependencies are part of a new cycle between packages:" + added
+                        + "\nIf a line names classes, the one on the left must not use the one on the right, because "
+                        + "its package comes first in " + ORDER + ".\nIf a line names packages, it leads back to a "
+                        + "dependency that goes in the wrong direction. target/package-cycles.txt lists the classes.\n"
+                        + GUIDE
+        );
         String unused = lines(allowed, found);
-        assertTrue(unused.isEmpty(), () -> "These dependencies are gone or no longer part of a cycle. "
-                + "Remove them from ArchitectureTest:" + unused + "\n" + GUIDE);
+        assertTrue(
+                unused.isEmpty(),
+                () -> "These dependencies are gone or no longer part of a cycle. "
+                        + "Remove them from ArchitectureTest:" + unused + "\n" + GUIDE
+        );
     }
 
     /**

@@ -53,7 +53,8 @@ final class LogArchives extends RollingPolicyBase implements TriggeringPolicy<IL
      * Also unfinished archives. Windows does not distinguish upper and lower case.
      */
     private static final Pattern RESERVED = Pattern.compile(
-            PREFIX + "\\d{4}-\\d\\d-\\d\\d-\\d+\\.log(\\..*)?", Pattern.CASE_INSENSITIVE
+            PREFIX + "\\d{4}-\\d\\d-\\d\\d-\\d+\\.log(\\..*)?",
+            Pattern.CASE_INSENSITIVE
     );
 
     private final Path directory;
@@ -165,7 +166,9 @@ final class LogArchives extends RollingPolicyBase implements TriggeringPolicy<IL
         try {
             try (
                     FileChannel channel = FileChannel.open(
-                            temporary, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING,
+                            temporary,
+                            StandardOpenOption.CREATE,
+                            StandardOpenOption.TRUNCATE_EXISTING,
                             StandardOpenOption.WRITE
                     );
                     GZIPOutputStream output = new GZIPOutputStream(Channels.newOutputStream(channel))

@@ -30,8 +30,10 @@ final class ChartLines {
      * value. The steps do not depend on the current time. Otherwise, old parts of the chart would flicker.
      */
     static List<List<Position>> of(
-            List<UsageHistory.Point> points, Function<UsageHistory.Point, OptionalDouble> value,
-            long from, long step
+            List<UsageHistory.Point> points,
+            Function<UsageHistory.Point, OptionalDouble> value,
+            long from,
+            long step
     ) {
         List<List<Position>> lines = new ArrayList<>();
         List<Position> line = null;

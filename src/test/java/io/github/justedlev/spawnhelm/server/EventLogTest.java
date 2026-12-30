@@ -50,8 +50,18 @@ class EventLogTest {
         manager = new ServerManager(AppStorage.inHome(home), Configuration.defaults().servers());
         ServerProfile created = ServerProfile.create("Server of Anna", FakeServer.createJar(folder));
         server = manager.add(new ServerProfile(
-                ID + "-0000-4000-8000-000000000000", created.name(),
-                created.directory(), created.jarName(), 512, 512, "", "-Dtoken=hunter2", "", false, false, true
+                ID + "-0000-4000-8000-000000000000",
+                created.name(),
+                created.directory(),
+                created.jarName(),
+                512,
+                512,
+                "",
+                "-Dtoken=hunter2",
+                "",
+                false,
+                false,
+                true
         ));
         Eula.setAccepted(folder, true);
         Files.writeString(folder.resolve("server.properties"), "rcon.password=hunter2\nserver-ip=\n");
@@ -85,7 +95,8 @@ class EventLogTest {
         String text = log.read();
         assertTrue(
                 text.lines().anyMatch(line -> line.contains(" " + level + " ") && line.contains("." + type + " ")
-                        && line.contains(" : Server " + ID + ": " + message)), () -> message + "\n" + text
+                        && line.contains(" : Server " + ID + ": " + message)),
+                () -> message + "\n" + text
         );
     }
 
@@ -143,7 +154,8 @@ class EventLogTest {
         assertLogged("INFO", "WorldBackup", "restored the backup (name chosen by the user)");
         WorldBackup.restoreAndDeleteCurrent(server, renamed, server.profile()::directoryPath);
         assertLogged(
-                "INFO", "WorldBackup",
+                "INFO",
+                "WorldBackup",
                 "restored the backup (name chosen by the user) without keeping the replaced world"
         );
         WorldBackup.delete(server, renamed);

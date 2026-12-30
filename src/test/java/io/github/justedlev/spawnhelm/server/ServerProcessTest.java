@@ -52,8 +52,18 @@ class ServerProcessTest {
     private ServerProfile profile(boolean autoRestart) throws Exception {
         ServerProfile created = ServerProfile.create("Test", FakeServer.createJar(directory));
         return new ServerProfile(
-                created.id(), created.name(), created.directory(), created.jarName(),
-                512, 512, "", "", "", false, false, autoRestart
+                created.id(),
+                created.name(),
+                created.directory(),
+                created.jarName(),
+                512,
+                512,
+                "",
+                "",
+                "",
+                false,
+                false,
+                autoRestart
         );
     }
 
@@ -141,14 +151,26 @@ class ServerProcessTest {
         ServerProfile created = ServerProfile.create("Forge", directory.resolve("run.sh"));
         server = new Server(
                 new ServerProfile(
-                        created.id(), created.name(), created.directory(), created.jarName(),
-                        512, 512, "", "", "", false, false, false
-                ), Configuration.defaults().servers()
+                        created.id(),
+                        created.name(),
+                        created.directory(),
+                        created.jarName(),
+                        512,
+                        512,
+                        "",
+                        "",
+                        "",
+                        false,
+                        false,
+                        false
+                ),
+                Configuration.defaults().servers()
         );
         server.start();
         awaitState(ServerState.RUNNING);
         assertEquals(
-                1, ProcessHandle.current().children()
+                1,
+                ProcessHandle.current().children()
                         .filter(child -> child.info().command().orElse("").contains("java"))
                         .count()
         );
@@ -222,10 +244,7 @@ class ServerProcessTest {
         server.start();
         awaitState(ServerState.RUNNING);
         server.process().send("ignore saves");
-        assertEquals(
-                "error.backup.save",
-                assertThrows(UserException.class, () -> WorldBackup.create(server)).key()
-        );
+        assertEquals("error.backup.save", assertThrows(UserException.class, () -> WorldBackup.create(server)).key());
         server.process().send("crash");
         awaitState(ServerState.CRASHED);
         assertEquals(1, launches());
@@ -313,10 +332,7 @@ class ServerProcessTest {
     }
 
     private void assertFoliaBackupFails() {
-        assertEquals(
-                "error.backup.folia",
-                assertThrows(UserException.class, () -> WorldBackup.create(server)).key()
-        );
+        assertEquals("error.backup.folia", assertThrows(UserException.class, () -> WorldBackup.create(server)).key());
         assertFalse(server.isBusy());
     }
 

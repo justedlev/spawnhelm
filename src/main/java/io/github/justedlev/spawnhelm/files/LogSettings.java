@@ -9,13 +9,7 @@ package io.github.justedlev.spawnhelm.files;
  * @param totalSize   how many bytes all archives can have together
  * @param level       the lowest level that is written to the log file
  */
-public record LogSettings(
-        String fileName,
-        int fileSize,
-        int historyDays,
-        long totalSize,
-        Level level
-) {
+public record LogSettings(String fileName, int fileSize, int historyDays, long totalSize, Level level) {
 
     /**
      * The levels of the log file. Logback has levels with the same names.

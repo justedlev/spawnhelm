@@ -92,9 +92,15 @@ public class SettingsController {
         initializeMemory();
         java.setPromptText(texts.get("settings.java.prompt", LaunchCommand.defaultJava()));
         List<ObservableValue<?>> inputs = List.of(
-                name.textProperty(), minRam.textProperty(), maxRam.textProperty(),
-                jar.textProperty(), java.textProperty(), javaArguments.textProperty(),
-                serverArguments.textProperty(), autoRestart.selectedProperty(), skipOutdated.selectedProperty(),
+                name.textProperty(),
+                minRam.textProperty(),
+                maxRam.textProperty(),
+                jar.textProperty(),
+                java.textProperty(),
+                javaArguments.textProperty(),
+                serverArguments.textProperty(),
+                autoRestart.selectedProperty(),
+                skipOutdated.selectedProperty(),
                 serverWindow.selectedProperty()
         );
         inputs.forEach(input -> input.addListener((observable, old, value) -> {
@@ -110,16 +116,22 @@ public class SettingsController {
     private void initializeMemory() {
         // Up to the last whole step that this computer has, but never without any space to move.
         int steps = Math.max(
-                1, (int) Math.min(Integer.MAX_VALUE, SYSTEM_RAM_MB - ServerProfile.LOWEST_RAM_MB)
+                1,
+                (int) Math.min(Integer.MAX_VALUE, SYSTEM_RAM_MB - ServerProfile.LOWEST_RAM_MB)
                         / RAM_STEP_MB
         );
         ram.setLimits(
-                ServerProfile.LOWEST_RAM_MB, ServerProfile.LOWEST_RAM_MB + steps * RAM_STEP_MB, RAM_STEP_MB,
-                (int) Math.min(Integer.MAX_VALUE, SYSTEM_RAM_MB - SYSTEM_RESERVE_MB), memorySize::format
+                ServerProfile.LOWEST_RAM_MB,
+                ServerProfile.LOWEST_RAM_MB + steps * RAM_STEP_MB,
+                RAM_STEP_MB,
+                (int) Math.min(Integer.MAX_VALUE, SYSTEM_RAM_MB - SYSTEM_RESERVE_MB),
+                memorySize::format
         );
         ram.setHandles(
-                texts.get("settings.ram.min"), value -> minRam.setText(memorySize.format(value)),
-                texts.get("settings.ram.max"), value -> maxRam.setText(memorySize.format(value))
+                texts.get("settings.ram.min"),
+                value -> minRam.setText(memorySize.format(value)),
+                texts.get("settings.ram.max"),
+                value -> maxRam.setText(memorySize.format(value))
         );
         minRam.textProperty().addListener((observable, old, value) -> showMemory());
         maxRam.textProperty().addListener((observable, old, value) -> showMemory());
@@ -210,7 +222,9 @@ public class SettingsController {
     void chooseJar() {
         Server target = server;
         InitialFolder.find(
-                context, target.profile().directoryPath(), folder -> {
+                context,
+                target.profile().directoryPath(),
+                folder -> {
                     // The user can select another server while the drive is read.
                     if (server == target) {
                         FileChooser chooser = new FileChooser();
@@ -250,11 +264,13 @@ public class SettingsController {
                         // Also looks for the file of Java.
                         profile.validate();
                         return InitialFolder.existing(profile.directoryPath());
-                    }, folder -> {
+                    },
+                    folder -> {
                         if (server == target) {
                             chooseScript(target, profile, folder);
                         }
-                    }, context.dialogs()::error
+                    },
+                    context.dialogs()::error
             );
         } catch (UserException e) {
             context.dialogs().error(e);
@@ -281,11 +297,13 @@ public class SettingsController {
                 () -> {
                     StartScript.write(profile, file);
                     return null;
-                }, done -> {
+                },
+                done -> {
                     if (server == target) {
                         status.setText(texts.get("settings.script.saved", file.getFileName()));
                     }
-                }, context.dialogs()::error
+                },
+                context.dialogs()::error
         );
     }
 
@@ -324,13 +342,15 @@ public class SettingsController {
 
     private void askToDelete(Server target) {
         context.background().run(
-                () -> context.manager().inspectFiles(target), contents -> {
+                () -> context.manager().inspectFiles(target),
+                contents -> {
                     if (context.dialogs().confirmIrreversible(describe(target, contents), texts.get("delete.action"))) {
                         delete(target, contents);
                     } else {
                         deleting = false;
                     }
-                }, error -> {
+                },
+                error -> {
                     deleting = false;
                     context.dialogs().error(error);
                 }
@@ -345,7 +365,9 @@ public class SettingsController {
                 () -> {
                     context.manager().delete(target, contents);
                     return null;
-                }, result -> deleting = false, error -> {
+                },
+                result -> deleting = false,
+                error -> {
                     deleting = false;
                     if (server == target) {
                         status.setText("");
@@ -387,9 +409,18 @@ public class SettingsController {
         Memory memory = readMemory();
         ServerProfile current = server.profile();
         return new ServerProfile(
-                current.id(), name.getText().trim(), current.directory(), jar.getText(), memory.min(), memory.max(),
-                java.getText(), javaArguments.getText(), serverArguments.getText(),
-                serverWindow.isSelected(), skipOutdated.isSelected(), autoRestart.isSelected()
+                current.id(),
+                name.getText().trim(),
+                current.directory(),
+                jar.getText(),
+                memory.min(),
+                memory.max(),
+                java.getText(),
+                javaArguments.getText(),
+                serverArguments.getText(),
+                serverWindow.isSelected(),
+                skipOutdated.isSelected(),
+                autoRestart.isSelected()
         );
     }
 

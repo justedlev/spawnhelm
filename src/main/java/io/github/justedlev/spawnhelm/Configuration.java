@@ -65,8 +65,9 @@ public record Configuration(
             return parse(Files.readString(file));
         } catch (IOException e) {
             return new Loaded(
-                    defaults(), List.of(FILE + " cannot be read, so the defaults are used: "
-                    + e.getClass().getSimpleName())
+                    defaults(),
+                    List.of(FILE + " cannot be read, so the defaults are used: "
+                            + e.getClass().getSimpleName())
             );
         }
     }
@@ -185,7 +186,8 @@ public record Configuration(
                     number("logging.history-days", 1, 365),
                     number("logging.total-size-mb", 10, 10_000) * 1024L * 1024,
                     value(
-                            "logging.level", "ERROR, WARN, INFO, or DEBUG",
+                            "logging.level",
+                            "ERROR, WARN, INFO, or DEBUG",
                             text -> Optional.of(LogSettings.Level.valueOf(text.toUpperCase(Locale.ROOT)))
                     )
             );
@@ -193,7 +195,9 @@ public record Configuration(
 
         private int number(String key, int lowest, int highest) {
             return value(
-                    key, "a whole number from " + lowest + " to " + highest, text -> Optional.of(Integer.parseInt(text))
+                    key,
+                    "a whole number from " + lowest + " to " + highest,
+                    text -> Optional.of(Integer.parseInt(text))
                             .filter(number -> number >= lowest && number <= highest)
             );
         }
@@ -203,7 +207,9 @@ public record Configuration(
          */
         private URI address(String key) {
             return value(
-                    key, "an address that starts with https://", text -> Optional.of(URI.create(text))
+                    key,
+                    "an address that starts with https://",
+                    text -> Optional.of(URI.create(text))
                             .filter(uri -> "https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null)
             );
         }

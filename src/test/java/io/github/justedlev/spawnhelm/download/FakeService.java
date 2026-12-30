@@ -23,7 +23,8 @@ public final class FakeService implements AutoCloseable {
     public FakeService() throws IOException {
         http = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         http.createContext(
-                "/", exchange -> {
+                "/",
+                exchange -> {
                     String path = exchange.getRequestURI().getRawPath();
                     received.put(path, new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
                     byte[] answer = answers.get(path);

@@ -82,7 +82,9 @@ final class NbtReader {
      */
     static Map<String, Object> read(InputStream compressed, Set<String> wanted) throws IOException {
         NbtReader reader = new NbtReader(
-                new BufferedInputStream(new LimitedStream(new GZIPInputStream(compressed), MAX_SIZE)), wanted);
+                new BufferedInputStream(new LimitedStream(new GZIPInputStream(compressed), MAX_SIZE)),
+                wanted
+        );
         if (reader.input.readUnsignedByte() != COMPOUND) {
             throw new IOException("The file does not begin with a compound");
         }

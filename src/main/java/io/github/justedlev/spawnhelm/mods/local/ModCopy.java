@@ -123,9 +123,12 @@ public final class ModCopy {
      * Deletes parts of a copy that was cut off, for example by a power failure.
      */
     private static void deleteLeftovers(Path directory) throws IOException {
-        try (DirectoryStream<Path> parts = Files.newDirectoryStream(
-                directory, "{" + PREFIX + "," + OLD_PREFIX + "}*" + SUFFIX
-        )) {
+        try (
+                DirectoryStream<Path> parts = Files.newDirectoryStream(
+                        directory,
+                        "{" + PREFIX + "," + OLD_PREFIX + "}*" + SUFFIX
+                )
+        ) {
             for (Path part : parts) {
                 Files.deleteIfExists(part);
             }

@@ -65,7 +65,8 @@ class NewServerDialogTest {
     void setUp() throws Exception {
         service = new FakeService();
         service.serve(
-                "/manifest", "{'versions':[{'id':'1.20.1','type':'release','url':'B/minecraft'},"
+                "/manifest",
+                "{'versions':[{'id':'1.20.1','type':'release','url':'B/minecraft'},"
                         + "{'id':'1.21.1','type':'release','url':'B/minecraft'}]}"
         );
         service.serve("/minecraft", "{'javaVersion':{'majorVersion':17}}");
@@ -75,7 +76,8 @@ class NewServerDialogTest {
                 "<metadata><version>1.20.1-47.4.0</version></metadata>".getBytes(StandardCharsets.UTF_8)
         );
         service.serve(
-                "/net/neoforged/neoforge/maven-metadata.xml", ("<metadata><version>21.1.268</version>"
+                "/net/neoforged/neoforge/maven-metadata.xml",
+                ("<metadata><version>21.1.268</version>"
                         + "<version>26.4.1.5-beta</version></metadata>").getBytes(StandardCharsets.UTF_8)
         );
     }
@@ -116,7 +118,8 @@ class NewServerDialogTest {
     private void serveInstaller(String installer, byte[] jar) throws Exception {
         service.serve(installer, jar);
         service.serve(
-                installer + ".sha256", HexFormat.of()
+                installer + ".sha256",
+                HexFormat.of()
                         .formatHex(MessageDigest.getInstance("SHA-256").digest(jar)).getBytes(StandardCharsets.UTF_8)
         );
     }
@@ -127,29 +130,57 @@ class NewServerDialogTest {
     private void create(Texts texts, String type) throws Exception {
         Configuration defaults = Configuration.defaults();
         DownloadSettings downloads = new DownloadSettings(
-                service.uri().resolve("manifest"), service.uri(),
-                service.uri(), service.uri(), service.uri(), service.uri(), service.uri().resolve("promotions"),
-                service.uri(), service.uri(), service.uri(), Duration.ofSeconds(30),
+                service.uri().resolve("manifest"),
+                service.uri(),
+                service.uri(),
+                service.uri(),
+                service.uri(),
+                service.uri(),
+                service.uri().resolve("promotions"),
+                service.uri(),
+                service.uri(),
+                service.uri(),
+                Duration.ofSeconds(30),
                 defaults.downloads().releaseCheckTimeout()
         );
         TestWindow.onInterface(() -> {
             Themes themes = new Themes(
-                    Theme.DARK, new SimpleObjectProperty<>(ColorScheme.DARK), theme -> {
-            }
+                    Theme.DARK,
+                    new SimpleObjectProperty<>(ColorScheme.DARK),
+                    theme -> {
+                    }
             );
             dialog = new NewServerDialog(new UiContext(
-                    downloads, defaults.servers(), defaults.folderTimeout(), null, null, servers,
-                    new VersionCatalog(downloads), null,
-                    background, texts,
+                    downloads,
+                    defaults.servers(),
+                    defaults.folderTimeout(),
+                    null,
+                    null,
+                    servers,
+                    new VersionCatalog(downloads),
+                    null,
+                    background,
+                    texts,
                     new Dialogs(null, texts, themes),
                     address -> {
-                    }, language -> {
-            }, Map.of(), shortcuts -> {
-            }, true, wrap -> {
-            }, true, show -> {
-            }, true, show -> {
-            },
-                    themes, null, false
+                    },
+                    language -> {
+                    },
+                    Map.of(),
+                    shortcuts -> {
+                    },
+                    true,
+                    wrap -> {
+                    },
+                    true,
+                    show -> {
+                    },
+                    true,
+                    show -> {
+                    },
+                    themes,
+                    null,
+                    false
             ));
             dialog.show();
             return null;
@@ -173,7 +204,8 @@ class NewServerDialogTest {
 
     private void awaitReady() throws Exception {
         TestWindow.awaitTrue(
-                "The versions were not loaded", () -> !createButton().isDisabled()
+                "The versions were not loaded",
+                () -> !createButton().isDisabled()
                         && comboBoxes().allMatch(box -> box.getValue() != null)
         );
     }
@@ -242,13 +274,15 @@ class NewServerDialogTest {
         byte[] server = "minecraft content".getBytes(StandardCharsets.UTF_8);
         byte[] installer = FakeInstaller.jar(behavior, FakeInstaller.QUILT);
         service.serve(
-                "/minecraft", "{'downloads':{'server':{'url':'B/server.jar','sha1':'"
+                "/minecraft",
+                "{'downloads':{'server':{'url':'B/server.jar','sha1':'"
                         + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-1").digest(server)) + "'}}}"
         );
         service.serve("/server.jar", server);
         service.serve("/v3/versions/game", "[{'version':'1.21.1','stable':true}]");
         service.serve(
-                "/v3/versions/installer", "[{'version':'0.15.1','url':'B/quilt.jar','hashes':{'sha256':'"
+                "/v3/versions/installer",
+                "[{'version':'0.15.1','url':'B/quilt.jar','hashes':{'sha256':'"
                         + HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(installer)) + "'}}]"
         );
         service.serve("/quilt.jar", installer);
@@ -270,10 +304,7 @@ class NewServerDialogTest {
     void showsFailedQuiltInstallation(String language) throws Exception {
         Texts texts = new Texts(language);
         createQuilt(texts, Behavior.FAIL);
-        String message = texts.get(
-                "error.install.failed",
-                "Installing libraries\njava.io.IOException: Read timed out"
-        );
+        String message = texts.get("error.install.failed", "Installing libraries\njava.io.IOException: Read timed out");
         TestWindow.awaitTrue("The error is not shown", () -> hasLabel(message::equals));
         assertNull(dialog.getResult());
         assertEquals(List.of(), folders());
@@ -284,7 +315,8 @@ class NewServerDialogTest {
     void createsFoliaServer(String language) throws Exception {
         byte[] jar = "folia content".getBytes(StandardCharsets.UTF_8);
         service.serve(
-                "/graphql", "{'data':{'project':{'versions':{'nodes':["
+                "/graphql",
+                "{'data':{'project':{'versions':{'nodes':["
                         + "{'key':'1.21.1','stable':{'nodes':[{'number':7}]},'latest':{'nodes':[{'number':7}]}}]}}}}"
         );
         service.serve("/v3/projects/folia/versions/1.21.1", "{'version':{'java':{'version':{'minimum':21}}}}");
@@ -356,7 +388,8 @@ class NewServerDialogTest {
             servePurpur("{'build':'7','result':'FAILURE','md5':''}");
             create(texts, "purpur");
             TestWindow.awaitTrue(
-                    "The refusal is not shown", () -> hasLabel(texts.get("error.background.full")::equals)
+                    "The refusal is not shown",
+                    () -> hasLabel(texts.get("error.background.full")::equals)
             );
             assertEquals(texts.get("create.retry"), TestWindow.onInterface(() -> createButton().getText()));
         } finally {
@@ -372,10 +405,14 @@ class NewServerDialogTest {
                 () -> {
                     finish.await();
                     return null;
-                }, waiting -> {
-                }, result -> {
-                }, error -> {
-                }, () -> {
+                },
+                waiting -> {
+                },
+                result -> {
+                },
+                error -> {
+                },
+                () -> {
                 }
         ));
     }

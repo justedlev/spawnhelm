@@ -42,7 +42,9 @@ final class ConsoleLineSkin extends ListCellSkin<ConsoleLine> {
     protected void layoutChildren(double x, double y, double width, double height) {
         // A text that does not wrap must not become narrower than itself.
         text.resizeRelocate(
-                x, y, getSkinnable().isWrapText() ? width : Math.max(width, snapSizeX(text.prefWidth(-1))),
+                x,
+                y,
+                getSkinnable().isWrapText() ? width : Math.max(width, snapSizeX(text.prefWidth(-1))),
                 height
         );
     }

@@ -124,7 +124,9 @@ public class BackupsController {
                 setText(empty ? null : describe(backup));
                 setGraphicTextGap(10);
                 setGraphic(empty ? null : new MFXFontIcon(
-                        backup.kind() == Kind.REPLACED_WORLD ? "fas-folder" : "fas-box-archive", 14));
+                        backup.kind() == Kind.REPLACED_WORLD ? "fas-folder" : "fas-box-archive",
+                        14
+                ));
             }
         });
         // The buttons must never act on a selection that has just changed or disappeared.
@@ -237,21 +239,25 @@ public class BackupsController {
         int current = ++refreshes;
         Server target = server;
         background.run(
-                () -> service.allowsAutomatic(target), possible -> {
+                () -> service.allowsAutomatic(target),
+                possible -> {
                     if (current == refreshes) {
                         automaticPossible = possible;
                         showMode();
                         showResult(service.snapshot(server).result());
                         refreshState();
                     }
-                }, error -> LOG.error("The backups were not read", error)
+                },
+                error -> LOG.error("The backups were not read", error)
         );
         background.run(
-                () -> service.list(target), found -> {
+                () -> service.list(target),
+                found -> {
                     if (current == refreshes) {
                         showBackups(found, "backups.none");
                     }
-                }, error -> {
+                },
+                error -> {
                     if (current == refreshes) {
                         showBackups(List.of(), "backups.none");
                         status.setText(texts.describe(error));
@@ -302,7 +308,8 @@ public class BackupsController {
         problem.setVisible(failed);
         problem.setText(failed ? texts.get(
                 result.created() == null ? "backups.auto.failed" : "backups.auto.cleanup-failed",
-                texts.dateAndTime(result.time()), texts.describe(result.error())
+                texts.dateAndTime(result.time()),
+                texts.describe(result.error())
         ) : "");
     }
 
@@ -352,7 +359,9 @@ public class BackupsController {
     void create() {
         Server target = server;
         run(
-                target, "backups.running", () -> service.create(target),
+                target,
+                "backups.running",
+                () -> service.create(target),
                 file -> texts.get("backups.done", file.getFileName())
         );
     }
@@ -371,7 +380,9 @@ public class BackupsController {
         VBox content = new VBox(12, question, keepCurrent, overwrite);
         content.setPrefWidth(440);
         if (!dialogs.confirm(
-                texts.get("backups.restore.title"), content, texts.get("backups.restore"),
+                texts.get("backups.restore.title"),
+                content,
+                texts.get("backups.restore"),
                 new SimpleBooleanProperty(false)
         )) {
             return;
@@ -381,10 +392,13 @@ public class BackupsController {
         } else {
             ServerBackups.Restore agreed = service.agreeToRestore(target, backup);
             run(
-                    target, "backups.restoring", () -> {
+                    target,
+                    "backups.restoring",
+                    () -> {
                         agreed.keepCurrent();
                         return null;
-                    }, result -> texts.get("backups.restored")
+                    },
+                    result -> texts.get("backups.restored")
             );
         }
     }
@@ -399,7 +413,8 @@ public class BackupsController {
 
     private void confirmOverwriting(Server target, Backup backup) {
         background.run(
-                () -> service.currentWorld(target), world -> {
+                () -> service.currentWorld(target),
+                world -> {
                     if (dialogs.confirmIrreversible(
                             texts.get("backups.overwrite.confirm", world, backup.file().getFileName()),
                             texts.get("backups.overwrite")
@@ -412,13 +427,13 @@ public class BackupsController {
                                 left -> texts.get(left.isEmpty() ? "backups.overwritten" : "backups.overwritten.partly"),
                                 left -> {
                                     if (!left.isEmpty()) {
-                                        dialogs.info(
-                                                texts.get("backups.overwritten.left", left.size(), left.get(0)));
+                                        dialogs.info(texts.get("backups.overwritten.left", left.size(), left.get(0)));
                                     }
                                 }
                         );
                     }
-                }, dialogs::error
+                },
+                dialogs::error
         );
     }
 
@@ -434,17 +449,24 @@ public class BackupsController {
                 texts.get("backups.delete")
         )) {
             run(
-                    target, "backups.deleting", () -> {
+                    target,
+                    "backups.deleting",
+                    () -> {
                         service.delete(target, backup);
                         return null;
-                    }, result -> texts.get("backups.deleted", name)
+                    },
+                    result -> texts.get("backups.deleted", name)
             );
         }
     }
 
     private <T> void run(Server target, String progressKey, Callable<T> work, Function<T, String> message) {
         run(
-                target, progressKey, work, message, result -> {
+                target,
+                progressKey,
+                work,
+                message,
+                result -> {
                 }
         );
     }
@@ -453,7 +475,10 @@ public class BackupsController {
      * @param next what to do after the message is shown and the list is updated, such as opening a dialog
      */
     private <T> void run(
-            Server target, String progressKey, Callable<T> work, Function<T, String> message,
+            Server target,
+            String progressKey,
+            Callable<T> work,
+            Function<T, String> message,
             Consumer<T> next
     ) {
         status.setText(texts.get(progressKey));

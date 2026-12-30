@@ -63,10 +63,12 @@ public final class ReleaseNotice {
         }
         started = true;
         background.run(
-                () -> check.newerThan(currentVersion()), version -> {
+                () -> check.newerThan(currentVersion()),
+                version -> {
                     found = version.orElse(null);
                     update();
-                }, error -> {
+                },
+                error -> {
                     // Being offline is normal, and the check is not important enough to interrupt the user.
                 }
         );

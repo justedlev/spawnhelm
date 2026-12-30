@@ -30,7 +30,8 @@ final class ExportDialog extends TransferDialog<Path> {
 
     ExportDialog(UiContext context, Server server) {
         super(
-                context, context.texts().get("export.title", server.profile().name()),
+                context,
+                context.texts().get("export.title", server.profile().name()),
                 context.texts().get("export.button")
         );
         this.server = server;
@@ -44,7 +45,10 @@ final class ExportDialog extends TransferDialog<Path> {
         }
         setDetails(
                 InstallPlanPane.wrapped(texts.get("export.text", server.profile().directory()), "label"),
-                backups, logs, size, InstallPlanPane.wrapped(texts.get("export.private"), "notice")
+                backups,
+                logs,
+                size,
+                InstallPlanPane.wrapped(texts.get("export.private"), "notice")
         );
         setOnHidden(event -> measured = null);
         measure();
@@ -61,12 +65,15 @@ final class ExportDialog extends TransferDialog<Path> {
         Path folder = server.profile().directoryPath();
         context.background().run(
                 () -> ServerArchive.measure(
-                        folder, parts, share -> {
+                        folder,
+                        parts,
+                        share -> {
                             if (measured != parts) {
                                 throw new InterruptedIOException("Another choice is measured");
                             }
                         }
-                ), bytes -> show(parts, texts.get("export.size", new UsageTexts(texts).size(OptionalLong.of(bytes)))),
+                ),
+                bytes -> show(parts, texts.get("export.size", new UsageTexts(texts).size(OptionalLong.of(bytes)))),
                 error -> {
                     if (measured == parts) {
                         show(parts, texts.describe(error));
@@ -90,7 +97,9 @@ final class ExportDialog extends TransferDialog<Path> {
         String name = ServerFolder.fileName(server.profile().name());
         chooser.setInitialFileName((name.isEmpty() ? "server" : name) + ".zip");
         InitialFolder.find(
-                context, context.serversDirectory(), folder -> {
+                context,
+                context.serversDirectory(),
+                folder -> {
                     if (!isShowing()) {
                         return;
                     }

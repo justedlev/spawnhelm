@@ -91,8 +91,12 @@ public final class PaperCatalog implements ServerSource {
         }
         String id = node.path("key").asText();
         return Optional.of(new Version(
-                id, !stable.isMissingNode(), service.resolve(
-                "v3/projects/" + project.key + "/versions/" + Downloader.encode(id) + "/builds/" + build.asInt())
+                id,
+                !stable.isMissingNode(),
+                service.resolve(
+                        "v3/projects/" + project.key + "/versions/" + Downloader.encode(id)
+                                + "/builds/" + build.asInt()
+                )
         ));
     }
 
@@ -106,8 +110,11 @@ public final class PaperCatalog implements ServerSource {
             throw new IOException(project.title + ": no server in " + version.details());
         }
         Path jar = downloader.server(
-                URI.create(server.path("url").asText()), directory, server.path("size").asLong(),
-                Downloader.checksum("SHA-256", server.at("/checksums/sha256").asText()), progress
+                URI.create(server.path("url").asText()),
+                directory,
+                server.path("size").asLong(),
+                Downloader.checksum("SHA-256", server.at("/checksums/sha256").asText()),
+                progress
         );
         return new Download(jar, javaVersion);
     }

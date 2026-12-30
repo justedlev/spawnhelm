@@ -19,7 +19,9 @@ public record ResourceUsage(
 ) {
 
     public static final ResourceUsage UNKNOWN = new ResourceUsage(
-            OptionalDouble.empty(), OptionalLong.empty(),
-            OptionalDouble.empty(), OptionalDouble.empty()
+            OptionalDouble.empty(),
+            OptionalLong.empty(),
+            OptionalDouble.empty(),
+            OptionalDouble.empty()
     );
 }

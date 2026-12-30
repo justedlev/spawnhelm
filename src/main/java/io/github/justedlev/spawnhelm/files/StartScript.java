@@ -38,7 +38,8 @@ public final class StartScript {
                         "cd /d " + batchQuote(profile.directory()),
                         join(profile, true, StartScript::batchArgument),
                         "pause"
-                ), "\r\n"
+                ),
+                "\r\n"
         );
     }
 
@@ -48,7 +49,8 @@ public final class StartScript {
                         "#!/bin/sh",
                         "cd " + shellQuote(profile.directory()) + " || exit 1",
                         "exec " + join(profile, false, StartScript::shellQuote)
-                ), "\n"
+                ),
+                "\n"
         );
     }
 

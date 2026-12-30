@@ -202,8 +202,12 @@ class BackupOverwritingTest {
         FileTree.delete(server.resolve("world"), new ArrayList<>());
         Path level = write(disk.resolve("world/level.dat"), "current");
         Process process = new ProcessBuilder(
-                "cmd", "/c", "mklink", "/J",
-                server.resolve("world").toString(), disk.resolve("world").toString()
+                "cmd",
+                "/c",
+                "mklink",
+                "/J",
+                server.resolve("world").toString(),
+                disk.resolve("world").toString()
         )
                 .redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectErrorStream(true).start();
         assertEquals(0, process.waitFor());
@@ -309,7 +313,9 @@ class BackupOverwritingTest {
 
     private void assertNoSpace(Path backup, boolean strict, long free) throws IOException {
         UserException error = assertThrows(
-                UserException.class, () -> Backups.replaceWorld(server, backup, strict, free));
+                UserException.class,
+                () -> Backups.replaceWorld(server, backup, strict, free)
+        );
         assertEquals("error.backup.reserve", error.key());
         assertArrayEquals(new Object[]{257L}, error.arguments());
         assertCurrentWorldStays(backup);

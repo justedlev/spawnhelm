@@ -97,7 +97,8 @@ public record ClientImport(
         // Checked before the download too, which can take minutes.
         checkSpace(directory, inspectWorld(directory, steps));
         return NewFolder.fill(
-                directory, () -> {
+                directory,
+                () -> {
                     steps.downloading();
                     ServerSource.Download download = source.download(version, directory, new DownloadProgress(steps));
                     steps.copying();

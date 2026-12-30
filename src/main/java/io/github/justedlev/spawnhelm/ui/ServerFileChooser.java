@@ -30,7 +30,9 @@ final class ServerFileChooser {
         Optional.ofNullable(chooser.showOpenDialog(context.dialogs().owner()))
                 .map(File::toPath)
                 .ifPresent(chosen -> context.background().run(
-                        () -> ForgeFiles.serverFile(chosen), onChosen, context.dialogs()::error
+                        () -> ForgeFiles.serverFile(chosen),
+                        onChosen,
+                        context.dialogs()::error
                 ));
     }
 }

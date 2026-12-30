@@ -53,9 +53,7 @@ class TransferDialogTest {
     @TempDir
     Path temporary;
 
-    private final Background background = new Background(
-            new Workers(Workers.LIGHT, new Workers.Limits(1, 1))
-    );
+    private final Background background = new Background(new Workers(Workers.LIGHT, new Workers.Limits(1, 1)));
     private ServerManager manager;
     private Server server;
     private TransferDialog<?> dialog;
@@ -79,21 +77,43 @@ class TransferDialogTest {
 
     private UiContext context(Texts texts) {
         Themes themes = new Themes(
-                Theme.DARK, new SimpleObjectProperty<>(ColorScheme.DARK), theme -> {
-        }
+                Theme.DARK,
+                new SimpleObjectProperty<>(ColorScheme.DARK),
+                theme -> {
+                }
         );
         Configuration defaults = Configuration.defaults();
         return new UiContext(
-                defaults.downloads(), defaults.servers(), defaults.folderTimeout(), manager, null,
-                temporary.resolve("servers"), null, null,
-                background, texts,
-                new Dialogs(null, texts, themes), address -> {
-        }, language -> {
-        }, Map.of(), shortcuts -> {
-        }, true, wrap -> {
-        }, true, show -> {
-        }, true, show -> {
-        }, themes, null, false
+                defaults.downloads(),
+                defaults.servers(),
+                defaults.folderTimeout(),
+                manager,
+                null,
+                temporary.resolve("servers"),
+                null,
+                null,
+                background,
+                texts,
+                new Dialogs(null, texts, themes),
+                address -> {
+                },
+                language -> {
+                },
+                Map.of(),
+                shortcuts -> {
+                },
+                true,
+                wrap -> {
+                },
+                true,
+                show -> {
+                },
+                true,
+                show -> {
+                },
+                themes,
+                null,
+                false
         );
     }
 
@@ -143,8 +163,7 @@ class TransferDialogTest {
         press(ButtonBar.ButtonData.OK_DONE);
         TestWindow.awaitTrue("The dialog is still open", () -> !imported.isShowing());
         assertEquals(List.of(server, imported.getResult()), manager.servers());
-        assertEquals(
-                temporary.resolve("servers/First"), imported.getResult().profile().directoryPath());
+        assertEquals(temporary.resolve("servers/First"), imported.getResult().profile().directoryPath());
     }
 
     @Test
@@ -158,7 +177,9 @@ class TransferDialogTest {
             return null;
         });
         TestWindow.awaitTrue(
-                "The error is not shown", () -> status().equals(texts.get("error.export.link-loop", folder)));
+                "The error is not shown",
+                () -> status().equals(texts.get("error.export.link-loop", folder))
+        );
         assertFalse(TestWindow.onInterface(() -> button(ButtonBar.ButtonData.OK_DONE).isDisabled()));
         // The message has several lines, which must not push the buttons out of the window.
         TestWindow.awaitTrue("The buttons are not visible", () -> isInWindow(button(ButtonBar.ButtonData.OK_DONE)));
@@ -179,15 +200,30 @@ class TransferDialogTest {
         Path file = temporary.resolve("First.zip");
         ServerArchive.write(
                 new ServerProfile(
-                        profile.id(), profile.name(), profile.directory(), profile.jarName(), 1024, 1024, "",
-                        "-Dfirst=1 " + "-Dexample.of.a.long.argument=1 ".repeat(4) + "-Dlast=1", "", false, false, false
-                ), BackupSchedule.OFF, new ServerArchive.Parts(false, false), file, share -> {
+                        profile.id(),
+                        profile.name(),
+                        profile.directory(),
+                        profile.jarName(),
+                        1024,
+                        1024,
+                        "",
+                        "-Dfirst=1 " + "-Dexample.of.a.long.argument=1 ".repeat(4) + "-Dlast=1",
+                        "",
+                        false,
+                        false,
+                        false
+                ),
+                BackupSchedule.OFF,
+                new ServerArchive.Parts(false, false),
+                file,
+                share -> {
                 }
         );
         ServerArchive archive = ServerArchive.read(file);
         show(() -> new ImportDialog(context(new Texts("en")), archive));
         TestWindow.awaitTrue(
-                "Not all arguments are visible", () -> {
+                "Not all arguments are visible",
+                () -> {
                     Label arguments = (Label) dialog.getDialogPane().lookup("#importJavaArguments");
                     return arguments.getHeight() > 40 && arguments.getHeight()
                             <= viewport(arguments).getLayoutBounds().getHeight();
@@ -215,17 +251,18 @@ class TransferDialogTest {
     void staysOpenUntilEverythingIsUndone(boolean withButton) throws Exception {
         CountDownLatch undone = new CountDownLatch(1);
         ControlledDialog controlled = show(() -> new ControlledDialog(
-                context(new Texts("en")), progress -> {
-            try {
-                while (true) {
-                    progress.accept(0.5);
-                    Thread.sleep(5);
+                context(new Texts("en")),
+                progress -> {
+                    try {
+                        while (true) {
+                            progress.accept(0.5);
+                            Thread.sleep(5);
+                        }
+                    } catch (IOException e) {
+                        undone.await();
+                        throw e;
+                    }
                 }
-            } catch (IOException e) {
-                undone.await();
-                throw e;
-            }
-        }
         ));
         press(ButtonBar.ButtonData.OK_DONE);
         assertTrue(TestWindow.onInterface(() -> button(ButtonBar.ButtonData.OK_DONE).isDisabled()));
@@ -248,10 +285,11 @@ class TransferDialogTest {
     void cancelingTooLateKeepsResult() throws Exception {
         CountDownLatch canceled = new CountDownLatch(1);
         ControlledDialog controlled = show(() -> new ControlledDialog(
-                context(new Texts("en")), progress -> {
-            canceled.await();
-            return "done";
-        }
+                context(new Texts("en")),
+                progress -> {
+                    canceled.await();
+                    return "done";
+                }
         ));
         press(ButtonBar.ButtonData.OK_DONE);
         press(ButtonBar.ButtonData.CANCEL_CLOSE);
@@ -270,7 +308,8 @@ class TransferDialogTest {
         occupy(finish);
         try {
             ControlledDialog controlled = show(() -> new ControlledDialog(
-                    context(new Texts("en")), progress -> fail("Must not run")
+                    context(new Texts("en")),
+                    progress -> fail("Must not run")
             ));
             press(ButtonBar.ButtonData.OK_DONE);
             assertEquals(new Texts("en").get("work.waiting"), TestWindow.onInterface(this::status));
@@ -292,10 +331,11 @@ class TransferDialogTest {
         CountDownLatch end = new CountDownLatch(1);
         occupy(finish);
         ControlledDialog controlled = show(() -> new ControlledDialog(
-                context(new Texts("en")), progress -> {
-            end.await();
-            return "done";
-        }
+                context(new Texts("en")),
+                progress -> {
+                    end.await();
+                    return "done";
+                }
         ));
         press(ButtonBar.ButtonData.OK_DONE);
         finish.countDown();
@@ -310,12 +350,11 @@ class TransferDialogTest {
         CountDownLatch finish = new CountDownLatch(1);
         occupy(finish);
         Background.Task<?> waiting = occupy(finish);
-        ControlledDialog controlled = show(() -> new ControlledDialog(
-                context(new Texts("en")), progress -> "done"
-        ));
+        ControlledDialog controlled = show(() -> new ControlledDialog(context(new Texts("en")), progress -> "done"));
         press(ButtonBar.ButtonData.OK_DONE);
         TestWindow.awaitTrue(
-                "The refusal is not shown", () -> status().equals(new Texts("en").get("error.background.full"))
+                "The refusal is not shown",
+                () -> status().equals(new Texts("en").get("error.background.full"))
         );
         finish.countDown();
         waiting.get();
@@ -334,9 +373,13 @@ class TransferDialogTest {
                     begun.countDown();
                     finish.await();
                     return null;
-                }, waiting -> begun.countDown(), result -> {
-                }, error -> {
-                }, () -> {
+                },
+                waiting -> begun.countDown(),
+                result -> {
+                },
+                error -> {
+                },
+                () -> {
                 }
         ));
         begun.await();

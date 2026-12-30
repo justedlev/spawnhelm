@@ -198,7 +198,7 @@ public class RangeSlider extends Region {
     private final class Handle extends Region {
 
         private int value;
-        private IntConsumer onMoved = moved -> { };
+        private IntConsumer onMoved = moved -> {};
 
         private Handle(String id, String style) {
             setId(id);
@@ -297,5 +297,4 @@ public class RangeSlider extends Region {
             }
         }
     }
-
 }

@@ -50,9 +50,7 @@ public final class BackupScheduler {
      * @param servers returns the current list of servers and is called for every check
      */
     public void start(Supplier<List<Server>> servers, Duration interval) {
-        timer.scheduleWithFixedDelay(
-                () -> tick(servers), interval.toNanos(), interval.toNanos(), TimeUnit.NANOSECONDS
-        );
+        timer.scheduleWithFixedDelay(() -> tick(servers), interval.toNanos(), interval.toNanos(), TimeUnit.NANOSECONDS);
     }
 
     private void tick(Supplier<List<Server>> servers) {
@@ -165,8 +163,7 @@ public final class BackupScheduler {
         Attempt last = automatic.lastAttempt();
         if (last == null || last.time() == null) {
             // Looks again if there was none, because the folder of a stopped server may have been missing.
-            automatic.setLastAttempt(
-                    new Attempt(Backups.lastAutomatic(server.profile().directoryPath(), clock), null));
+            automatic.setLastAttempt(new Attempt(Backups.lastAutomatic(server.profile().directoryPath(), clock), null));
         } else if (last.time().isAfter(now.plus(AutomaticBackups.CLOCK_CORRECTION))) {
             // The clock was set back. Waiting for the old time could take years.
             automatic.setLastAttempt(new Attempt(now, last.retryDelay()));

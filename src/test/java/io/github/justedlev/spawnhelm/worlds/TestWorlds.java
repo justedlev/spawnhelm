@@ -36,8 +36,18 @@ public final class TestWorlds {
      */
     public static Map<String, Object> level(String name, String version) {
         Map<String, Object> level = new HashMap<>(Map.of(
-                "LevelName", name, "LastPlayed", 1_700_000_000_000L, "GameType", 1, "hardcore", (byte) 0,
-                "Difficulty", (byte) 3, "WorldGenSettings", Map.of("seed", -42L)
+                "LevelName",
+                name,
+                "LastPlayed",
+                1_700_000_000_000L,
+                "GameType",
+                1,
+                "hardcore",
+                (byte) 0,
+                "Difficulty",
+                (byte) 3,
+                "WorldGenSettings",
+                Map.of("seed", -42L)
         ));
         level.put("Version", Map.of("Id", 4189, "Name", version, "Series", "main", "Snapshot", (byte) 0));
         return level;
@@ -148,11 +158,14 @@ public final class TestWorlds {
         try (Stream<Path> files = Files.walk(folder)) {
             for (Path file : files.toList()) {
                 byte[] content = Files.isRegularFile(file) ? Files.readAllBytes(file) : new byte[0];
-                state.put(file, new FileState(
-                        Files.getLastModifiedTime(file),
-                        Files.readAttributes(file, BasicFileAttributes.class).fileKey(),
-                        IntStream.range(0, content.length).mapToObj(i -> content[i]).toList()
-                ));
+                state.put(
+                        file,
+                        new FileState(
+                                Files.getLastModifiedTime(file),
+                                Files.readAttributes(file, BasicFileAttributes.class).fileKey(),
+                                IntStream.range(0, content.length).mapToObj(i -> content[i]).toList()
+                        )
+                );
             }
         }
         return state;

@@ -78,19 +78,21 @@ public class SpawnhelmApplication extends Application {
         for (String style : List.of("Regular", "Bold")) {
             Font.loadFont(
                     MFXButton.class.getResourceAsStream(
-                            "/io/github/palexdev/materialfx/fonts/OpenSans/OpenSans-" + style + ".ttf"), 13
+                            "/io/github/palexdev/materialfx/fonts/OpenSans/OpenSans-" + style + ".ttf"),
+                    13
             );
         }
         releaseNotice = new ReleaseNotice(
-                new ReleaseCheck(runtime.configuration().downloads()), background, settings.checkReleases(),
+                new ReleaseCheck(runtime.configuration().downloads()),
+                background,
+                settings.checkReleases(),
                 enabled -> saveOrShowError(settings.withCheckReleases(enabled))
         );
         themes = createThemes(settings.theme());
         TitleBars.extend(stage);
         // Still shown in the task bar.
         stage.setTitle("Spawnhelm");
-        stage.getIcons().add(new Image(Objects.requireNonNull(
-                getClass().getResourceAsStream("/gui/assets/icon.png"))));
+        stage.getIcons().add(new Image(Objects.requireNonNull(getClass().getResourceAsStream("/gui/assets/icon.png"))));
         stage.setMinWidth(980);
         stage.setMinHeight(600);
         stage.setOnCloseRequest(event -> {
@@ -107,7 +109,8 @@ public class SpawnhelmApplication extends Application {
      */
     private void checkFolders() {
         background.run(
-                runtime.manager()::findSharedFolders, shared -> controller.showSharedFolders(shared),
+                runtime.manager()::findSharedFolders,
+                shared -> controller.showSharedFolders(shared),
                 error -> LOG.error("The folders of the servers were not compared", error)
         );
     }
@@ -126,7 +129,8 @@ public class SpawnhelmApplication extends Application {
 
     private Themes createThemes(Theme theme) {
         return new Themes(
-                theme, Platform.getPreferences().colorSchemeProperty(),
+                theme,
+                Platform.getPreferences().colorSchemeProperty(),
                 chosen -> saveOrShowError(settings.withTheme(chosen))
         );
     }
@@ -138,15 +142,29 @@ public class SpawnhelmApplication extends Application {
         Texts texts = new Texts(language);
         Configuration configuration = runtime.configuration();
         UiContext context = new UiContext(
-                configuration.downloads(), configuration.servers(), configuration.folderTimeout(),
-                runtime.manager(), runtime.backups(), runtime.storage().serversDirectory(), runtime.catalog(),
+                configuration.downloads(),
+                configuration.servers(),
+                configuration.folderTimeout(),
+                runtime.manager(),
+                runtime.backups(),
+                runtime.storage().serversDirectory(),
+                runtime.catalog(),
                 runtime.mods(),
-                background, texts, new Dialogs(stage, texts, themes),
-                uri -> getHostServices().showDocument(uri), this::changeLanguage, settings.shortcuts(),
-                shortcuts -> saveOrShowError(settings.withShortcuts(shortcuts)), settings.wrapLines(),
-                wrap -> saveOrShowError(settings.withWrapLines(wrap)), settings.showPlayers(),
-                show -> saveOrShowError(settings.withShowPlayers(show)), settings.showServers(),
-                show -> saveOrShowError(settings.withShowServers(show)), themes, releaseNotice,
+                background,
+                texts,
+                new Dialogs(stage, texts, themes),
+                uri -> getHostServices().showDocument(uri),
+                this::changeLanguage,
+                settings.shortcuts(),
+                shortcuts -> saveOrShowError(settings.withShortcuts(shortcuts)),
+                settings.wrapLines(),
+                wrap -> saveOrShowError(settings.withWrapLines(wrap)),
+                settings.showPlayers(),
+                show -> saveOrShowError(settings.withShowPlayers(show)),
+                settings.showServers(),
+                show -> saveOrShowError(settings.withShowServers(show)),
+                themes,
+                releaseNotice,
                 runtime.isUnprotected()
         );
         FXMLLoader loader = new FXMLLoader(getClass().getResource("/gui/main.fxml"), texts.bundle());

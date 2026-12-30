@@ -200,8 +200,17 @@ public class ConsoleController {
         MenuItem clear = item("console.clear", this::clear);
         clear.disableProperty().bind(empty);
         return new ContextMenu(
-                copy, copyAll, new SeparatorMenuItem(), item("console.find", this::openFind), levels, end,
-                new SeparatorMenuItem(), save, logs, new SeparatorMenuItem(), clear
+                copy,
+                copyAll,
+                new SeparatorMenuItem(),
+                item("console.find", this::openFind),
+                levels,
+                end,
+                new SeparatorMenuItem(),
+                save,
+                logs,
+                new SeparatorMenuItem(),
+                clear
         );
     }
 
@@ -520,7 +529,8 @@ public class ConsoleController {
         List<String> saved = all.stream().map(ConsoleLine::text).toList();
         context.background().run(
                 () -> Files.write(file.toPath(), saved),
-                path -> context.dialogs().info(texts.get("console.save.done", path)), context.dialogs()::error
+                path -> context.dialogs().info(texts.get("console.save.done", path)),
+                context.dialogs()::error
         );
     }
 
@@ -531,8 +541,10 @@ public class ConsoleController {
                 () -> {
                     FolderOpener.open(folder.toPath(), context.folderTimeout());
                     return null;
-                }, done -> {
-                }, context.dialogs()::error
+                },
+                done -> {
+                },
+                context.dialogs()::error
         );
     }
 
@@ -655,7 +667,11 @@ public class ConsoleController {
     private final class PlayerCell extends ListCell<String> {
 
         private final ContextMenu menu = new ContextMenu(
-                item("player.op", "op "), item("player.deop", "deop "), item("player.kick", "kick "), ban());
+                item("player.op", "op "),
+                item("player.deop", "deop "),
+                item("player.kick", "kick "),
+                ban()
+        );
 
         private MenuItem item(String key, String prefix) {
             MenuItem item = new MenuItem(texts.get(key));

@@ -75,8 +75,18 @@ public record ServerProfile(
             min = Math.min(max, Math.max(LOWEST_RAM_MB, memory.min() == null ? min : memory.min()));
         }
         return new ServerProfile(
-                UUID.randomUUID().toString(), name, absolute.getParent().toString(),
-                absolute.getFileName().toString(), min, max, "", "", "", false, false, false
+                UUID.randomUUID().toString(),
+                name,
+                absolute.getParent().toString(),
+                absolute.getFileName().toString(),
+                min,
+                max,
+                "",
+                "",
+                "",
+                false,
+                false,
+                false
         );
     }
 

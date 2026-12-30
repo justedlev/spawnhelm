@@ -27,7 +27,9 @@ public record WorldVersion(String name, String series) {
      * A version before a release, which that release and all later ones can open.
      */
     private static final Pattern BEFORE_RELEASE = Pattern.compile(
-            "(" + RELEASE.pattern() + ")(?:[ -](?:pre|rc|release candidate|snapshot).*)?", Pattern.CASE_INSENSITIVE);
+            "(" + RELEASE.pattern() + ")(?:[ -](?:pre|rc|release candidate|snapshot).*)?",
+            Pattern.CASE_INSENSITIVE
+    );
     /**
      * Until 2025, the names of snapshots did not contain the next release.
      */

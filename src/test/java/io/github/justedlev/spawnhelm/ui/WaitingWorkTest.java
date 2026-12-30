@@ -92,21 +92,43 @@ class WaitingWorkTest {
         Texts texts = new Texts(language);
         return TestWindow.onInterface(() -> {
             Themes themes = new Themes(
-                    Theme.DARK, new SimpleObjectProperty<>(ColorScheme.DARK), theme -> {
-            }
+                    Theme.DARK,
+                    new SimpleObjectProperty<>(ColorScheme.DARK),
+                    theme -> {
+                    }
             );
             Configuration defaults = Configuration.defaults();
             UiContext context = new UiContext(
-                    defaults.downloads(), defaults.servers(), defaults.folderTimeout(), manager,
-                    new ServerBackups(manager, Clock.systemDefaultZone()), directory, null,
-                    new ServerMods(new ModCatalog(defaults.downloads())), background, texts,
-                    new Dialogs(new Stage(), texts, themes), address -> {
-            }, code -> {
-            }, Map.of(), shortcuts -> {
-            }, true, wrap -> {
-            }, true, show -> {
-            }, true, show -> {
-            }, themes, null, false
+                    defaults.downloads(),
+                    defaults.servers(),
+                    defaults.folderTimeout(),
+                    manager,
+                    new ServerBackups(manager, Clock.systemDefaultZone()),
+                    directory,
+                    null,
+                    new ServerMods(new ModCatalog(defaults.downloads())),
+                    background,
+                    texts,
+                    new Dialogs(new Stage(), texts, themes),
+                    address -> {
+                    },
+                    code -> {
+                    },
+                    Map.of(),
+                    shortcuts -> {
+                    },
+                    true,
+                    wrap -> {
+                    },
+                    true,
+                    show -> {
+                    },
+                    true,
+                    show -> {
+                    },
+                    themes,
+                    null,
+                    false
             );
             FXMLLoader loader = new FXMLLoader(getClass().getResource("/gui/" + file), texts.bundle());
             loader.setControllerFactory(type -> type == BackupsController.class
@@ -126,10 +148,14 @@ class WaitingWorkTest {
                     begun.countDown();
                     finish.await();
                     return null;
-                }, waiting -> {
-                }, result -> {
-                }, error -> {
-                }, () -> {
+                },
+                waiting -> {
+                },
+                result -> {
+                },
+                error -> {
+                },
+                () -> {
                 }
         ));
         begun.await();
@@ -254,7 +280,9 @@ class WaitingWorkTest {
         ModsController controller = load("mods.fxml", language);
         onInterface(() -> controller.show(server, false));
         onInterface(() -> controller.change(
-                "catalog.installing", () -> fail("Must not run"), result -> fail("Must not succeed")
+                "catalog.installing",
+                () -> fail("Must not run"),
+                result -> fail("Must not succeed")
         ));
         assertEquals(texts.get("work.waiting"), status());
         assertTrue(TestWindow.onInterface(() -> root.lookup("#progressRow").isVisible()));
@@ -274,7 +302,8 @@ class WaitingWorkTest {
         CountDownLatch begun = new CountDownLatch(1);
         CountDownLatch ended = new CountDownLatch(1);
         onInterface(() -> controller.change(
-                "catalog.installing", () -> {
+                "catalog.installing",
+                () -> {
                     begun.countDown();
                     try {
                         finish.await();
@@ -283,7 +312,8 @@ class WaitingWorkTest {
                     }
                     ended.countDown();
                     return "done";
-                }, result -> succeeded.set(true)
+                },
+                result -> succeeded.set(true)
         ));
         begun.await();
         assertEquals(new Texts("en").get("catalog.installing"), status());
@@ -292,9 +322,13 @@ class WaitingWorkTest {
         // Only begins after the canceled change has ended, and reports after it.
         CountDownLatch reported = new CountDownLatch(1);
         onInterface(() -> background.runHeavy(
-                () -> null, waiting -> {
-                }, result -> reported.countDown(), error -> {
-                }, () -> {
+                () -> null,
+                waiting -> {
+                },
+                result -> reported.countDown(),
+                error -> {
+                },
+                () -> {
                 }
         ));
         reported.await();

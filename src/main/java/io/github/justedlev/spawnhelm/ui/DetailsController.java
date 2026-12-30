@@ -79,14 +79,16 @@ public class DetailsController {
         backups = context.backups();
         facts = new LatestValue<>(context.background(), PAUSE, this::readFacts);
         storage = new LatestValue<>(
-                context.background(), PAUSE,
+                context.background(),
+                PAUSE,
                 server -> StorageUse.measure(server.profile().directoryPath())
         );
     }
 
     private Facts readFacts(Server server) {
         return new Facts(
-                ServerSoftware.detect(server.profile()), JavaVersion.of(server.profile()).orElse(""),
+                ServerSoftware.detect(server.profile()),
+                JavaVersion.of(server.profile()).orElse(""),
                 // The tab with the backups shows the error.
                 Try.of(() -> backups.last(server))
                         .recover(IOException.class, e -> Optional.empty())

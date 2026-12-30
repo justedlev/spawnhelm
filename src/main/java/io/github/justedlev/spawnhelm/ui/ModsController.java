@@ -165,7 +165,10 @@ public class ModsController {
         loaded = true;
         overview = null;
         run(
-                "catalog.loading", () -> context.mods().load(target), this::showOverview, error -> {
+                "catalog.loading",
+                () -> context.mods().load(target),
+                this::showOverview,
+                error -> {
                     modList.getItems().clear();
                     ((Label) modList.getPlaceholder()).setText("");
                     showNotice(texts.describe(error));
@@ -199,16 +202,21 @@ public class ModsController {
 
     private void plan(Callable<InstallPlan> planning) {
         run(
-                "catalog.checking", planning, plan -> {
+                "catalog.checking",
+                planning,
+                plan -> {
                     // The window keeps updating behind the dialog, so the user could select another server only before it.
                     Server target = server;
                     if (context.dialogs().confirm(
-                            texts.get("catalog.confirm.title"), new InstallPlanPane(texts, plan),
-                            texts.get("catalog.confirm.action"), new SimpleBooleanProperty(false)
+                            texts.get("catalog.confirm.title"),
+                            new InstallPlanPane(texts, plan),
+                            texts.get("catalog.confirm.action"),
+                            new SimpleBooleanProperty(false)
                     )) {
                         change("catalog.installing", () -> context.mods().apply(target, plan, this::showProgress));
                     }
-                }, context.dialogs()::error
+                },
+                context.dialogs()::error
         );
     }
 
@@ -222,7 +230,9 @@ public class ModsController {
     @FXML
     void sync() {
         run(
-                "catalog.sync.searching", ClientFolder::suggestions, found -> {
+                "catalog.sync.searching",
+                ClientFolder::suggestions,
+                found -> {
                     if (found.isEmpty()) {
                         chooseClient();
                         return;
@@ -238,7 +248,8 @@ public class ModsController {
                     other.setOnAction(event -> chooseClient());
                     menu.getItems().addAll(new SeparatorMenuItem(), other);
                     menu.show(syncButton, Side.BOTTOM, 0, 4);
-                }, error -> chooseClient()
+                },
+                error -> chooseClient()
         );
     }
 
@@ -249,7 +260,9 @@ public class ModsController {
         }
         Server target = server;
         InitialFolder.find(
-                context, lastClientFolder.toPath(), folder -> {
+                context,
+                lastClientFolder.toPath(),
+                folder -> {
                     if (server == target) {
                         chooseClient(folder);
                     }
@@ -275,21 +288,27 @@ public class ModsController {
         Server target = server;
         ClientSync service = context.mods().clientSync();
         run(
-                "catalog.sync.checking", () -> service.plan(target, folder), plan -> {
+                "catalog.sync.checking",
+                () -> service.plan(target, folder),
+                plan -> {
                     SyncPlanPane pane = new SyncPlanPane(texts, plan);
                     if (context.dialogs().confirm(
-                            texts.get("catalog.sync.title"), pane, texts.get("catalog.sync.action"),
+                            texts.get("catalog.sync.title"),
+                            pane,
+                            texts.get("catalog.sync.action"),
                             pane.emptyProperty()
                     )) {
                         List<ClientSync.Item> chosen = pane.chosen();
                         change(
-                                "catalog.sync.running", () -> service.apply(target, plan, chosen, this::showProgress),
+                                "catalog.sync.running",
+                                () -> service.apply(target, plan, chosen, this::showProgress),
                                 kept -> context.dialogs().info(
                                         kept.map(moved -> texts.get("catalog.sync.done.replaced", chosen.size(), moved))
                                                 .orElseGet(() -> texts.get("catalog.sync.done", chosen.size())))
                         );
                     }
-                }, context.dialogs()::error
+                },
+                context.dialogs()::error
         );
     }
 
@@ -299,7 +318,9 @@ public class ModsController {
         String file = mod.entry().fileName();
         String message = dependents.isEmpty() ? texts.get("catalog.remove.confirm", mod.title(), file)
                 : texts.get(
-                "catalog.remove.needed", mod.title(), file,
+                "catalog.remove.needed",
+                mod.title(),
+                file,
                 dependents.stream().map(InstalledMod::title).distinct().collect(Collectors.joining(", "))
         );
         if (context.dialogs().confirm(message, texts.get("catalog.remove"))) {
@@ -316,10 +337,12 @@ public class ModsController {
      */
     private void change(String messageKey, Change change) {
         change(
-                messageKey, () -> {
+                messageKey,
+                () -> {
                     change.run();
                     return null;
-                }, result -> {
+                },
+                result -> {
                 }
         );
     }
@@ -330,18 +353,22 @@ public class ModsController {
         changing = true;
         Future<?>[] started = new Future<?>[1];
         started[0] = context.background().runHeavy(
-                change, waiting -> {
+                change,
+                waiting -> {
                     // It has to wait before it is the current one, and can begin after another server was shown.
                     if (waiting || work == started[0]) {
                         status.setText(texts.get(waiting ? "work.waiting" : messageKey));
                     }
-                }, result -> {
+                },
+                result -> {
                     changed(target, started[0]);
                     onSuccess.accept(result);
-                }, error -> {
+                },
+                error -> {
                     changed(target, started[0]);
                     context.dialogs().error(error);
-                }, () -> changed(target, started[0])
+                },
+                () -> changed(target, started[0])
         );
         work = started[0];
         refreshState();
@@ -365,11 +392,13 @@ public class ModsController {
     private <T> void run(String messageKey, Callable<T> task, Consumer<T> onSuccess, Consumer<Throwable> onError) {
         begin(messageKey);
         work = context.background().run(
-                task, result -> {
+                task,
+                result -> {
                     finish();
                     onSuccess.accept(result);
                     refreshState();
-                }, error -> {
+                },
+                error -> {
                     finish();
                     onError.accept(error);
                     refreshState();

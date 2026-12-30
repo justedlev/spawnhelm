@@ -185,7 +185,8 @@ public final class Downloader {
     private byte[] content(HttpRequest.Builder request) throws IOException, InterruptedException, UserException {
         ByteArrayOutputStream content = new ByteArrayOutputStream();
         fetch(
-                request, part -> {
+                request,
+                part -> {
                     if (content.size() + part.length > MAX_ANSWER) {
                         throw new IOException("The answer is too long");
                     }
@@ -199,7 +200,9 @@ public final class Downloader {
         HttpRequest httpRequest = builder.header("User-Agent", userAgent).build();
         // HttpRequest.timeout is not used, because since Java 26 it limits the total time of the download.
         CompletableFuture<HttpResponse<Flow.Publisher<List<ByteBuffer>>>> request = CLIENT.sendAsync(
-                httpRequest, HttpResponse.BodyHandlers.ofPublisher());
+                httpRequest,
+                HttpResponse.BodyHandlers.ofPublisher()
+        );
         HttpResponse<Flow.Publisher<List<ByteBuffer>>> response;
         try {
             response = request.get(stallTimeout.toMillis(), TimeUnit.MILLISECONDS);

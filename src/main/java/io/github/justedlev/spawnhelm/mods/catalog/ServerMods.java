@@ -62,9 +62,12 @@ public final class ServerMods {
         } catch (IOException | UserException e) {
             // Without a connection, the files can still be shown and removed.
             return new Overview(
-                    target, entries.stream()
-                    .map(entry -> new InstalledMod(entry, null, entry.fileName()))
-                    .toList(), Map.of(), e
+                    target,
+                    entries.stream()
+                            .map(entry -> new InstalledMod(entry, null, entry.fileName()))
+                            .toList(),
+                    Map.of(),
+                    e
             );
         }
     }
@@ -102,7 +105,9 @@ public final class ServerMods {
      * that is only made for another one.
      */
     private Map<String, ModVersion> latest(
-            ModTarget target, Map<String, InstalledMod> known, Set<String> checksums,
+            ModTarget target,
+            Map<String, InstalledMod> known,
+            Set<String> checksums,
             boolean onlyReleases
     )
             throws IOException, InterruptedException, UserException {
@@ -147,7 +152,8 @@ public final class ServerMods {
                         .dependencies(ModVersion.Dependency.Type.REQUIRED).stream()
                         .anyMatch(needed -> mod.isProject(needed.projectId()) || needed.matches(mod.version())
                                 || QuiltLibraries.replaces(
-                                overview.target(), mod.version().projectId(),
+                                overview.target(),
+                                mod.version().projectId(),
                                 needed.projectId()
                         )))
                 .toList();
@@ -227,7 +233,9 @@ public final class ServerMods {
             // The name from the internet is not used here, so it does not have to be valid yet.
             Path target = next();
             catalog.download(
-                    file, target, count -> {
+                    file,
+                    target,
+                    count -> {
                         received += count;
                         progress.accept(Math.min(1.0, (double) received / Math.max(1, size)));
                     }

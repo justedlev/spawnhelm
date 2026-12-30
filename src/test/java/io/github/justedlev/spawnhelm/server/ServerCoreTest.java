@@ -197,8 +197,8 @@ class ServerCoreTest {
         );
         // NeoForge ends the color of a line at the start of the next one.
         assertEquals(
-                "[12:00:00.123] [main/INFO] [Launcher/MODLAUNCHER]: Hi", LogEvents.clean(
-                        "\u001B[m\u001B[32m[12:00:00.123] [main/INFO] [Launcher/MODLAUNCHER]: Hi")
+                "[12:00:00.123] [main/INFO] [Launcher/MODLAUNCHER]: Hi",
+                LogEvents.clean("\u001B[m\u001B[32m[12:00:00.123] [main/INFO] [Launcher/MODLAUNCHER]: Hi")
         );
         // Links, titles, and short codes
         assertEquals("a link b", LogEvents.clean("a \u001B]8;;https://example.com\u001B\\link\u001B]8;;\u001B\\ b"));
@@ -264,7 +264,8 @@ class ServerCoreTest {
     void loadsServersSavedWithoutArguments(@TempDir Path directory) throws Exception {
         Path file = Files.createDirectories(DataFolder.of(directory)).resolve("servers.json");
         Files.writeString(
-                file, """
+                file,
+                """
                         [ {
                           "id" : "1", "name" : "Old", "directory" : "dir", "jarName" : "a.jar",
                           "minRamMb" : 1024, "maxRamMb" : 2048, "javaPath" : "",
@@ -273,10 +274,8 @@ class ServerCoreTest {
                         """
         );
         assertEquals(
-                List.of(new ServerProfile(
-                        "1", "Old", "dir", "a.jar", 1024, 2048, "", "", "",
-                        false, true, true
-                )), AppStorage.inHome(directory).loadServers()
+                List.of(new ServerProfile("1", "Old", "dir", "a.jar", 1024, 2048, "", "", "", false, true, true)),
+                AppStorage.inHome(directory).loadServers()
         );
     }
 
@@ -354,10 +353,7 @@ class ServerCoreTest {
     void portableVersionReportsFolderWithoutAccess(@TempDir Path directory) throws Exception {
         // A file in place of the folder fails on every system, also for administrators.
         AppStorage storage = AppStorage.portable(Files.createFile(directory.resolve("file")));
-        assertEquals(
-                "error.portable.read-only",
-                assertThrows(UserException.class, storage::checkWritable).key()
-        );
+        assertEquals("error.portable.read-only", assertThrows(UserException.class, storage::checkWritable).key());
     }
 
     @Test
@@ -414,8 +410,18 @@ class ServerCoreTest {
 
     private static void assertInvalid(String key, String name, int min, int max, String java) {
         ServerProfile profile = new ServerProfile(
-                "id", name, "dir", "a.jar", min, max, java, "", "",
-                false, false, false
+                "id",
+                name,
+                "dir",
+                "a.jar",
+                min,
+                max,
+                java,
+                "",
+                "",
+                false,
+                false,
+                false
         );
         assertEquals(key, assertThrows(UserException.class, profile::validate).key());
     }

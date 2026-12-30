@@ -72,7 +72,8 @@ final class TestWindow implements AutoCloseable {
                 return null;
             });
             window.servers = window.read(
-                    "serverList", ListView.class,
+                    "serverList",
+                    ListView.class,
                     list -> ((ListView<?>) list).getItems().stream().map(Server.class::cast).toList()
             );
             return window;
@@ -164,10 +165,7 @@ final class TestWindow implements AutoCloseable {
     }
 
     void awaitProperty(String key, String expected) throws Exception {
-        awaitTrue(
-                key + " is not " + expected,
-                () -> property(key).anyMatch(field -> field.getText().equals(expected))
-        );
+        awaitTrue(key + " is not " + expected, () -> property(key).anyMatch(field -> field.getText().equals(expected)));
     }
 
     /**
@@ -187,7 +185,9 @@ final class TestWindow implements AutoCloseable {
 
     void selectTab(String id) throws Exception {
         read(
-                "tabs", TabPane.class, tabs -> {
+                "tabs",
+                TabPane.class,
+                tabs -> {
                     tabs.getSelectionModel().select(tabs.getTabs().stream()
                             .filter(tab -> id.equals(tab.getId()))
                             .findFirst()
@@ -215,7 +215,9 @@ final class TestWindow implements AutoCloseable {
      */
     void press(String id, KeyCode key, boolean shift) throws Exception {
         read(
-                id, Node.class, node -> {
+                id,
+                Node.class,
+                node -> {
                     Event.fireEvent(
                             node,
                             new KeyEvent(KeyEvent.KEY_PRESSED, "", key.getName(), key, shift, false, false, false)
@@ -273,7 +275,9 @@ final class TestWindow implements AutoCloseable {
 
     void selectServer(String name) throws Exception {
         read(
-                "serverList", ListView.class, list -> {
+                "serverList",
+                ListView.class,
+                list -> {
                     for (Object item : list.getItems()) {
                         if (((Server) item).profile().name().equals(name)) {
                             list.getSelectionModel().select(list.getItems().indexOf(item));
@@ -305,7 +309,8 @@ final class TestWindow implements AutoCloseable {
 
     MenuItem menuItem(Predicate<MenuItem> condition) throws Exception {
         return read(
-                "appMenu", MenuButton.class,
+                "appMenu",
+                MenuButton.class,
                 menu -> flatten(menu.getItems()).filter(condition).findFirst().orElseThrow()
         );
     }
@@ -342,7 +347,9 @@ final class TestWindow implements AutoCloseable {
      */
     void rightClickEmptyPart() throws Exception {
         read(
-                "serverList", ListView.class, list -> {
+                "serverList",
+                ListView.class,
+                list -> {
                     rightClick((Node) list.lookupAll(".list-cell").stream()
                             .filter(node -> node instanceof ServerCell cell && cell.isEmpty())
                             .findFirst()
@@ -358,9 +365,26 @@ final class TestWindow implements AutoCloseable {
         double x = bounds.getCenterX();
         double y = bounds.getCenterY();
         Event.fireEvent(
-                node, new MouseEvent(
-                        MouseEvent.MOUSE_PRESSED, 0, 0, x, y, MouseButton.SECONDARY, 1, false,
-                        false, false, false, false, false, true, false, true, true, null
+                node,
+                new MouseEvent(
+                        MouseEvent.MOUSE_PRESSED,
+                        0,
+                        0,
+                        x,
+                        y,
+                        MouseButton.SECONDARY,
+                        1,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        true,
+                        false,
+                        true,
+                        true,
+                        null
                 )
         );
         Event.fireEvent(node, new ContextMenuEvent(ContextMenuEvent.CONTEXT_MENU_REQUESTED, 0, 0, x, y, false, null));
@@ -371,7 +395,9 @@ final class TestWindow implements AutoCloseable {
      */
     void pressInServerList(KeyCode key, boolean shift) throws Exception {
         read(
-                "serverList", ListView.class, list -> {
+                "serverList",
+                ListView.class,
+                list -> {
                     Event.fireEvent(
                             list,
                             new KeyEvent(KeyEvent.KEY_PRESSED, "", key.getName(), key, shift, false, false, false)
@@ -493,7 +519,8 @@ final class TestWindow implements AutoCloseable {
 
     static void awaitNoDialog(String title) throws Exception {
         awaitTrue(
-                "The dialog \"" + title + "\" is still open", () -> List.copyOf(Window.getWindows()).stream()
+                "The dialog \"" + title + "\" is still open",
+                () -> List.copyOf(Window.getWindows()).stream()
                         .noneMatch(window -> window instanceof Stage dialog && title.equals(dialog.getTitle()))
         );
     }
@@ -503,7 +530,8 @@ final class TestWindow implements AutoCloseable {
      */
     static void awaitNoDialogs() throws Exception {
         awaitTrue(
-                "A dialog is still open", () -> List.copyOf(Window.getWindows()).stream()
+                "A dialog is still open",
+                () -> List.copyOf(Window.getWindows()).stream()
                         .noneMatch(window -> window.getScene().getRoot() instanceof DialogPane)
         );
     }

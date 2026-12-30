@@ -91,7 +91,9 @@ final class LatestValue<T> {
         Server target = server;
         reading = started;
         started.task = background.run(
-                () -> reader.read(target), result -> finish(started, result), error -> {
+                () -> reader.read(target),
+                result -> finish(started, result),
+                error -> {
                     if (reading == started) {
                         LOG.error("The value of the server was not read", error);
                     }

@@ -108,7 +108,8 @@ public final class UsageMonitor implements AutoCloseable {
             measured.put(server, new Measured(process, sample));
             server.usage().add(new UsageHistory.Point(
                     System.nanoTime(),
-                    OptionalInt.of(server.process().players().size()), usage
+                    OptionalInt.of(server.process().players().size()),
+                    usage
             ));
         }
     }

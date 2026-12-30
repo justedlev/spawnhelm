@@ -224,8 +224,8 @@ class ServerFolderTest {
             assertKey("error.server.shared", server::start);
             assertKey("error.server.shared", () -> WorldBackup.create(server));
             assertKey(
-                    "error.server.shared", () -> WorldBackup.restore(
-                            server, folder.resolve("backups/a.zip"), server.profile()::directoryPath)
+                    "error.server.shared",
+                    () -> WorldBackup.restore(server, folder.resolve("backups/a.zip"), server.profile()::directoryPath)
             );
             assertKey("error.server.shared", () -> server.whileStopped(() -> null));
             assertFalse(server.isBusy());

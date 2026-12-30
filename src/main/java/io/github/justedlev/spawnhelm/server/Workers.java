@@ -137,8 +137,12 @@ public final class Workers {
 
         private Pool(String name, Limits limits) {
             super(
-                    limits.places(), limits.places(), IDLE.toNanos(), TimeUnit.NANOSECONDS,
-                    new ArrayBlockingQueue<>(limits.waiting()), Thread.ofPlatform().daemon().name(name).factory()
+                    limits.places(),
+                    limits.places(),
+                    IDLE.toNanos(),
+                    TimeUnit.NANOSECONDS,
+                    new ArrayBlockingQueue<>(limits.waiting()),
+                    Thread.ofPlatform().daemon().name(name).factory()
             );
             allowCoreThreadTimeOut(true);
         }

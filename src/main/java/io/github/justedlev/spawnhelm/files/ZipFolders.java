@@ -97,7 +97,10 @@ final class ZipFolders {
         long[] size = new long[1];
         UserException[] problem = new UserException[1];
         walk(
-                folder, skipped, reading, new SimpleFileVisitor<>() {
+                folder,
+                skipped,
+                reading,
+                new SimpleFileVisitor<>() {
                     @Override
                     public FileVisitResult preVisitDirectory(
                             Path dir,
@@ -145,11 +148,19 @@ final class ZipFolders {
      * @return the number of files added
      */
     static int add(
-            ZipOutputStream zip, Path root, Path folder, String prefix, Predicate<Path> skipped, Reading reading
+            ZipOutputStream zip,
+            Path root,
+            Path folder,
+            String prefix,
+            Predicate<Path> skipped,
+            Reading reading
     ) throws IOException {
         int[] count = new int[1];
         walk(
-                folder, skipped, reading, new SimpleFileVisitor<>() {
+                folder,
+                skipped,
+                reading,
+                new SimpleFileVisitor<>() {
                     @Override
                     public FileVisitResult preVisitDirectory(
                             Path dir,
@@ -238,7 +249,10 @@ final class ZipFolders {
     static void walk(Path folder, Predicate<Path> skipped, Reading reading, SimpleFileVisitor<Path> visitor)
             throws IOException {
         Files.walkFileTree(
-                folder, Set.of(FileVisitOption.FOLLOW_LINKS), Integer.MAX_VALUE, new SimpleFileVisitor<>() {
+                folder,
+                Set.of(FileVisitOption.FOLLOW_LINKS),
+                Integer.MAX_VALUE,
+                new SimpleFileVisitor<>() {
                     @Override
                     public FileVisitResult preVisitDirectory(
                             Path dir,

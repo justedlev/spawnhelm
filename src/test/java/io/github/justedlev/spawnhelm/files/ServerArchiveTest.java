@@ -78,8 +78,18 @@ class ServerArchiveTest {
         write(server.resolve("plugins/logs/kept.txt"), "kept");
         Files.createDirectory(server.resolve("empty"));
         profile = new ServerProfile(
-                "id", "First", server.toString(), "server.jar", 1024, 3000, temporary.resolve("java").toString(),
-                "-Da=\"b c\"", "--port 1", true, true, true
+                "id",
+                "First",
+                server.toString(),
+                "server.jar",
+                1024,
+                3000,
+                temporary.resolve("java").toString(),
+                "-Da=\"b c\"",
+                "--port 1",
+                true,
+                true,
+                true
         );
     }
 
@@ -126,7 +136,9 @@ class ServerArchiveTest {
         assertNotEquals(profile.id(), created.id());
         try (var zip = new ZipFile(target.toFile())) {
             String settings = new String(
-                    zip.getInputStream(zip.getEntry(ServerArchive.SETTINGS)).readAllBytes(), StandardCharsets.UTF_8);
+                    zip.getInputStream(zip.getEntry(ServerArchive.SETTINGS)).readAllBytes(),
+                    StandardCharsets.UTF_8
+            );
             assertFalse(settings.contains("private name"), settings);
             assertFalse(settings.contains("java\""), settings);
         }
@@ -158,8 +170,14 @@ class ServerArchiveTest {
     void canceledExportLeavesNothing() throws Exception {
         for (int calls : List.of(1, 5, 12, 20)) {
             assertThrows(
-                    InterruptedIOException.class, () -> ServerArchive.write(
-                            profile, BackupSchedule.OFF, new Parts(true, true), target, cancelAfter(calls))
+                    InterruptedIOException.class,
+                    () -> ServerArchive.write(
+                            profile,
+                            BackupSchedule.OFF,
+                            new Parts(true, true),
+                            target,
+                            cancelAfter(calls)
+                    )
             );
             assertEquals(List.of(), FileTree.children(exports));
         }
@@ -168,7 +186,11 @@ class ServerArchiveTest {
         assertThrows(
                 InterruptedIOException.class,
                 () -> ServerArchive.write(
-                        profile, BackupSchedule.OFF, NOTHING_ELSE, target, share -> {
+                        profile,
+                        BackupSchedule.OFF,
+                        NOTHING_ELSE,
+                        target,
+                        share -> {
                             if (share == 1) {
                                 throw new InterruptedIOException();
                             }
@@ -191,8 +213,10 @@ class ServerArchiveTest {
     @Test
     void refusesFileInFolderOfServer() throws Exception {
         for (Path inside : List.of(server.resolve("a.zip"), server.resolve("world/a.zip"))) {
-            assertRefused("error.export.link-loop", () -> ServerArchive.write(
-                    profile, BackupSchedule.OFF, NOTHING_ELSE, inside, IGNORED));
+            assertRefused(
+                    "error.export.link-loop",
+                    () -> ServerArchive.write(profile, BackupSchedule.OFF, NOTHING_ELSE, inside, IGNORED)
+            );
             assertFalse(Files.exists(inside));
         }
         // This folder is not exported.
@@ -230,8 +254,7 @@ class ServerArchiveTest {
         assertRefused("error.export.link-broken", () -> export(new Parts(true, false)));
         link(server.resolve("around"), server);
         assertRefused("error.export.link-loop", () -> export(NOTHING_ELSE));
-        assertRefused(
-                "error.export.link-loop", () -> ServerArchive.measure(server, NOTHING_ELSE, IGNORED));
+        assertRefused("error.export.link-loop", () -> ServerArchive.measure(server, NOTHING_ELSE, IGNORED));
         assertEquals(List.of(), FileTree.children(exports));
     }
 
@@ -344,8 +367,7 @@ class ServerArchiveTest {
 
     private void assertUnsafe(String name) throws Exception {
         Set<String> before = contents(temporary).keySet();
-        zip(orderedMap(
-                ServerArchive.SETTINGS, SETTINGS, "server/server.jar", "jar", name, "evil"));
+        zip(orderedMap(ServerArchive.SETTINGS, SETTINGS, "server/server.jar", "jar", name, "evil"));
         assertRefused("error.import.unsafe", () -> ServerArchive.read(target).unpack(imported, IGNORED));
         Set<String> after = contents(temporary).keySet();
         after.removeAll(before);
@@ -360,14 +382,26 @@ class ServerArchiveTest {
     void neverCreatesLinks() throws Exception {
         Path outside = Files.createDirectory(temporary.resolve("outside"));
         zip(orderedMap(
-                ServerArchive.SETTINGS, SETTINGS, "server/server.jar", "jar", "server/link", outside.toString()));
+                ServerArchive.SETTINGS,
+                SETTINGS,
+                "server/server.jar",
+                "jar",
+                "server/link",
+                outside.toString()
+        ));
         markAsLink("server/link");
         ServerArchive.read(target).unpack(imported, IGNORED);
         assertTrue(Files.isRegularFile(imported.resolve("link"), LinkOption.NOFOLLOW_LINKS));
 
         zip(orderedMap(
-                ServerArchive.SETTINGS, SETTINGS, "server/server.jar", "jar", "server/link", outside.toString(),
-                "server/link/evil.txt", "evil"
+                ServerArchive.SETTINGS,
+                SETTINGS,
+                "server/server.jar",
+                "jar",
+                "server/link",
+                outside.toString(),
+                "server/link/evil.txt",
+                "evil"
         ));
         markAsLink("server/link");
         Path second = Files.createDirectory(temporary.resolve("second"));
@@ -394,7 +428,8 @@ class ServerArchiveTest {
         ServerArchive honest = ServerArchive.read(target);
         assertTrue(honest.size() > 3 * 1024 * 1024);
         assertEquals(
-                258L, assertRefused("error.import.space", () -> honest.unpack(imported, free, IGNORED))
+                258L,
+                assertRefused("error.import.space", () -> honest.unpack(imported, free, IGNORED))
                         .arguments()[0]
         );
         assertEquals(List.of(), FileTree.children(imported));
@@ -418,7 +453,8 @@ class ServerArchiveTest {
         }
         zip(files);
         assertRefused(
-                "error.import.space", () -> ServerArchive.read(target)
+                "error.import.space",
+                () -> ServerArchive.read(target)
                         .unpack(imported, ServerArchive.FREE_RESERVE + 1024 * 1024, IGNORED)
         );
     }
