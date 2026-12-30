@@ -1,6 +1,5 @@
 package io.github.justedlev.spawnhelm.ui;
 
-import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.files.Eula;
 import io.github.justedlev.spawnhelm.files.FolderOpener;
 import io.github.justedlev.spawnhelm.files.NewProfile;
@@ -9,7 +8,6 @@ import io.github.justedlev.spawnhelm.model.ServerProfile;
 import io.github.justedlev.spawnhelm.model.Theme;
 import io.github.justedlev.spawnhelm.server.Server;
 import io.github.justedlev.spawnhelm.server.ServerPorts;
-import io.github.justedlev.spawnhelm.server.ServerStart;
 import io.github.justedlev.spawnhelm.server.ServerState;
 import io.github.palexdev.materialfx.controls.MFXButton;
 import io.github.palexdev.mfxresources.fonts.MFXFontIcon;
@@ -46,11 +44,9 @@ import javafx.util.Duration;
 
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -67,14 +63,6 @@ public class MainController {
     // Server threads update their own state; the window reads it at a fixed rate, however much a server logs.
     private final Timeline refresh = new Timeline(new KeyFrame(Duration.millis(200), event -> refresh()));
     private final ExitSteps exit;
-    /**
-     * Servers that the user has started, until they are launched or the start has failed.
-     */
-    private final Set<Server> starting = new HashSet<>();
-    /**
-     * Servers whose port is being compared before they restart.
-     */
-    private final Set<Server> restarting = new HashSet<>();
     private List<ServerState> shownStates = List.of();
     private List<Boolean> shownBackupProblems = List.of();
     /**
@@ -83,6 +71,7 @@ public class MainController {
     private Server shown;
     private boolean reloading;
     private UnsavedChanges unsavedChanges;
+    private StartSteps starts;
     private TextEditing editing;
     private Shortcuts shortcuts;
     /**
@@ -248,11 +237,11 @@ public class MainController {
         shortcuts = new Shortcuts(appMenu.getItems(), context.shortcuts());
         rules = Map.of(
                 startItem,
-                server -> isIdle(server) && !exit.accepted() && !isStarting(server),
+                server -> isIdle(server) && !exit.accepted() && !starts.isStarting(server),
                 stopItem,
-                MainController::canStop,
+                server -> server.process().state().canStop(),
                 restartItem,
-                MainController::canStop,
+                server -> server.process().state().canStop(),
                 killItem,
                 server -> server.process().state() == ServerState.STOPPING,
                 backupItem,
@@ -302,6 +291,17 @@ public class MainController {
                             onEnd.accept(!settingsController.canSave());
                         }
                 )
+        );
+        starts = new StartSteps(
+                context.manager(),
+                context.background(),
+                texts,
+                unsavedChanges,
+                context.dialogs()::confirm,
+                () -> context.dialogs().acceptEula(() -> context.openDocument().accept(Eula.URL)),
+                context.dialogs()::error,
+                this::refresh,
+                this::showStarted
         );
         settingsController.onSaved(this::refreshProfile);
         propertiesController.onLoaded(overviewController::showProperties);
@@ -489,48 +489,14 @@ public class MainController {
 
     @FXML
     void start() {
-        Server server = selected();
-        if (!starting.add(server)) {
-            return;
-        }
-        refresh();
-        // The server must not start with the settings from before.
-        unsavedChanges.afterSaving(() -> prepareStart(server), () -> finishStart(server, null));
+        starts.start(selected());
     }
 
-    private void prepareStart(Server server) {
-        context.background().run(
-                () -> ServerStart.prepare(server, context.manager().servers()),
-                start -> confirmStart(server, start),
-                error -> finishStart(server, error)
-        );
-    }
-
-    /**
-     * Asks everything on this thread, and then launches in the background.
-     */
-    private void confirmStart(Server server, ServerStart start) {
-        // The user can exit or remove the server while its files are read.
-        if (context.manager().closing() || !context.manager().servers().contains(server)
-                || !confirmPort(server, start.conflict(), "port.start")
-                || start.needsEula() && !context.dialogs().acceptEula(() -> context.openDocument().accept(Eula.URL))) {
-            finishStart(server, null);
-            return;
+    private void showStarted(Server server) {
+        // The user may look at something else by now.
+        if (server == shown) {
+            openTab(consoleTab);
         }
-        context.background().run(
-                () -> {
-                    start.launch();
-                    return null;
-                },
-                done -> {
-                    // The user may look at something else by now.
-                    if (server == shown) {
-                        openTab(consoleTab);
-                    }
-                    finishStart(server, null);
-                },
-                error -> finishStart(server, error)
-        );
     }
 
     /**
@@ -541,20 +507,7 @@ public class MainController {
     }
 
     boolean isStarting(Server server) {
-        return starting.contains(server);
-    }
-
-    /**
-     * @param error the failure, or null after a success or if the user has decided against the start
-     */
-    private void finishStart(Server server, Throwable error) {
-        starting.remove(server);
-        refresh();
-        // The user has agreed to exit, so this refusal is no news, and its message would only delay the exit.
-        boolean closing = error instanceof UserException problem && problem.key().equals("error.closing");
-        if (error != null && !closing) {
-            context.dialogs().error(error);
-        }
+        return starts.isStarting(server);
     }
 
     @FXML
@@ -565,31 +518,7 @@ public class MainController {
 
     @FXML
     void restart() {
-        Server server = selected();
-        if (!restarting.add(server)) {
-            return;
-        }
-        // The server must not start with the settings from before.
-        unsavedChanges.afterSaving(() -> prepareRestart(server), () -> restarting.remove(server));
-    }
-
-    private void prepareRestart(Server server) {
-        // Asked before stopping, so the server keeps running if the user cancels.
-        context.background().run(
-                () -> ServerPorts.findConflict(server, context.manager().servers()),
-                conflict -> {
-                    // It can stop while the file is read or the question is open. That must not become a restart.
-                    if (canStop(server) && confirmPort(server, conflict, "port.restart") && canStop(server)) {
-                        server.restart();
-                    }
-                    restarting.remove(server);
-                    refresh();
-                },
-                error -> {
-                    restarting.remove(server);
-                    context.dialogs().error(error);
-                }
-        );
+        starts.restart(selected());
     }
 
     @FXML
@@ -860,23 +789,6 @@ public class MainController {
     }
 
     /**
-     * Asks before a start that is likely to fail. It may still work: some programs do not use server.properties.
-     */
-    private boolean confirmPort(Server server, Optional<ServerPorts.Conflict> found, String action) {
-        return found
-                .map(conflict -> context.dialogs().confirm(
-                        texts.get(
-                                "port.confirm",
-                                conflict.server().profile().name(),
-                                conflict.port(),
-                                server.profile().name()
-                        ),
-                        texts.get(action)
-                ))
-                .orElse(true);
-    }
-
-    /**
      * Adds a server that was just created, and gives it a port of its own.
      */
     private void add(ServerProfile profile) {
@@ -951,11 +863,6 @@ public class MainController {
 
     private boolean isPossible(MenuItem item, Server server) {
         return rules.getOrDefault(item, any -> true).test(server);
-    }
-
-    private static boolean canStop(Server server) {
-        ServerState state = server.process().state();
-        return state == ServerState.STARTING || state == ServerState.RUNNING;
     }
 
     private static boolean isIdle(Server server) {
@@ -1148,12 +1055,12 @@ public class MainController {
         ServerState state = server.process().state();
         stateLabel.setText(texts.get("state." + state));
         stateLabel.getStyleClass().setAll("label", "pill", ServerCell.styleClass(state));
-        boolean canStop = canStop(server);
+        boolean canStop = state.canStop();
         setShown(startButton, !state.isActive());
         setShown(stopButton, canStop);
         setShown(restartButton, canStop);
         setShown(killButton, state == ServerState.STOPPING);
-        startButton.setDisable(exit.accepted() || isStarting(server) || server.isBusy());
+        startButton.setDisable(exit.accepted() || starts.isStarting(server) || server.isBusy());
         consoleController.refresh();
         settingsController.refresh();
         backupsController.refreshState();

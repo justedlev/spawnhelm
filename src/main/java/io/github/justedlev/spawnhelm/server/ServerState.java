@@ -10,4 +10,11 @@ public enum ServerState {
     public boolean isActive() {
         return this == STARTING || this == RUNNING || this == STOPPING;
     }
+
+    /**
+     * Whether the server can be asked to stop, which a restart begins with.
+     */
+    public boolean canStop() {
+        return this == STARTING || this == RUNNING;
+    }
 }
