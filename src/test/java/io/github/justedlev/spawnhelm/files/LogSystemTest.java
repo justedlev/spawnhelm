@@ -303,10 +303,7 @@ class LogSystemTest {
         IOException error = new IOException("HTTP 503: " + MARKER, new NullPointerException(MARKER));
         error.addSuppressed(new IOException(
                 "CreateProcess error=2, " + MARKER,
-                new UncheckedIOException(
-                        MARKER,
-                        new NoSuchFileException(MARKER, MARKER, MARKER)
-                )
+                new UncheckedIOException(MARKER, new NoSuchFileException(MARKER, MARKER, MARKER))
         ));
         error.addSuppressed(new UserException("error.java.missing", MARKER));
         error.getCause().addSuppressed(error);
@@ -553,10 +550,7 @@ class LogSystemTest {
         write(archive(4, 1), "old");
         startSmall(directory, "logging.total-size-mb=10");
         stop();
-        assertEquals(
-                Set.of(archive(1, 10), archive(1, 9), "latest.log", "test.properties"),
-                names(directory)
-        );
+        assertEquals(Set.of(archive(1, 10), archive(1, 9), "latest.log", "test.properties"), names(directory));
     }
 
     /**

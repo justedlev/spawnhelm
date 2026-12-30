@@ -205,10 +205,7 @@ class ConfigurationTest {
         try (InputStream input = Configuration.class.getResourceAsStream("/spawnhelm.properties")) {
             defaults.load(input);
         }
-        assertEquals(
-                defaults.stringPropertyNames(),
-                SETTINGS.stream().map(Setting::key).collect(Collectors.toSet())
-        );
+        assertEquals(defaults.stringPropertyNames(), SETTINGS.stream().map(Setting::key).collect(Collectors.toSet()));
         assertEquals(SETTINGS.size(), SETTINGS.stream().map(Setting::result).distinct().count());
     }
 

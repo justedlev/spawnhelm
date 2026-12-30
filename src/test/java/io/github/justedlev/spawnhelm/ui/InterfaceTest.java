@@ -698,10 +698,7 @@ class InterfaceTest {
         Path next = home.resolve("next");
         Files.createDirectories(DataFolder.of(next));
         for (String file : List.of("settings.json", "servers.json")) {
-            Files.copy(
-                    DataFolder.of(home).resolve(file),
-                    DataFolder.of(next).resolve(file)
-            );
+            Files.copy(DataFolder.of(home).resolve(file), DataFolder.of(next).resolve(file));
         }
         try (TestWindow window = TestWindow.open(next)) {
             assertTheme(window, Theme.LIGHT);
@@ -839,11 +836,7 @@ class InterfaceTest {
             for (int i = 0; i < 2; i++) {
                 window.await("minRam", TextInputControl.class, field -> field.getText().equals("3000 MB"));
                 window.await("maxRam", TextInputControl.class, field -> field.getText().equals("100000000 MB"));
-                window.await(
-                        "ram",
-                        RangeSlider.class,
-                        slider -> slider.low() == 3000 && slider.high() == 100_000_000
-                );
+                window.await("ram", RangeSlider.class, slider -> slider.low() == 3000 && slider.high() == 100_000_000);
                 window.await("ramHint", Label.class, hint -> hint.getStyleClass().contains("field-error"));
                 assertTrue(window.isDisabled("saveButton"));
                 window.awaitText("status", "");
@@ -893,11 +886,7 @@ class InterfaceTest {
             assertTrue(window.isDisabled("saveButton"));
 
             window.press("highHandle", KeyCode.RIGHT, false);
-            window.await(
-                    "maxRam",
-                    TextInputControl.class,
-                    field -> field.getText().equals(texts.get("unit.gb", "1"))
-            );
+            window.await("maxRam", TextInputControl.class, field -> field.getText().equals(texts.get("unit.gb", "1")));
             window.awaitText("status", texts.get("unsaved"));
             window.type("minRam", "600");
             window.await("ram", RangeSlider.class, slider -> slider.low() == 600 && slider.high() == 1024);
@@ -911,11 +900,7 @@ class InterfaceTest {
 
             window.click("saveButton");
             window.awaitText("status", texts.get("properties.saved"));
-            window.await(
-                    "minRam",
-                    TextInputControl.class,
-                    field -> field.getText().equals(texts.get("unit.mb", 600))
-            );
+            window.await("minRam", TextInputControl.class, field -> field.getText().equals(texts.get("unit.mb", 600)));
             assertEquals(600, savedServer().minRamMb());
             assertEquals(900, savedServer().maxRamMb());
         }
@@ -1026,8 +1011,7 @@ class InterfaceTest {
             window.awaitText("status", texts.get("properties.saved"));
             assertEquals(
                     "25570",
-                    PropertiesFile.read(
-                            servers.resolve("First").resolve("server.properties")).get("server-port")
+                    PropertiesFile.read(servers.resolve("First").resolve("server.properties")).get("server-port")
             );
         }
     }
@@ -1092,10 +1076,7 @@ class InterfaceTest {
             }
             case REMOVE -> {
                 window.fireMenuItem("removeServer");
-                TestWindow.answerMessage(
-                        texts.get("settings.remove.confirm", "First"),
-                        texts.get("settings.remove")
-                );
+                TestWindow.answerMessage(texts.get("settings.remove.confirm", "First"), texts.get("settings.remove"));
             }
             case CREATE -> window.fireMenuItem("createServer");
             case IMPORT_CLIENT -> window.fireMenuItem("importFromClient");
@@ -1104,10 +1085,7 @@ class InterfaceTest {
     }
 
     private static void answerUnsaved(Texts texts, String button) throws Exception {
-        TestWindow.answerMessage(
-                texts.get("unsaved.confirm", "First", texts.get("tab.properties")),
-                texts.get(button)
-        );
+        TestWindow.answerMessage(texts.get("unsaved.confirm", "First", texts.get("tab.properties")), texts.get(button));
     }
 
     /**
@@ -1553,10 +1531,7 @@ class InterfaceTest {
             );
             window.awaitText("status", texts.get("unsaved"));
             finish.countDown();
-            TestWindow.awaitTrue(
-                    "The work has not ended",
-                    () -> runNothing(background).state() != Future.State.FAILED
-            );
+            TestWindow.awaitTrue("The work has not ended", () -> runNothing(background).state() != Future.State.FAILED);
 
             window.stopApplication();
             // Does not wait, because the message appears at once.
@@ -2053,13 +2028,7 @@ class InterfaceTest {
         }
     }
 
-    private static void assertItemColor(
-            String id,
-            boolean selected,
-            boolean available,
-            Theme theme,
-            String expected
-    ) {
+    private static void assertItemColor(String id, boolean selected, boolean available, Theme theme, String expected) {
         Node node = shownItem(item -> id.equals(item.getId()));
         node.pseudoClassStateChanged(PseudoClass.getPseudoClass("focused"), selected);
         node.getScene().getRoot().applyCss();
@@ -2233,10 +2202,7 @@ class InterfaceTest {
 
             both.forEach(server -> server.process().stop());
             for (Server server : both) {
-                TestWindow.awaitTrue(
-                        "The server does not stop",
-                        () -> server.process().state() == ServerState.STOPPED
-                );
+                TestWindow.awaitTrue("The server does not stop", () -> server.process().state() == ServerState.STOPPED);
             }
             for (String action : List.of("start", "removeServer", "deleteServer")) {
                 keepEditing(window, action, texts);
@@ -2446,10 +2412,7 @@ class InterfaceTest {
         Path next = home.resolve("next");
         Files.createDirectories(DataFolder.of(next));
         for (String file : List.of("settings.json", "servers.json")) {
-            Files.copy(
-                    DataFolder.of(home).resolve(file),
-                    DataFolder.of(next).resolve(file)
-            );
+            Files.copy(DataFolder.of(home).resolve(file), DataFolder.of(next).resolve(file));
         }
         return next;
     }
@@ -2660,11 +2623,7 @@ class InterfaceTest {
                 Thread.sleep(200);
                 assertEquals(
                         top,
-                        window.read(
-                                "serverList",
-                                ListView.class,
-                                list -> flow(list).getVisibleCell(12).getLayoutY()
-                        ),
+                        window.read("serverList", ListView.class, list -> flow(list).getVisibleCell(12).getLayoutY()),
                         1,
                         "step " + i
                 );
@@ -3522,10 +3481,7 @@ class InterfaceTest {
             );
             window.click("playersButton");
             awaitScrolled(window);
-            assertFitIntoWindow(
-                    window,
-                    Stream.concat(Stream.of("playersCount"), buttons.stream()).toList()
-            );
+            assertFitIntoWindow(window, Stream.concat(Stream.of("playersCount"), buttons.stream()).toList());
         }
     }
 
@@ -3562,11 +3518,7 @@ class InterfaceTest {
     private static void assertSelected(TestWindow window, String line) throws Exception {
         assertEquals(
                 line,
-                window.read(
-                        "lines",
-                        ListView.class,
-                        list -> list.getSelectionModel().getSelectedItem().toString()
-                )
+                window.read("lines", ListView.class, list -> list.getSelectionModel().getSelectedItem().toString())
         );
     }
 
@@ -4312,8 +4264,7 @@ class InterfaceTest {
             // The choice is not remembered.
             Files.writeString(level, "current");
             openRestoreDialog(window);
-            assertTrue(TestWindow.onInterface(
-                    () -> ((RadioButton) dialog().lookup("#keepCurrentWorld")).isSelected()));
+            assertTrue(TestWindow.onInterface(() -> ((RadioButton) dialog().lookup("#keepCurrentWorld")).isSelected()));
             TestWindow.answer(title, restore);
             window.awaitText("status", texts.get("backups.restored"));
             assertEquals("old", Files.readString(level));
@@ -4436,10 +4387,7 @@ class InterfaceTest {
             Files.writeString(file, "damaged");
             openImport(window, file);
             TestWindow.awaitDialog(texts.get("error.title"), texts.get("action.close"));
-            assertEquals(
-                    texts.get("error.import.unknown"),
-                    TestWindow.onInterface(() -> dialog().getContentText())
-            );
+            assertEquals(texts.get("error.import.unknown"), TestWindow.onInterface(() -> dialog().getContentText()));
             TestWindow.answer(texts.get("error.title"), texts.get("action.close"));
         }
     }
@@ -4609,11 +4557,7 @@ class InterfaceTest {
     }
 
     private static void assertTab(TestWindow window, String tab, String server) throws Exception {
-        window.await(
-                "tabs",
-                TabPane.class,
-                pane -> tab.equals(pane.getSelectionModel().getSelectedItem().getId())
-        );
+        window.await("tabs", TabPane.class, pane -> tab.equals(pane.getSelectionModel().getSelectedItem().getId()));
         assertFalse(window.isShown("overview"));
         window.awaitText("serverName", server);
     }

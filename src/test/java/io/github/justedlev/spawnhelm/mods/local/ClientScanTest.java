@@ -341,10 +341,7 @@ class ClientScanTest {
     void ignoresInvalidFoldersInTheEnvironment() {
         assertEquals(
                 List.of(),
-                ClientFolder.suggestions(
-                        directory.resolve("nobody"),
-                        Map.of("APPDATA", "\0", "XDG_DATA_HOME", " ")
-                )
+                ClientFolder.suggestions(directory.resolve("nobody"), Map.of("APPDATA", "\0", "XDG_DATA_HOME", " "))
         );
     }
 
@@ -416,10 +413,7 @@ class ClientScanTest {
         fabric(serverMods, "a", BOTH);
         assertEquals(
                 "error.mods.same-folder",
-                assertThrows(
-                        UserException.class,
-                        () -> ClientScan.of(profile.directoryPath(), profile)
-                ).key()
+                assertThrows(UserException.class, () -> ClientScan.of(profile.directoryPath(), profile)).key()
         );
     }
 

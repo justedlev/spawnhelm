@@ -92,8 +92,7 @@ public class SpawnhelmApplication extends Application {
         TitleBars.extend(stage);
         // Still shown in the task bar.
         stage.setTitle("Spawnhelm");
-        stage.getIcons().add(new Image(Objects.requireNonNull(
-                getClass().getResourceAsStream("/gui/assets/icon.png"))));
+        stage.getIcons().add(new Image(Objects.requireNonNull(getClass().getResourceAsStream("/gui/assets/icon.png"))));
         stage.setMinWidth(980);
         stage.setMinHeight(600);
         stage.setOnCloseRequest(event -> {

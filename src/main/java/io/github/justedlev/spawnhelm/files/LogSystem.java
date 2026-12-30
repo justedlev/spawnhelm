@@ -61,12 +61,7 @@ public final class LogSystem {
         encoder.setCharset(StandardCharsets.UTF_8);
         encoder.start();
 
-        LogArchives archives = new LogArchives(
-                directory,
-                maxFileSize,
-                settings.historyDays(),
-                settings.totalSize()
-        );
+        LogArchives archives = new LogArchives(directory, maxFileSize, settings.historyDays(), settings.totalSize());
         RollingFileAppender<ILoggingEvent> file = new RollingFileAppender<>();
         file.setContext(context);
         file.setName("file");

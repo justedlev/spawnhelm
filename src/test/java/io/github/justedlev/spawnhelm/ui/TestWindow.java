@@ -165,10 +165,7 @@ final class TestWindow implements AutoCloseable {
     }
 
     void awaitProperty(String key, String expected) throws Exception {
-        awaitTrue(
-                key + " is not " + expected,
-                () -> property(key).anyMatch(field -> field.getText().equals(expected))
-        );
+        awaitTrue(key + " is not " + expected, () -> property(key).anyMatch(field -> field.getText().equals(expected)));
     }
 
     /**

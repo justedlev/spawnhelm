@@ -215,13 +215,7 @@ class ServerArchiveTest {
         for (Path inside : List.of(server.resolve("a.zip"), server.resolve("world/a.zip"))) {
             assertRefused(
                     "error.export.link-loop",
-                    () -> ServerArchive.write(
-                            profile,
-                            BackupSchedule.OFF,
-                            NOTHING_ELSE,
-                            inside,
-                            IGNORED
-                    )
+                    () -> ServerArchive.write(profile, BackupSchedule.OFF, NOTHING_ELSE, inside, IGNORED)
             );
             assertFalse(Files.exists(inside));
         }
@@ -260,10 +254,7 @@ class ServerArchiveTest {
         assertRefused("error.export.link-broken", () -> export(new Parts(true, false)));
         link(server.resolve("around"), server);
         assertRefused("error.export.link-loop", () -> export(NOTHING_ELSE));
-        assertRefused(
-                "error.export.link-loop",
-                () -> ServerArchive.measure(server, NOTHING_ELSE, IGNORED)
-        );
+        assertRefused("error.export.link-loop", () -> ServerArchive.measure(server, NOTHING_ELSE, IGNORED));
         assertEquals(List.of(), FileTree.children(exports));
     }
 
@@ -376,14 +367,7 @@ class ServerArchiveTest {
 
     private void assertUnsafe(String name) throws Exception {
         Set<String> before = contents(temporary).keySet();
-        zip(orderedMap(
-                ServerArchive.SETTINGS,
-                SETTINGS,
-                "server/server.jar",
-                "jar",
-                name,
-                "evil"
-        ));
+        zip(orderedMap(ServerArchive.SETTINGS, SETTINGS, "server/server.jar", "jar", name, "evil"));
         assertRefused("error.import.unsafe", () -> ServerArchive.read(target).unpack(imported, IGNORED));
         Set<String> after = contents(temporary).keySet();
         after.removeAll(before);

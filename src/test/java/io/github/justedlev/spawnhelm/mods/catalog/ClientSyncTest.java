@@ -231,10 +231,7 @@ class ClientSyncTest {
         Path files = Files.createDirectory(directory.resolve("forge"));
         serverMods = Files.createDirectory(files.resolve("mods"));
         ServerManager manager = new ServerManager(AppStorage.inHome(directory), Configuration.defaults().servers());
-        server = manager.add(ServerProfile.create(
-                title,
-                ModTargetTest.forge(files, version)
-        ));
+        server = manager.add(ServerProfile.create(title, ModTargetTest.forge(files, version)));
         modrinth.version("a1", "A").with("loaders", List.of(loader)).needs("required", "B", null);
         modrinth.version("b1", "B").with("loaders", List.of(loader)).with("environment", "client_only");
         modrinth.version("b2", "B").with("environment", "client_only");
@@ -316,10 +313,7 @@ class ClientSyncTest {
         Path files = Files.createDirectory(directory.resolve("quilt"));
         serverMods = Files.createDirectory(files.resolve("mods"));
         ServerManager manager = new ServerManager(AppStorage.inHome(directory), Configuration.defaults().servers());
-        server = manager.add(ServerProfile.create(
-                "Quilt",
-                ModTargetTest.quilt(files, "1.21.1")
-        ));
+        server = manager.add(ServerProfile.create("Quilt", ModTargetTest.quilt(files, "1.21.1")));
     }
 
     @Test

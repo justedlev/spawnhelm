@@ -120,10 +120,7 @@ class PlayerAddressTest {
         InetAddress scoped = Inet6Address.getByAddress(null, ip("fd00::5").getAddress(), 3);
         assertEquals(
                 "fd00:0:0:0:0:0:0:5",
-                PlayerAddress.of(
-                        new ServerAddress("", 25565),
-                        List.of(new Address("LAN", scoped))
-                ).getFirst().text()
+                PlayerAddress.of(new ServerAddress("", 25565), List.of(new Address("LAN", scoped))).getFirst().text()
         );
     }
 
@@ -182,11 +179,7 @@ class PlayerAddressTest {
     void usesIpv6OnlyWithoutIpv4() {
         assertEquals(
                 List.of("10.0.0.7", "fd00:0:0:0:0:0:0:5"),
-                sorted(
-                        null,
-                        adapter("eth0", "fe80::5", "fd00::5", "fd00::6"),
-                        adapter("eth1", "fd00::7", "10.0.0.7")
-                )
+                sorted(null, adapter("eth0", "fe80::5", "fd00::5", "fd00::6"), adapter("eth1", "fd00::7", "10.0.0.7"))
         );
     }
 

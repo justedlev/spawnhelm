@@ -164,10 +164,7 @@ class ClientImportTest {
     }
 
     private String refusal(ClientImport work) {
-        return assertThrows(
-                UserException.class,
-                () -> work.create(manager, "Survival", target, new Steps())
-        ).key();
+        return assertThrows(UserException.class, () -> work.create(manager, "Survival", target, new Steps())).key();
     }
 
     @Test
@@ -287,10 +284,7 @@ class ClientImportTest {
                 Files.writeString(client.resolve("saves/World/region/r.0.0.mca"), "more blocks");
             }
         };
-        UserException error = assertThrows(
-                UserException.class,
-                () -> work.create(manager, "Survival", target, steps)
-        );
+        UserException error = assertThrows(UserException.class, () -> work.create(manager, "Survival", target, steps));
         assertEquals("error.world.changed", error.key());
         assertNothingCreated();
     }

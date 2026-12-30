@@ -24,12 +24,7 @@ class ChartLinesTest {
     }
 
     private static List<List<ChartLines.Position>> lines(List<UsageHistory.Point> points, long from, long step) {
-        return ChartLines.of(
-                points,
-                point -> point.players().stream().asDoubleStream().findFirst(),
-                from,
-                step
-        );
+        return ChartLines.of(points, point -> point.players().stream().asDoubleStream().findFirst(), from, step);
     }
 
     @Test

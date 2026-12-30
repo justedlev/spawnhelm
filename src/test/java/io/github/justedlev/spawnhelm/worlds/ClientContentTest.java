@@ -220,10 +220,7 @@ class ClientContentTest {
         Path world = TestWorlds.write(saves.resolve("World"), Map.of());
         assertFalse(WorldLock.isOpen(world));
         Path file = world.resolve("session.lock");
-        try (
-                FileChannel channel = FileChannel.open(file, StandardOpenOption.WRITE);
-                FileLock lock = channel.lock()
-        ) {
+        try (FileChannel channel = FileChannel.open(file, StandardOpenOption.WRITE); FileLock lock = channel.lock()) {
             assertTrue(WorldLock.isOpen(world));
             assertTrue(WorldLock.isOpen(world));
             assertTrue(lock.isValid());

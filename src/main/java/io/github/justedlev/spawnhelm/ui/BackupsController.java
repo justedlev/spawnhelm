@@ -440,10 +440,7 @@ public class BackupsController {
                         run(
                                 target,
                                 "backups.restoring",
-                                unchanged(
-                                        target,
-                                        () -> WorldBackup.restoreAndDeleteCurrent(target, backup.file())
-                                ),
+                                unchanged(target, () -> WorldBackup.restoreAndDeleteCurrent(target, backup.file())),
                                 left -> texts.get(left.isEmpty() ? "backups.overwritten" : "backups.overwritten.partly"),
                                 left -> {
                                     if (!left.isEmpty()) {

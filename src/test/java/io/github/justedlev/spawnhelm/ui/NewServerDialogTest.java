@@ -303,10 +303,7 @@ class NewServerDialogTest {
     void showsFailedQuiltInstallation(String language) throws Exception {
         Texts texts = new Texts(language);
         createQuilt(texts, Behavior.FAIL);
-        String message = texts.get(
-                "error.install.failed",
-                "Installing libraries\njava.io.IOException: Read timed out"
-        );
+        String message = texts.get("error.install.failed", "Installing libraries\njava.io.IOException: Read timed out");
         TestWindow.awaitTrue("The error is not shown", () -> hasLabel(message::equals));
         assertNull(dialog.getResult());
         assertEquals(List.of(), folders());

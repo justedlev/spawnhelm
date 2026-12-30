@@ -35,10 +35,7 @@ class ForgeFilesTest {
     void findsArgumentFilesOfBothSystems(String version) throws Exception {
         install(directory, version);
         for (String script : ForgeFiles.RUN_SCRIPTS) {
-            assertEquals(
-                    "libraries/" + version + "/unix_args.txt",
-                    ForgeFiles.argumentFile(directory, script, false)
-            );
+            assertEquals("libraries/" + version + "/unix_args.txt", ForgeFiles.argumentFile(directory, script, false));
             assertEquals("libraries/" + version + "/win_args.txt", ForgeFiles.argumentFile(directory, script, true));
         }
     }
@@ -64,10 +61,7 @@ class ForgeFilesTest {
                 "#java @libraries/" + FORGE + "/unix_args.txt\n"
                         + "/opt/java -Xmx9G @\"libraries/" + NEOFORGE + "/unix_args.txt\" nogui # caf\u00E9\n"
         );
-        assertEquals(
-                "libraries/" + NEOFORGE + "/unix_args.txt",
-                ForgeFiles.argumentFile(directory, "run.sh", false)
-        );
+        assertEquals("libraries/" + NEOFORGE + "/unix_args.txt", ForgeFiles.argumentFile(directory, "run.sh", false));
         Files.writeString(
                 directory.resolve("run.bat"),
                 "@REM java @libraries/" + FORGE + "/win_args.txt\r\n"
@@ -81,10 +75,7 @@ class ForgeFilesTest {
         install(directory, NEOFORGE);
         for (String script : ForgeFiles.RUN_SCRIPTS) {
             StartScript.write(profile("run.sh", "", ""), directory.resolve(script));
-            assertEquals(
-                    "libraries/" + NEOFORGE + "/unix_args.txt",
-                    ForgeFiles.argumentFile(directory, script, false)
-            );
+            assertEquals("libraries/" + NEOFORGE + "/unix_args.txt", ForgeFiles.argumentFile(directory, script, false));
         }
     }
 

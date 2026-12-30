@@ -79,16 +79,10 @@ class SafeFilesTest {
         SafeFiles.Replacement unsupported = (temporary, target) -> {
             throw new AtomicMoveNotSupportedException(temporary.toString(), target.toString(), "not supported");
         };
-        assertThrows(
-                AtomicMoveNotSupportedException.class,
-                () -> SafeFiles.write(file, bytes("new"), unsupported)
-        );
+        assertThrows(AtomicMoveNotSupportedException.class, () -> SafeFiles.write(file, bytes("new"), unsupported));
         assertEquals("old", Files.readString(file));
         Path missing = directory.resolve("settings.json");
-        assertThrows(
-                AtomicMoveNotSupportedException.class,
-                () -> SafeFiles.write(missing, bytes("new"), unsupported)
-        );
+        assertThrows(AtomicMoveNotSupportedException.class, () -> SafeFiles.write(missing, bytes("new"), unsupported));
         assertEquals(List.of("servers.json"), files());
     }
 

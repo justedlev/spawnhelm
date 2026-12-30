@@ -96,14 +96,7 @@ class ServerTransferTest {
     }
 
     private Server importServer(int ramLimit, TransferProgress progress) throws Exception {
-        return ServerTransfer.importFrom(
-                ServerArchive.read(file),
-                manager,
-                "Second",
-                target,
-                ramLimit,
-                progress
-        );
+        return ServerTransfer.importFrom(ServerArchive.read(file), manager, "Second", target, ramLimit, progress);
     }
 
     private Map<String, String> properties() throws IOException {
@@ -184,10 +177,7 @@ class ServerTransferTest {
     }
 
     private void setProperty(String key, String value) throws IOException {
-        PropertiesFile.update(
-                original.profile().directoryPath().resolve("server.properties"),
-                Map.of(key, value)
-        );
+        PropertiesFile.update(original.profile().directoryPath().resolve("server.properties"), Map.of(key, value));
     }
 
     @Test

@@ -76,10 +76,7 @@ public final class TestMods {
     static Path fabricServer(Path directory, String minecraft) throws IOException {
         return write(
                 directory.resolve("server.jar"),
-                jar(Map.of(
-                        "install.properties",
-                        "fabric-loader-version=0.15.11\ngame-version=" + minecraft
-                ))
+                jar(Map.of("install.properties", "fabric-loader-version=0.15.11\ngame-version=" + minecraft))
         );
     }
 

@@ -42,13 +42,7 @@ final class ThirdParty {
             "org.openjfx",
             new Component("JavaFX", GPL, "https://openjfx.io/", null, List.of()),
             "io.github.palexdev",
-            new Component(
-                    "MaterialFX",
-                    "GNU LGPL 3.0",
-                    "https://github.com/palexdev/MaterialFX",
-                    null,
-                    List.of()
-            ),
+            new Component("MaterialFX", "GNU LGPL 3.0", "https://github.com/palexdev/MaterialFX", null, List.of()),
             "com.fasterxml.jackson.dataformat",
             new Component(
                     "Jackson TOML",
@@ -58,13 +52,7 @@ final class ThirdParty {
                     List.of()
             ),
             "com.fasterxml.jackson.core",
-            new Component(
-                    "Jackson",
-                    APACHE,
-                    "https://github.com/FasterXML/jackson",
-                    null,
-                    List.of()
-            ),
+            new Component("Jackson", APACHE, "https://github.com/FasterXML/jackson", null, List.of()),
             "com.github.oshi",
             new Component("OSHI", MIT, "https://github.com/oshi/oshi", null, List.of()),
             "net.java.dev.jna",
@@ -76,35 +64,17 @@ final class ThirdParty {
                     List.of()
             ),
             "ch.qos.logback",
-            new Component(
-                    "Logback",
-                    "Eclipse Public License 2.0",
-                    "https://logback.qos.ch/",
-                    null,
-                    List.of()
-            ),
+            new Component("Logback", "Eclipse Public License 2.0", "https://logback.qos.ch/", null, List.of()),
             "org.slf4j",
             new Component("SLF4J", MIT, "https://www.slf4j.org/", null, List.of()),
             "io.vavr",
             new Component("Vavr", APACHE, "https://github.com/vavr-io/vavr", null, List.of()),
             "org.jspecify",
-            new Component(
-                    "JSpecify",
-                    APACHE,
-                    "https://github.com/jspecify/jspecify",
-                    null,
-                    List.of()
-            )
+            new Component("JSpecify", APACHE, "https://github.com/jspecify/jspecify", null, List.of())
     );
 
     private static final List<Component> OTHER = List.of(
-            new Component(
-                    "Font Awesome Free",
-                    FONT,
-                    "https://fontawesome.com/",
-                    "third-party.icons",
-                    List.of()
-            ),
+            new Component("Font Awesome Free", FONT, "https://fontawesome.com/", "third-party.icons", List.of()),
             new Component(
                     "Open Sans",
                     APACHE,

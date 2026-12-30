@@ -227,8 +227,8 @@ return new Loaded(
 );
 ```
 
-IntelliJ IDEA does this only for lines that are too long. If a list is already wrapped, it keeps several arguments on
-one line, so split them yourself.
+If they fit, they stay on one line. IntelliJ IDEA only wraps lines that are too long. It does not correct a list that is
+already wrapped: neither if it would fit on one line, nor if it has several arguments on one line. Correct it yourself.
 
 Javadoc comments always have several lines, also for a single sentence. Imports never use wildcards. Their order is all
 others, then `java` and `javax`, then static ones, with a blank line between these groups.

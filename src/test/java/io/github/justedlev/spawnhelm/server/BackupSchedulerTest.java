@@ -557,10 +557,7 @@ class BackupSchedulerTest {
 
     @Test
     void savesTheScheduleNextToTheServers() throws Exception {
-        assertEquals(
-                SCHEDULE,
-                loadManager().servers().get(0).automaticBackups().schedule()
-        );
+        assertEquals(SCHEDULE, loadManager().servers().get(0).automaticBackups().schedule());
 
         // Data from a version without automatic backups.
         Files.delete(DataFolder.of(home).resolve("backups.json"));
@@ -572,10 +569,7 @@ class BackupSchedulerTest {
                 DataFolder.of(home).resolve("backups.json"),
                 "{\"" + server.profile().id() + "\": {\"intervalHours\": 5}, \"removed\": {\"new\": true}}"
         );
-        assertEquals(
-                new BackupSchedule(5, 10),
-                loadManager().servers().get(0).automaticBackups().schedule()
-        );
+        assertEquals(new BackupSchedule(5, 10), loadManager().servers().get(0).automaticBackups().schedule());
 
         // Starting with empty settings would overwrite the saved ones.
         Files.writeString(DataFolder.of(home).resolve("backups.json"), "{");
@@ -636,12 +630,7 @@ class BackupSchedulerTest {
         clock.now = at("2026-01-02T04:00");
         manager.updateBackups(
                 server,
-                BackupSchedule.weekly(
-                        Set.of(DayOfWeek.MONDAY, DayOfWeek.FRIDAY),
-                        LocalTime.of(4, 0),
-                        10,
-                        clock.now
-                )
+                BackupSchedule.weekly(Set.of(DayOfWeek.MONDAY, DayOfWeek.FRIDAY), LocalTime.of(4, 0), 10, clock.now)
         );
         start();
         for (int hour = 0; hour < 14 * 24; hour++) {

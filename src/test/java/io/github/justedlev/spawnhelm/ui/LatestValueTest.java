@@ -38,10 +38,7 @@ class LatestValueTest {
      * Stands in for the JavaFX thread, which the tests do not start.
      */
     private final BlockingQueue<Runnable> interfaceThread = new LinkedBlockingQueue<>();
-    private final Background background = new Background(
-            new Workers(),
-            interfaceThread::add
-    );
+    private final Background background = new Background(new Workers(), interfaceThread::add);
     private final AtomicInteger readings = new AtomicInteger();
     private Server first;
     private Server second;

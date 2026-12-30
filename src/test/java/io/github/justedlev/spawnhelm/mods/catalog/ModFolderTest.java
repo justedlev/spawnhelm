@@ -144,10 +144,7 @@ class ModFolderTest {
         Files.writeString(mods.resolve("a.jar"), "changed by the user");
         assertEquals(
                 "error.catalog.changed",
-                assertThrows(
-                        UserException.class,
-                        () -> folder.change(entries, List.of(), null)
-                ).key()
+                assertThrows(UserException.class, () -> folder.change(entries, List.of(), null)).key()
         );
         assertEquals("changed by the user", Files.readString(mods.resolve("a.jar")));
     }

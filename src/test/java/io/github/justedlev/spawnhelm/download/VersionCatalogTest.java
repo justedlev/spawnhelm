@@ -204,10 +204,7 @@ class VersionCatalogTest {
         VersionCatalog catalog = new VersionCatalog(URI.create(base + "/silent"), Duration.ofMillis(500));
         assertTimeoutPreemptively(
                 LONG,
-                () -> assertEquals(
-                        "error.download.timeout",
-                        assertThrows(UserException.class, catalog::versions).key()
-                )
+                () -> assertEquals("error.download.timeout", assertThrows(UserException.class, catalog::versions).key())
         );
     }
 

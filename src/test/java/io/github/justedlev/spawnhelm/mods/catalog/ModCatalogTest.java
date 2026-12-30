@@ -71,10 +71,7 @@ class ModCatalogTest {
     private static void assertStalls(Executable action) {
         assertTimeoutPreemptively(
                 Duration.ofSeconds(30),
-                () -> assertEquals(
-                        "error.download.timeout",
-                        assertThrows(UserException.class, action).key()
-                )
+                () -> assertEquals("error.download.timeout", assertThrows(UserException.class, action).key())
         );
     }
 

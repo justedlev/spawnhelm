@@ -377,9 +377,6 @@ public class AppStorage {
     }
 
     private void write(String name, Object value) throws IOException {
-        SafeFiles.write(
-                directory.resolve(name),
-                MAPPER.writerWithDefaultPrettyPrinter().writeValueAsBytes(value)
-        );
+        SafeFiles.write(directory.resolve(name), MAPPER.writerWithDefaultPrettyPrinter().writeValueAsBytes(value));
     }
 }

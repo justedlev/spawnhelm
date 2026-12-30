@@ -53,9 +53,7 @@ class TransferDialogTest {
     @TempDir
     Path temporary;
 
-    private final Background background = new Background(
-            new Workers(Workers.LIGHT, new Workers.Limits(1, 1))
-    );
+    private final Background background = new Background(new Workers(Workers.LIGHT, new Workers.Limits(1, 1)));
     private ServerManager manager;
     private Server server;
     private TransferDialog<?> dialog;
@@ -164,10 +162,7 @@ class TransferDialogTest {
         press(ButtonBar.ButtonData.OK_DONE);
         TestWindow.awaitTrue("The dialog is still open", () -> !imported.isShowing());
         assertEquals(List.of(server, imported.getResult()), manager.servers());
-        assertEquals(
-                temporary.resolve("servers/First"),
-                imported.getResult().profile().directoryPath()
-        );
+        assertEquals(temporary.resolve("servers/First"), imported.getResult().profile().directoryPath());
     }
 
     @Test
@@ -354,10 +349,7 @@ class TransferDialogTest {
         CountDownLatch finish = new CountDownLatch(1);
         occupy(finish);
         Background.Task<?> waiting = occupy(finish);
-        ControlledDialog controlled = show(() -> new ControlledDialog(
-                context(new Texts("en")),
-                progress -> "done"
-        ));
+        ControlledDialog controlled = show(() -> new ControlledDialog(context(new Texts("en")), progress -> "done"));
         press(ButtonBar.ButtonData.OK_DONE);
         TestWindow.awaitTrue(
                 "The refusal is not shown",

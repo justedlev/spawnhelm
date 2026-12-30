@@ -142,8 +142,7 @@ public final class Dialogs {
     void style(Dialog<?> dialog) {
         dialog.initOwner(owner);
         TitleBars.extend(dialog);
-        dialog.getDialogPane().getStylesheets().add(
-                Dialogs.class.getResource("/gui/style.css").toExternalForm());
+        dialog.getDialogPane().getStylesheets().add(Dialogs.class.getResource("/gui/style.css").toExternalForm());
         themes.apply((Stage) dialog.getDialogPane().getScene().getWindow());
         dialog.getDialogPane().setMinHeight(Region.USE_PREF_SIZE);
     }

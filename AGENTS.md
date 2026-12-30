@@ -58,8 +58,8 @@ The entry point is `SpawnhelmLauncher`. JavaFX refuses to start `SpawnhelmApplic
   - A chain that does not fit on one line has one operation per line, with the source on the first one. A `Try` chain
     always does, except inside a lambda.
   - Record components that do not fit on one line have one line each, and `) {` has its own line.
-  - Arguments, parameters, and `try` resources that do not fit have one line each, and the closing parenthesis has its
-    own line. IntelliJ IDEA keeps several arguments on one line if the list is already wrapped, so check this yourself.
+  - Arguments, parameters, and `try` resources stay on one line if they fit. Otherwise they have one line each, and the
+    closing parenthesis has its own line. IntelliJ IDEA does not correct lists that are already wrapped, so check them.
   - Javadoc comments always have several lines, also for a single sentence.
   - Imports have no wildcards. Their order is all others, then `java` and `javax`, then static ones, with a blank line
     between these groups.

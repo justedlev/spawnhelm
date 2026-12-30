@@ -183,14 +183,7 @@ public record ServerArchive(Path file, Settings settings, int entries, long size
                         .put("format", FORMAT)
                         .set("server", MAPPER.valueToTree(Settings.of(profile, backups)))));
                 zip.closeEntry();
-                ZipFolders.add(
-                        zip,
-                        folder,
-                        folder,
-                        FILES,
-                        parts.skipped(folder),
-                        new Compression(total, progress)
-                );
+                ZipFolders.add(zip, folder, folder, FILES, parts.skipped(folder), new Compression(total, progress));
             }
             progress.accept(1);
             Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
@@ -204,13 +197,7 @@ public record ServerArchive(Path file, Settings settings, int entries, long size
         if (!Files.isDirectory(folder)) {
             throw new UserException("error.folder.missing", folder);
         }
-        return ZipFolders.check(
-                folder,
-                archives,
-                parts.skipped(folder),
-                "error.export",
-                bytes -> progress.accept(0)
-        );
+        return ZipFolders.check(folder, archives, parts.skipped(folder), "error.export", bytes -> progress.accept(0));
     }
 
     /**
@@ -218,10 +205,7 @@ public record ServerArchive(Path file, Settings settings, int entries, long size
      */
     public static ServerArchive read(Path file) throws IOException, UserException {
         Settings settings;
-        try (
-                ZipInputStream zip = new ZipInputStream(
-                        new BufferedInputStream(Files.newInputStream(file), BUFFER))
-        ) {
+        try (ZipInputStream zip = new ZipInputStream(new BufferedInputStream(Files.newInputStream(file), BUFFER))) {
             if (!isSettings(zip.getNextEntry())) {
                 throw new UserException("error.import.unknown");
             }

@@ -219,10 +219,7 @@ class FilesTest {
     void damagedOrUnsafeArchiveLeavesWorldUntouched() throws Exception {
         write("world/level.dat", "current");
         write("backups/broken.zip", "not a zip");
-        assertThrows(
-                UserException.class,
-                () -> Backups.restore(directory, directory.resolve("backups/broken.zip"))
-        );
+        assertThrows(UserException.class, () -> Backups.restore(directory, directory.resolve("backups/broken.zip")));
         Path unsafe = directory.resolve("backups/unsafe.zip");
         try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(unsafe))) {
             zip.putNextEntry(new ZipEntry("../../evil.txt"));
@@ -277,10 +274,7 @@ class FilesTest {
                 storage.loadSettings()
         );
         // A newer version may have more themes.
-        Files.writeString(
-                DataFolder.of(home).resolve("settings.json"),
-                "{\"language\":\"ru\",\"theme\":\"OCEAN\"}"
-        );
+        Files.writeString(DataFolder.of(home).resolve("settings.json"), "{\"language\":\"ru\",\"theme\":\"OCEAN\"}");
         assertEquals(
                 new AppStorage.Settings("ru", Map.of(), true, Theme.DARK, true, true, true),
                 storage.loadSettings()

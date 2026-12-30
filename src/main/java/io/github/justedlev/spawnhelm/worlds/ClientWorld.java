@@ -224,8 +224,7 @@ public record ClientWorld(
     private static Optional<Loader> loader(String brand) {
         // NeoForge first, because its name contains the one of Forge. Old versions of Forge are called "fml,forge".
         return Stream.of(Loader.NEOFORGE, Loader.FORGE, Loader.QUILT, Loader.FABRIC)
-                .filter(loader -> brand.toLowerCase(Locale.ROOT).contains(
-                        loader.title().toLowerCase(Locale.ROOT)))
+                .filter(loader -> brand.toLowerCase(Locale.ROOT).contains(loader.title().toLowerCase(Locale.ROOT)))
                 .findFirst();
     }
 

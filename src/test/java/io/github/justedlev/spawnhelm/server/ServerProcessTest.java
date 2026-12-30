@@ -244,10 +244,7 @@ class ServerProcessTest {
         server.start();
         awaitState(ServerState.RUNNING);
         server.process().send("ignore saves");
-        assertEquals(
-                "error.backup.save",
-                assertThrows(UserException.class, () -> WorldBackup.create(server)).key()
-        );
+        assertEquals("error.backup.save", assertThrows(UserException.class, () -> WorldBackup.create(server)).key());
         server.process().send("crash");
         awaitState(ServerState.CRASHED);
         assertEquals(1, launches());
@@ -332,10 +329,7 @@ class ServerProcessTest {
     }
 
     private void assertFoliaBackupFails() {
-        assertEquals(
-                "error.backup.folia",
-                assertThrows(UserException.class, () -> WorldBackup.create(server)).key()
-        );
+        assertEquals("error.backup.folia", assertThrows(UserException.class, () -> WorldBackup.create(server)).key());
         assertFalse(server.isBusy());
     }
 

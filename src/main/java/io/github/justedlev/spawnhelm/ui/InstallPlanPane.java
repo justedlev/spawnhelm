@@ -36,10 +36,7 @@ final class InstallPlanPane extends VBox {
             getChildren().add(wrapped(texts.get(notice.key(), notice.arguments().toArray()), "notice"));
         }
         getChildren().add(wrapped(
-                texts.get(
-                        "catalog.confirm.hint",
-                        String.format("%.1f", plan.size() / (1024.0 * 1024.0))
-                ),
+                texts.get("catalog.confirm.hint", String.format("%.1f", plan.size() / (1024.0 * 1024.0))),
                 "muted"
         ));
     }
