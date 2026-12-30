@@ -330,11 +330,16 @@ stopping, and killing only change the state, so they are quick and also possible
 - **Killing.** `ServerProcess.kill` uses the `ProcessHandle`. `Process.destroyForcibly` also closes the input, and waits
   for a command that is being written.
 
-`ServerStart` connects a start with its questions: `prepare` and `launch` run in the background, and `MainController`
-asks about the port and the EULA in between. When a result arrives, the user may have selected another server, removed
-this one, changed the language, or decided to exit. So the window compares the server of the result with the shown one
-before it changes the view, and a controller ignores `refresh` after `dispose`. Errors are always shown, except when a
-start is refused because the application closes: that message would only delay the exit.
+`ServerStart` connects a start with its questions: `prepare` and `launch` run in the background, and `StartSteps` in
+`ui` asks about the port and the EULA in between. `StartSteps` also waits for the saving of a form, checks before a
+restart whether the server still runs, and ignores another click until the start or the question of the restart has
+ended. It gets the questions, the errors, and the refresh of the window as functions, so its tests need no window.
+
+When a result arrives, the user may have selected another server, removed this one, changed the language, or decided to
+exit. So `MainController` compares the server of the result with the shown one before it opens the console, and a
+controller ignores `refresh` after `dispose`. Each window has its own `StartSteps`. After a change of language, the
+steps of the old one go on, with their questions. Errors are always shown, except when a start is refused because the
+application closes: that message would only delay the exit.
 
 Some work with files is still on the JavaFX thread: saving the settings of Spawnhelm, its list of servers with the launch
 settings, which also looks for the file of Java, and the schedules for backups. These small files are in the data folder

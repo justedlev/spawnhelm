@@ -99,6 +99,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -1659,6 +1660,65 @@ class InterfaceTest {
                 TestWindow.awaitNoDialogs();
             }
         }
+    }
+
+    /**
+     * The questions come from the window that was replaced, and the new one does not have to know about them.
+     */
+    @ParameterizedTest
+    @CsvSource(
+            {
+                    "en, ru",
+                    "ru, en"
+            }
+    )
+    void startAndRestartGoOnAfterChangeOfLanguage(String language, String other) throws Exception {
+        Texts texts = new Texts(language);
+        Texts otherTexts = new Texts(other);
+        try (TestWindow window = open(language, "First", "Second")) {
+            startSecond(window, texts);
+            window.selectServer("First");
+            window.awaitText("serverName", "First");
+            Eula.setAccepted(servers.resolve("First"), false);
+            Server first = window.server();
+
+            changeLanguageAfter(window, other, MainController::start);
+            window.click("dashboardButton");
+            TestWindow.answer("Spawnhelm", texts.get("port.start"));
+            TestWindow.answer(texts.get("eula.title"), texts.get("eula.accept"));
+            window.awaitText("stateLabel", otherTexts.get("state.RUNNING"));
+            // Only the old window opens its console.
+            assertTrue(window.isShown("overview"));
+
+            Instant started = first.process().lastStart().orElseThrow();
+            changeLanguageAfter(window, language, MainController::restart);
+            TestWindow.answer("Spawnhelm", otherTexts.get("port.restart"));
+            TestWindow.awaitTrue(
+                    "The server was not restarted",
+                    () -> first.process().state() == ServerState.RUNNING
+                            && !first.process().lastStart().orElseThrow().equals(started)
+            );
+            window.awaitText("stateLabel", texts.get("state.RUNNING"));
+            TestWindow.awaitNoDialogs();
+        }
+    }
+
+    /**
+     * Replaces the window before the result of the action arrives.
+     */
+    private static void changeLanguageAfter(
+            TestWindow window,
+            String language,
+            Consumer<MainController> action
+    ) throws Exception {
+        MainController main = window.main();
+        MenuItem item = window.menuItem(found -> Texts.languages().get(language).equals(found.getText()));
+        TestWindow.onInterface(() -> {
+            action.accept(main);
+            item.fire();
+            return null;
+        });
+        TestWindow.awaitTrue("The window was not replaced", () -> window.main() != main);
     }
 
     @ParameterizedTest
