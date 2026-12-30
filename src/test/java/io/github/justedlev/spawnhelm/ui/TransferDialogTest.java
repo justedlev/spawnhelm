@@ -88,6 +88,7 @@ class TransferDialogTest {
                 defaults.servers(),
                 defaults.folderTimeout(),
                 manager,
+                null,
                 temporary.resolve("servers"),
                 null,
                 null,

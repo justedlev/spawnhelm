@@ -387,8 +387,9 @@ tell them, and servers write each answer to the console and to `logs/latest.log`
 - **Automatic backups have their own thread.** `BackupScheduler` makes one at a time, so at most one is added to the
   heavy work. They never wait for work that a user has begun, and do not take a place from it.
 - **Waiting.** Work above the limit waits in its order. It has not reserved its server and must not look like it is
-  running, so show `work.waiting` until it begins. What the user has agreed to can be outdated by then: `BackupsController`
-  refuses a restore if the server was started meanwhile.
+  running, so show `work.waiting` until it begins. What the user has agreed to can be outdated by then:
+  `ServerBackups.Restore` refuses a restore if the server was started or got another folder meanwhile. It checks this
+  again after the server was reserved, because reserving can wait for a slow drive.
 - **Full queue.** The work fails with `error.background.full`. This takes more than 100 waiting tasks, which users begin
   one by one, so it does not happen in ordinary use. Work never runs on the thread that has submitted it.
 - **No deadlocks.** Work must never wait for other work in `Background`. Begin the next step in the action for the result.
@@ -460,6 +461,18 @@ In tests, `FakeInstaller` imitates the installers.
 
 **Downloads.** All sources and `ModCatalog` share `Downloader`. It stops a download when no data arrives for 30
 seconds. It does not limit the total time, because slow connections are valid. Interrupting the thread cancels the download, and an unfinished file is deleted.
+
+**What the user does with backups.** `ServerBackups` has one method for each action, and `snapshot` returns what the
+window polls as one immutable record. `BackupsController` and `DetailsController` use only this service for backups, so
+the whole workflow can be tested without a window. The service only connects the parts: `WorldBackup` reserves the server
+and coordinates saving, `Backups` works with the files, and `ServerManager` saves the schedules. `ServerRuntime` creates
+it, and the controllers find it in `UiContext`.
+
+The other controllers still work with `Server`, `ServerManager`, and the packages for files directly. Move one workflow
+at a time in the same way, without an interface for each service: the lifecycle of a server and the state that
+`MainController` and `ServerCell` poll, its settings and removal (`SettingsController`), `server.properties`
+(`PropertiesController`), mods (`ModsController`), the other details of the dashboard, and the dialogs that create,
+import, and export servers.
 
 **Backups of a running server.** `WorldBackup` turns automatic saving off, asks the server to save, and waits for its
 confirmation before it copies files. It turns saving on again even if the backup fails. If the server stops while files

@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.justedlev.spawnhelm.UnprotectedApplication;
 import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.files.AppStorage;
+import io.github.justedlev.spawnhelm.files.Backups;
 import io.github.justedlev.spawnhelm.files.DataFolder;
 import io.github.justedlev.spawnhelm.files.Eula;
 import io.github.justedlev.spawnhelm.files.PropertiesFile;
@@ -4209,6 +4210,50 @@ class InterfaceTest {
             window.awaitHidden("problem");
             window.await("mode", ComboBox.class, box -> !box.isDisabled());
             choose(window, "mode", Mode.INTERVAL);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
+    void deletesBackupsAndShowsUnsavedSchedule(String language) throws Exception {
+        Texts texts = new Texts(language);
+        prepare(language, "First");
+        Path directory = servers.resolve("First");
+        Files.writeString(Files.createDirectory(directory.resolve("world")).resolve("level.dat"), "world");
+        try (TestWindow window = TestWindow.open(home)) {
+            window.selectTab("backupsTab");
+            window.click("createButton");
+            window.await("backups", ListView.class, list -> list.getItems().size() == 1);
+            Path created = Backups.list(directory).getFirst().file();
+            window.read(
+                    "backups",
+                    ListView.class,
+                    list -> {
+                        list.getSelectionModel().select(0);
+                        return null;
+                    }
+            );
+            window.await("deleteButton", ButtonBase.class, button -> !button.isDisabled());
+            ButtonBase delete = window.read("deleteButton", ButtonBase.class, found -> found);
+            // Firing it only returns when the dialog is closed.
+            Platform.runLater(delete::fire);
+            TestWindow.answer("Spawnhelm", texts.get("backups.delete"));
+            window.awaitText("status", texts.get("backups.deleted", created.getFileName()));
+            window.await("backups", ListView.class, list -> list.getItems().isEmpty());
+            assertFalse(Files.exists(created));
+
+            // A folder that is not empty cannot be replaced by a file.
+            Files.createDirectories(DataFolder.of(home).resolve("backups.json/folder"));
+            ComboBox<?> mode = window.read("mode", ComboBox.class, found -> found);
+            Platform.runLater(() -> mode.getSelectionModel().select(Mode.INTERVAL.ordinal()));
+            TestWindow.answer(texts.get("error.title"), texts.get("action.close"));
+            window.await("mode", ComboBox.class, box -> box.getValue() == Mode.OFF);
+            assertFalse(window.isShown("interval"));
         }
     }
 

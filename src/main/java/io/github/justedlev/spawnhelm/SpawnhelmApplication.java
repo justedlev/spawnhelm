@@ -146,6 +146,7 @@ public class SpawnhelmApplication extends Application {
                 configuration.servers(),
                 configuration.folderTimeout(),
                 runtime.manager(),
+                runtime.backups(),
                 runtime.storage().serversDirectory(),
                 runtime.catalog(),
                 runtime.mods(),

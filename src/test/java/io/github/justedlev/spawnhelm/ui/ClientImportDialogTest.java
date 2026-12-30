@@ -150,6 +150,7 @@ class ClientImportDialogTest {
                     defaults.servers(),
                     defaults.folderTimeout(),
                     manager,
+                    null,
                     temporary.resolve("servers"),
                     new VersionCatalog(downloads),
                     null,

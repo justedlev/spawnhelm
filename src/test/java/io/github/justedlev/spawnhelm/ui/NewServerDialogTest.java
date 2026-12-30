@@ -155,6 +155,7 @@ class NewServerDialogTest {
                     defaults.servers(),
                     defaults.folderTimeout(),
                     null,
+                    null,
                     servers,
                     new VersionCatalog(downloads),
                     null,

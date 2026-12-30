@@ -516,7 +516,7 @@ class BackupSchedulerTest {
     @Test
     void neverDeletesOtherBackups() throws Exception {
         Path manual = WorldBackup.create(server);
-        WorldBackup.restore(server, manual);
+        WorldBackup.restore(server, manual, server.profile()::directoryPath);
         Path backups = directory.resolve(Backups.DIRECTORY);
         Files.writeString(backups.resolve("auto-2020-01-01_00-00-00 before the update.zip"), "renamed");
         List<String> others = backups();

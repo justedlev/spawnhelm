@@ -150,9 +150,9 @@ class EventLogTest {
         Path backup = WorldBackup.create(server);
         assertLogged("INFO", "WorldBackup", "created the backup " + backup.getFileName());
         Path renamed = Files.move(backup, backup.resolveSibling("World of Anna.zip"));
-        WorldBackup.restore(server, renamed);
+        WorldBackup.restore(server, renamed, server.profile()::directoryPath);
         assertLogged("INFO", "WorldBackup", "restored the backup (name chosen by the user)");
-        WorldBackup.restoreAndDeleteCurrent(server, renamed);
+        WorldBackup.restoreAndDeleteCurrent(server, renamed, server.profile()::directoryPath);
         assertLogged(
                 "INFO",
                 "WorldBackup",
@@ -161,7 +161,7 @@ class EventLogTest {
         WorldBackup.delete(server, renamed);
         assertLogged("INFO", "WorldBackup", "deleted the backup (name chosen by the user)");
 
-        assertThrows(IOException.class, () -> WorldBackup.restore(server, renamed));
+        assertThrows(IOException.class, () -> WorldBackup.restore(server, renamed, server.profile()::directoryPath));
         assertLogged("WARN", "WorldBackup", "the backup was not restored: java.nio.file.NoSuchFileException");
         assertThrows(UserException.class, () -> WorldBackup.delete(server, folder.resolve("world")));
         assertLogged("WARN", "WorldBackup", "the backup was not deleted: error.backup.unknown");
