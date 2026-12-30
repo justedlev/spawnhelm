@@ -136,17 +136,20 @@ class ButtonFaceTest {
             for (String state : List.of("hover", "armed", "focused", "disabled")) {
                 set(button, state, true);
                 awaitPosition(
-                        button, switch (state) {
+                        button,
+                        switch (state) {
                             case "hover" -> BELOW_MOUSE;
                             case "armed" -> PRESSED;
                             default -> NORMAL;
                         }
                 );
                 assertEquals(
-                        before, TestWindow.onInterface(() -> {
+                        before,
+                        TestWindow.onInterface(() -> {
                             stage.getScene().getRoot().layout();
                             return all.stream().map(ButtonFaceTest::place).toList();
-                        }), state
+                        }),
+                        state
                 );
                 set(button, state, false);
                 awaitPosition(button, NORMAL);
@@ -164,7 +167,8 @@ class ButtonFaceTest {
         show(button);
         set(button, state, true);
         awaitPosition(
-                button, switch (state) {
+                button,
+                switch (state) {
                     case "hover" -> BELOW_MOUSE;
                     case "armed" -> PRESSED;
                     default -> NORMAL;
@@ -273,7 +277,8 @@ class ButtonFaceTest {
         }
         TestWindow.onInterface(() -> {
             assertEquals(
-                    List.of(), Stream.of(comboBox, spinner)
+                    List.of(),
+                    Stream.of(comboBox, spinner)
                             .flatMap(control -> control.lookupAll(".button-face").stream())
                             .toList()
             );
@@ -324,7 +329,8 @@ class ButtonFaceTest {
      */
     private static void awaitPosition(ButtonBase button, double expected) throws Exception {
         TestWindow.awaitTrue(
-                "The face is not at " + expected, () -> {
+                "The face is not at " + expected,
+                () -> {
                     ObservableList<Node> parts = button.getChildrenUnmodifiable();
                     return parts.size() > 1 && parts.stream()
                             .allMatch(part -> Math.abs(part.getTranslateY() - expected) < 0.01);

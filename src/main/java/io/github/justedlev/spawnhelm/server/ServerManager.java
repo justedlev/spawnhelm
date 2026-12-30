@@ -1,6 +1,5 @@
 package io.github.justedlev.spawnhelm.server;
 
-import io.github.justedlev.spawnhelm.Configuration;
 import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.files.AppStorage;
 import io.github.justedlev.spawnhelm.files.SafeThrowableConverter;
@@ -8,6 +7,7 @@ import io.github.justedlev.spawnhelm.files.ServerFiles;
 import io.github.justedlev.spawnhelm.model.BackupSchedule;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
 import io.vavr.control.Try;
+import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
@@ -33,16 +33,21 @@ public final class ServerManager {
      */
     private final Object folders = new Object();
     private final AppStorage storage;
-    private final Configuration configuration;
+    private final ServerSettings settings;
     private final List<Server> servers = new CopyOnWriteArrayList<>();
+    /**
+     * Whether no new work with the servers can begin.
+     */
+    @Getter
+    private volatile boolean closing;
 
-    public ServerManager(AppStorage storage, Configuration configuration) throws IOException {
+    public ServerManager(AppStorage storage, ServerSettings settings) throws IOException {
         this.storage = storage;
-        this.configuration = configuration;
+        this.settings = settings;
         var schedules = storage.loadBackupSchedules();
         for (ServerProfile profile : storage.loadServers()) {
             // Folders are not compared here: a disconnected drive would delay the start. See findSharedFolders.
-            Server server = new Server(profile, configuration, this::checkFolder);
+            Server server = new Server(profile, settings, this::checkFolder);
             BackupSchedule schedule = schedules.get(profile.id());
             server.automaticBackups().setSchedule(schedule == null ? BackupSchedule.OFF : schedule);
             servers.add(server);
@@ -65,14 +70,17 @@ public final class ServerManager {
         profile.validate();
         synchronized (folders) {
             checkFreeFolder(profile, null);
-            Server server = new Server(profile, configuration, this::checkFolder);
+            Server server = new Server(profile, settings, this::checkFolder);
             server.automaticBackups().setSchedule(schedule);
             register(server, schedule);
             return server;
         }
     }
 
-    private synchronized void register(Server server, BackupSchedule schedule) throws IOException {
+    private synchronized void register(Server server, BackupSchedule schedule) throws UserException, IOException {
+        if (closing) {
+            throw new UserException("error.closing");
+        }
         List<Server> all = Stream.concat(servers.stream(), Stream.of(server)).toList();
         if (!schedule.equals(BackupSchedule.OFF)) {
             // Saved first: settings without a server are ignored, but a server without its settings has no backups.
@@ -277,10 +285,27 @@ public final class ServerManager {
     }
 
     /**
+     * Whether the files of any server are being backed up, restored, or deleted.
+     */
+    public boolean hasBusyServers() {
+        return servers.stream().anyMatch(Server::isBusy);
+    }
+
+    /**
      * Whether any server is running, or its files are being backed up, restored, or deleted.
      */
     public boolean hasUnfinishedWork() {
-        return hasActiveServers() || servers.stream().anyMatch(Server::isBusy);
+        return hasActiveServers() || hasBusyServers();
+    }
+
+    /**
+     * From now on, no server is added or started, also not after a crash, and no work with the files of a server
+     * begins. Work that has already begun continues, and the servers keep running until they are stopped. A new server
+     * that is being saved to the list is finished first.
+     */
+    public synchronized void beginClosing() {
+        closing = true;
+        servers.forEach(server -> server.process().beginClosing());
     }
 
     /**

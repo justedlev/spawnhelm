@@ -3,9 +3,9 @@ package io.github.justedlev.spawnhelm.ui;
 import io.github.justedlev.spawnhelm.mods.local.ClientFolder;
 import io.github.justedlev.spawnhelm.mods.local.ClientScan;
 import io.github.justedlev.spawnhelm.mods.local.CopyPlan;
-import io.github.justedlev.spawnhelm.mods.local.ModCopy;
 import io.github.justedlev.spawnhelm.mods.local.ModFile;
 import io.github.justedlev.spawnhelm.mods.local.Side;
+import io.github.justedlev.spawnhelm.server.ModCopy;
 import io.github.justedlev.spawnhelm.server.Server;
 import io.github.palexdev.materialfx.controls.MFXButton;
 import io.github.palexdev.materialfx.controls.MFXProgressBar;
@@ -90,7 +90,8 @@ final class ClientModsDialog extends Dialog<Void> {
         copyButton = getDialogPane().lookupButton(copyType);
         copyButton.getStyleClass().add("primary");
         copyButton.addEventFilter(
-                ActionEvent.ACTION, event -> {
+                ActionEvent.ACTION,
+                event -> {
                     // The dialog stays open until the files are copied.
                     event.consume();
                     copy();
@@ -147,8 +148,14 @@ final class ClientModsDialog extends Dialog<Void> {
             label.setMinHeight(Label.USE_PREF_SIZE);
         }
         VBox content = new VBox(
-                10, new Label(texts.get("mods.folder")), new HBox(8, folder, browse),
-                hint, warnings, tree, progress, status
+                10,
+                new Label(texts.get("mods.folder")),
+                new HBox(8, folder, browse),
+                hint,
+                warnings,
+                tree,
+                progress,
+                status
         );
         content.setPrefWidth(WIDTH);
         return content;
@@ -157,12 +164,14 @@ final class ClientModsDialog extends Dialog<Void> {
     private void findClients() {
         // Fails only if the home folder is unusable. The user can still choose a folder.
         context.background().run(
-                ClientFolder::suggestions, found -> {
+                ClientFolder::suggestions,
+                found -> {
                     found.stream().filter(path -> !folder.getItems().contains(path)).forEach(folder.getItems()::add);
                     if (folder.getValue() == null && !found.isEmpty()) {
                         folder.setValue(found.get(0));
                     }
-                }, error -> {
+                },
+                error -> {
                 }
         );
     }
@@ -190,10 +199,12 @@ final class ClientModsDialog extends Dialog<Void> {
         setBusy(true);
         status.setText(texts.get("mods.scanning"));
         scanning = context.background().run(
-                () -> ClientScan.of(chosen, server.profile()), result -> {
+                () -> ClientScan.of(chosen, server.profile()),
+                result -> {
                     setBusy(false);
                     showScan(result);
-                }, error -> {
+                },
+                error -> {
                     setBusy(false);
                     status.setText(texts.describe(error));
                 }
@@ -257,7 +268,8 @@ final class ClientModsDialog extends Dialog<Void> {
         }
         if (!scan.fitsServer(mod)) {
             parts.add(texts.get(
-                    "mods.note.loader", mod.loaders().stream()
+                    "mods.note.loader",
+                    mod.loaders().stream()
                             .sorted()
                             .map(loader -> loader.title())
                             .collect(Collectors.joining(", "))
@@ -270,7 +282,8 @@ final class ClientModsDialog extends Dialog<Void> {
         String name = existing.mod().name();
         return existing.sameVersion() ? name : name + "  \u2022  " + texts.get(
                 "mods.note.version",
-                version(existing.mod()), version(existing.onServer())
+                version(existing.mod()),
+                version(existing.onServer())
         );
     }
 
@@ -295,7 +308,8 @@ final class ClientModsDialog extends Dialog<Void> {
         }
         if (!plan.missing().isEmpty()) {
             lines.add(texts.get(
-                    "mods.missing", names(plan.missing().entrySet().stream()
+                    "mods.missing",
+                    names(plan.missing().entrySet().stream()
                             .map(entry -> entry.getKey() + " (" + names(List.copyOf(entry.getValue())) + ")")
                             .toList())
             ));
@@ -317,8 +331,13 @@ final class ClientModsDialog extends Dialog<Void> {
         setBusy(true);
         status.setText(texts.get("mods.copying"));
         // Not cancelled when the dialog is closed: the copy ends by itself, and its result is still shown.
-        context.background().run(
-                () -> ModCopy.copy(server, files), result -> {
+        context.background().runHeavy(
+                () -> ModCopy.copy(server, files),
+                waiting -> {
+                    progress.setVisible(!waiting);
+                    status.setText(texts.get(waiting ? "work.waiting" : "mods.copying"));
+                },
+                result -> {
                     close();
                     String message = texts.get("mods.copied", result.copied().size());
                     String text = result.skipped().isEmpty() ? message : message + "\n\n"
@@ -328,10 +347,14 @@ final class ClientModsDialog extends Dialog<Void> {
                     );
                     // JavaFX stops updating the windows if another dialog opens before this one has really closed.
                     Platform.runLater(() -> context.dialogs().info(text));
-                }, error -> {
+                },
+                error -> {
                     setBusy(false);
                     updatePlan();
                     context.dialogs().error(error);
+                },
+                () -> {
+                    // Never canceled.
                 }
         );
     }

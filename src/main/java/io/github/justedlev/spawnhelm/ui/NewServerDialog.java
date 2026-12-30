@@ -4,6 +4,7 @@ import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.download.ServerSource;
 import io.github.justedlev.spawnhelm.download.ServerSource.Download;
 import io.github.justedlev.spawnhelm.download.ServerSource.Version;
+import io.github.justedlev.spawnhelm.files.NewProfile;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
 import io.github.palexdev.materialfx.controls.MFXButton;
 import io.github.palexdev.materialfx.controls.MFXProgressBar;
@@ -26,7 +27,6 @@ import javafx.stage.DirectoryChooser;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.File;
-import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.Future;
@@ -69,7 +69,8 @@ final class NewServerDialog extends Dialog<ServerProfile> {
         createButton = (Button) getDialogPane().lookupButton(createType);
         createButton.getStyleClass().add("primary");
         createButton.addEventFilter(
-                ActionEvent.ACTION, event -> {
+                ActionEvent.ACTION,
+                event -> {
                     // The dialog stays open until the download finishes.
                     event.consume();
                     create();
@@ -137,11 +138,13 @@ final class NewServerDialog extends Dialog<ServerProfile> {
         snapshots.setText(texts.get(type.getValue().key("create.unstable")));
         setBusy(true, texts.get("create.loading"));
         work = context.background().run(
-                source()::versions, loaded -> {
+                source()::versions,
+                loaded -> {
                     versions = loaded;
                     showVersions();
                     setBusy(false, "");
-                }, this::fail
+                },
+                this::fail
         );
     }
 
@@ -170,7 +173,7 @@ final class NewServerDialog extends Dialog<ServerProfile> {
         Path directory;
         try {
             directory = directory(serverName, selected);
-        } catch (UserException | IOException e) {
+        } catch (UserException e) {
             status.setText(texts.describe(e));
             return;
         }
@@ -178,18 +181,28 @@ final class NewServerDialog extends Dialog<ServerProfile> {
         progress.setProgress(0);
         ServerSource source = source();
         ServerType selectedType = type.getValue();
-        work = context.background().run(
+        work = context.background().runHeavy(
                 () -> {
+                    ServerFolder.checkFree(directory);
                     Download download = source.download(selected, directory, new DownloadProgress());
                     LOG.info("Created the files of a new " + selectedType + " server, Minecraft " + selected.id());
                     return download;
                 },
+                this::showWaiting,
                 download -> finish(serverName, download),
-                this::fail
+                this::fail,
+                () -> {
+                    // Only closing the dialog cancels it.
+                }
         );
     }
 
-    private Path directory(String serverName, Version selected) throws UserException, IOException {
+    private void showWaiting(boolean waiting) {
+        progress.setVisible(!waiting);
+        status.setText(texts.get(waiting ? "work.waiting" : "create.downloading"));
+    }
+
+    private Path directory(String serverName, Version selected) throws UserException {
         if (selected == null) {
             throw new UserException("error.version.empty");
         }
@@ -200,7 +213,7 @@ final class NewServerDialog extends Dialog<ServerProfile> {
         if (!isShowing()) {
             return;
         }
-        setResult(ServerProfile.create(serverName, download.jar()));
+        setResult(NewProfile.create(serverName, download.jar()));
         close();
         int current = Runtime.version().feature();
         if (download.javaVersion() > current) {
@@ -209,10 +222,6 @@ final class NewServerDialog extends Dialog<ServerProfile> {
     }
 
     private void fail(Throwable error) {
-        if (work.isCancelled()) {
-            // The dialog was closed, which interrupts the download or the installation. This is not an error to log.
-            return;
-        }
         setBusy(false, texts.describe(error));
         // The button repeats the step that failed: loading the versions or downloading the server.
         createButton.setText(texts.get("create.retry"));

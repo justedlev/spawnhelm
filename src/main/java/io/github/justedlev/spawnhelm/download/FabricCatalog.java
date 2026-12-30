@@ -1,6 +1,5 @@
 package io.github.justedlev.spawnhelm.download;
 
-import io.github.justedlev.spawnhelm.Configuration;
 import io.github.justedlev.spawnhelm.UserException;
 
 import java.io.ByteArrayInputStream;
@@ -30,8 +29,8 @@ public final class FabricCatalog implements ServerSource {
     /**
      * @param minecraft tells which Java version the Minecraft server needs, because Fabric does not
      */
-    public FabricCatalog(Configuration configuration, VersionCatalog minecraft) {
-        this(configuration.fabric(), minecraft, configuration.stallTimeout());
+    public FabricCatalog(DownloadSettings settings, VersionCatalog minecraft) {
+        this(settings.fabric(), minecraft, settings.stallTimeout());
     }
 
     FabricCatalog(URI service, VersionCatalog minecraft, Duration stallTimeout) {
@@ -50,8 +49,10 @@ public final class FabricCatalog implements ServerSource {
         return downloader.json(service.resolve("v2/versions/game")).valueStream().map(node -> {
             String id = node.path("version").asText();
             return new Version(
-                    id, node.path("stable").asBoolean(), service.resolve("v2/versions/loader/"
-                    + Downloader.encode(id) + "/" + loader + "/" + launcher + "/server/jar")
+                    id,
+                    node.path("stable").asBoolean(),
+                    service.resolve("v2/versions/loader/"
+                            + Downloader.encode(id) + "/" + loader + "/" + launcher + "/server/jar")
             );
         }).toList();
     }

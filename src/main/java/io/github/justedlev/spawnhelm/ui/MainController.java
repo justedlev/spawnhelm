@@ -3,11 +3,13 @@ package io.github.justedlev.spawnhelm.ui;
 import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.files.Eula;
 import io.github.justedlev.spawnhelm.files.FolderOpener;
+import io.github.justedlev.spawnhelm.files.NewProfile;
 import io.github.justedlev.spawnhelm.files.ServerArchive;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
 import io.github.justedlev.spawnhelm.model.Theme;
 import io.github.justedlev.spawnhelm.server.Server;
 import io.github.justedlev.spawnhelm.server.ServerPorts;
+import io.github.justedlev.spawnhelm.server.ServerStart;
 import io.github.justedlev.spawnhelm.server.ServerState;
 import io.github.palexdev.materialfx.controls.MFXButton;
 import io.github.palexdev.mfxresources.fonts.MFXFontIcon;
@@ -50,6 +52,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -65,9 +68,13 @@ public class MainController {
     private final Timeline refresh = new Timeline(new KeyFrame(Duration.millis(200), event -> refresh()));
     private final ExitSteps exit;
     /**
-     * Servers whose folders are being compared before they start.
+     * Servers that the user has started, until they are launched or the start has failed.
      */
     private final Set<Server> starting = new HashSet<>();
+    /**
+     * Servers whose port is being compared before they restart.
+     */
+    private final Set<Server> restarting = new HashSet<>();
     private List<ServerState> shownStates = List.of();
     private List<Boolean> shownBackupProblems = List.of();
     /**
@@ -84,6 +91,10 @@ public class MainController {
     private Map<MenuItem, Predicate<Server>> rules;
     private ServerContextMenu contextMenu;
     private boolean serversShown;
+    /**
+     * Whether another window content has replaced this one. Work that was begun here can still end.
+     */
+    private boolean disposed;
 
     @FXML
     private VBox sidebar;
@@ -236,19 +247,29 @@ public class MainController {
         Stream.of(Theme.values()).forEach(theme -> addTheme(theme, themes));
         shortcuts = new Shortcuts(appMenu.getItems(), context.shortcuts());
         rules = Map.of(
-                startItem, server -> isIdle(server) && !exit.isAccepted() && !starting.contains(server),
-                stopItem, MainController::canStop,
-                restartItem, MainController::canStop,
-                killItem, server -> server.process().state() == ServerState.STOPPING,
-                backupItem, server -> !server.isBusy(),
-                addModsItem, MainController::isIdle,
-                exportItem, MainController::isIdle,
-                removeItem, MainController::isIdle,
-                deleteItem, MainController::isIdle
+                startItem,
+                server -> isIdle(server) && !exit.accepted() && !isStarting(server),
+                stopItem,
+                MainController::canStop,
+                restartItem,
+                MainController::canStop,
+                killItem,
+                server -> server.process().state() == ServerState.STOPPING,
+                backupItem,
+                server -> !server.isBusy(),
+                addModsItem,
+                MainController::isIdle,
+                exportItem,
+                MainController::isIdle,
+                removeItem,
+                MainController::isIdle,
+                deleteItem,
+                MainController::isIdle
         );
         contextMenu = new ServerContextMenu(serverList, this::isPossible, this::leaveFor);
         contextMenu.setItems(
-                serverMenu.getItems(), texts.get("menu.open"),
+                serverMenu.getItems(),
+                texts.get("menu.open"),
                 viewMenu.getItems().subList(0, tabs.getTabs().size() + 1)
         );
 
@@ -265,8 +286,22 @@ public class MainController {
         unsavedChanges = new UnsavedChanges(
                 names -> context.dialogs().askToSave(
                         texts.get("unsaved.confirm", shown.profile().name(), String.join(", ", names))),
-                form(propertiesTab, propertiesController::canSave, propertiesController::save),
-                form(settingsTab, settingsController::canSave, settingsController::save)
+                () -> context.dialogs().info(texts.get("unsaved.busy", shownName())),
+                form(
+                        propertiesTab,
+                        propertiesController::canSave,
+                        propertiesController::isSaving,
+                        propertiesController::saveAndReport
+                ),
+                form(
+                        settingsTab,
+                        settingsController::canSave,
+                        () -> false,
+                        onEnd -> {
+                            settingsController.save();
+                            onEnd.accept(!settingsController.canSave());
+                        }
+                )
         );
         settingsController.onSaved(this::refreshProfile);
         propertiesController.onLoaded(overviewController::showProperties);
@@ -312,10 +347,12 @@ public class MainController {
     private void showNewVersion() {
         ReadOnlyStringProperty version = context.releaseNotice().newVersion();
         newVersionLink.textProperty().bind(Bindings.createStringBinding(
-                () -> version.get() == null ? "" : texts.get("sidebar.new-version", version.get()), version));
+                () -> version.get() == null ? "" : texts.get("sidebar.new-version", version.get()),
+                version
+        ));
         newVersionLink.visibleProperty().bind(version.isNotNull());
         newVersionLink.managedProperty().bind(newVersionLink.visibleProperty());
-        checkReleasesItem.setSelected(context.releaseNotice().isEnabled());
+        checkReleasesItem.setSelected(context.releaseNotice().enabled());
         context.releaseNotice().start();
     }
 
@@ -334,13 +371,18 @@ public class MainController {
     }
 
     private void changeLanguage(String code, ToggleGroup group) {
-        if (unsavedChanges.canLeave()) {
-            context.changeLanguage().accept(code);
+        // The new window would not know that the user has already agreed to exit.
+        if (exit.accepted()) {
+            resetLanguage(group);
         } else {
-            group.getToggles().stream()
-                    .filter(item -> texts.language().equals(item.getUserData()))
-                    .forEach(group::selectToggle);
+            unsavedChanges.leave(() -> context.changeLanguage().accept(code), () -> resetLanguage(group));
         }
+    }
+
+    private void resetLanguage(ToggleGroup group) {
+        group.getToggles().stream()
+                .filter(item -> texts.language().equals(item.getUserData()))
+                .forEach(group::selectToggle);
     }
 
     private void addTheme(Theme theme, ToggleGroup group) {
@@ -356,23 +398,25 @@ public class MainController {
      * Stops updating this window. Called before it is replaced by one in another language.
      */
     public void dispose() {
+        disposed = true;
         refresh.stop();
+        overviewController.refresh(null, false);
+        consoleController.dispose();
+        propertiesController.dispose();
+        backupsController.dispose();
+        modsController.dispose();
     }
 
     @FXML
     void createServer() {
         // Asked first, because staying after the download would leave a new server that is not in the list.
-        if (unsavedChanges.canLeave()) {
-            new NewServerDialog(context).showAndWait().ifPresent(this::add);
-        }
+        unsavedChanges.leave(() -> new NewServerDialog(context).showAndWait().ifPresent(this::add));
     }
 
     @FXML
     void importFromClient() {
         // Asked first, because the new server is shown afterwards.
-        if (unsavedChanges.canLeave()) {
-            new ClientImportDialog(context).showAndWait().ifPresent(this::showImported);
-        }
+        unsavedChanges.leave(() -> new ClientImportDialog(context).showAndWait().ifPresent(this::showImported));
     }
 
     /**
@@ -386,7 +430,9 @@ public class MainController {
             context.dialogs().info(texts.get("create.java", needed, current, needed));
         }
         if (imported.undecided() != null && context.dialogs().confirm(
-                texts.get("client.undecided"), texts.get("client.undecided.choose"), texts.get("client.undecided.later")
+                texts.get("client.undecided"),
+                texts.get("client.undecided.choose"),
+                texts.get("client.undecided.later")
         )) {
             new ClientModsDialog(context, imported.server(), imported.undecided()).showAndWait();
             modsController.refresh(isOpen(modsTab));
@@ -395,16 +441,21 @@ public class MainController {
 
     @FXML
     void importServer() {
-        if (!unsavedChanges.canLeave()) {
-            return;
-        }
+        unsavedChanges.leave(this::chooseServer);
+    }
+
+    private void chooseServer() {
         FileChooser chooser = new FileChooser();
         chooser.setTitle(texts.get("import.title"));
-        ServerFileChooser.choose(context, chooser).ifPresent(file -> {
-            Path jar = file.toPath().toAbsolutePath();
-            Path folder = jar.getParent().getFileName();
-            add(ServerProfile.create(folder == null ? "Minecraft" : folder.toString(), jar), false);
-        });
+        ServerFileChooser.choose(
+                context,
+                chooser,
+                file -> {
+                    Path jar = file.toAbsolutePath();
+                    Path folder = jar.getParent().getFileName();
+                    add(NewProfile.create(folder == null ? "Minecraft" : folder.toString(), jar), false);
+                }
+        );
     }
 
     /**
@@ -421,12 +472,12 @@ public class MainController {
 
     void importFrom(Path file) {
         context.background().run(
-                () -> ServerArchive.read(file), archive -> {
-                    // Asked first, because the imported server is shown afterwards.
-                    if (unsavedChanges.canLeave()) {
-                        new ImportDialog(context, archive).showAndWait().ifPresent(this::reloadServers);
-                    }
-                }, context.dialogs()::error
+                () -> ServerArchive.read(file),
+                // Asked first, because the imported server is shown afterwards.
+                archive -> unsavedChanges.leave(
+                        () -> new ImportDialog(context, archive).showAndWait().ifPresent(this::reloadServers)
+                ),
+                context.dialogs()::error
         );
     }
 
@@ -443,44 +494,66 @@ public class MainController {
             return;
         }
         refresh();
-        // Before any question, and in the background, because this reads the folders of all servers.
+        // The server must not start with the settings from before.
+        unsavedChanges.afterSaving(() -> prepareStart(server), () -> finishStart(server, null));
+    }
+
+    private void prepareStart(Server server) {
         context.background().run(
-                () -> {
-                    server.checkFolder();
-                    return null;
-                }, done -> {
-                    try {
-                        startChecked(server);
-                    } finally {
-                        starting.remove(server);
-                    }
-                }, error -> {
-                    starting.remove(server);
-                    context.dialogs().error(error);
-                }
+                () -> ServerStart.prepare(server, context.manager().servers()),
+                start -> confirmStart(server, start),
+                error -> finishStart(server, error)
         );
     }
 
-    private void startChecked(Server server) {
-        // The user can exit or remove the server while its folder is compared.
-        if (exit.isAccepted() || !context.manager().servers().contains(server) || !confirmPort(server, "port.start")) {
+    /**
+     * Asks everything on this thread, and then launches in the background.
+     */
+    private void confirmStart(Server server, ServerStart start) {
+        // The user can exit or remove the server while its files are read.
+        if (context.manager().closing() || !context.manager().servers().contains(server)
+                || !confirmPort(server, start.conflict(), "port.start")
+                || start.needsEula() && !context.dialogs().acceptEula(() -> context.openDocument().accept(Eula.URL))) {
+            finishStart(server, null);
             return;
         }
-        Path directory = server.profile().directoryPath();
-        try {
-            if (!Eula.isAccepted(directory)) {
-                if (!context.dialogs().acceptEula(() -> context.openDocument().accept(Eula.URL))) {
-                    return;
-                }
-                Eula.setAccepted(directory, true);
-            }
-            server.startChecked();
-            if (server == shown) {
-                openTab(consoleTab);
-            }
-            refresh();
-        } catch (UserException | IOException e) {
-            context.dialogs().error(e);
+        context.background().run(
+                () -> {
+                    start.launch();
+                    return null;
+                },
+                done -> {
+                    // The user may look at something else by now.
+                    if (server == shown) {
+                        openTab(consoleTab);
+                    }
+                    finishStart(server, null);
+                },
+                error -> finishStart(server, error)
+        );
+    }
+
+    /**
+     * Whether an action waits until the changes in a form are saved.
+     */
+    boolean isWaitingForSave() {
+        return unsavedChanges.isWaiting();
+    }
+
+    boolean isStarting(Server server) {
+        return starting.contains(server);
+    }
+
+    /**
+     * @param error the failure, or null after a success or if the user has decided against the start
+     */
+    private void finishStart(Server server, Throwable error) {
+        starting.remove(server);
+        refresh();
+        // The user has agreed to exit, so this refusal is no news, and its message would only delay the exit.
+        boolean closing = error instanceof UserException problem && problem.key().equals("error.closing");
+        if (error != null && !closing) {
+            context.dialogs().error(error);
         }
     }
 
@@ -493,17 +566,38 @@ public class MainController {
     @FXML
     void restart() {
         Server server = selected();
-        // Asked before stopping, so the server keeps running if the user cancels.
-        if (confirmPort(server, "port.restart")) {
-            server.restart();
-            refresh();
+        if (!restarting.add(server)) {
+            return;
         }
+        // The server must not start with the settings from before.
+        unsavedChanges.afterSaving(() -> prepareRestart(server), () -> restarting.remove(server));
+    }
+
+    private void prepareRestart(Server server) {
+        // Asked before stopping, so the server keeps running if the user cancels.
+        context.background().run(
+                () -> ServerPorts.findConflict(server, context.manager().servers()),
+                conflict -> {
+                    // It can stop while the file is read or the question is open. That must not become a restart.
+                    if (canStop(server) && confirmPort(server, conflict, "port.restart") && canStop(server)) {
+                        server.restart();
+                    }
+                    restarting.remove(server);
+                    refresh();
+                },
+                error -> {
+                    restarting.remove(server);
+                    context.dialogs().error(error);
+                }
+        );
     }
 
     @FXML
     void kill() {
         Server server = selected();
-        if (context.dialogs().confirm(texts.get("kill.confirm", server.profile().name()), texts.get("action.kill"))) {
+        // A server that was restarted while the question was open is not the one that the user wants to end.
+        if (context.dialogs().confirm(texts.get("kill.confirm", server.profile().name()), texts.get("action.kill"))
+                && server.process().state() == ServerState.STOPPING) {
             server.process().kill();
             refresh();
         }
@@ -514,10 +608,12 @@ public class MainController {
         Path folder = selected().profile().directoryPath();
         context.background().run(
                 () -> {
-                    FolderOpener.open(folder, context.configuration().folderTimeout());
+                    FolderOpener.open(folder, context.folderTimeout());
                     return null;
-                }, done -> {
-                }, context.dialogs()::error
+                },
+                done -> {
+                },
+                context.dialogs()::error
         );
     }
 
@@ -732,11 +828,32 @@ public class MainController {
     }
 
     /**
-     * Exits, after finishing backup work and stopping the running servers if the user agrees.
+     * Exits, after saving, finishing backup work, and stopping the running servers if the user agrees. If a step still
+     * waits for saving, offers to exit without it, because a drive may never answer.
      */
     public void exit() {
-        if ((exit.isAccepted() || unsavedChanges.canLeave()) && exit.request()) {
+        if (exit.accepted()) {
+            requestExit();
+        } else if (!isWaitingForSave()) {
+            unsavedChanges.leave(this::requestExit);
+        } else if (context.dialogs().confirm(
+                texts.get("exit.saving", shownName()),
+                texts.get("exit.saving.force"),
+                texts.get("exit.keep-waiting")
+        )) {
+            if (isWaitingForSave()) {
+                requestExit();
+            } else {
+                // Saving has ended while the question was open, so there is nothing to give up anymore.
+                exit();
+            }
+        }
+    }
+
+    private void requestExit() {
+        if (exit.request()) {
             // The regular refresh stops the servers and exits when everything has finished.
+            unsavedChanges.abandon();
             closeForms();
             refresh();
         }
@@ -745,13 +862,16 @@ public class MainController {
     /**
      * Asks before a start that is likely to fail. It may still work: some programs do not use server.properties.
      */
-    private boolean confirmPort(Server server, String action) {
-        return ServerPorts.findConflict(server, context.manager().servers())
+    private boolean confirmPort(Server server, Optional<ServerPorts.Conflict> found, String action) {
+        return found
                 .map(conflict -> context.dialogs().confirm(
                         texts.get(
-                                "port.confirm", conflict.server().profile().name(),
-                                conflict.port(), server.profile().name()
-                        ), texts.get(action)
+                                "port.confirm",
+                                conflict.server().profile().name(),
+                                conflict.port(),
+                                server.profile().name()
+                        ),
+                        texts.get(action)
                 ))
                 .orElse(true);
     }
@@ -776,7 +896,9 @@ public class MainController {
                         }
                     }
                     return new Added(server, null);
-                }, this::showAdded, context.dialogs()::error
+                },
+                this::showAdded,
+                context.dialogs()::error
         );
     }
 
@@ -796,7 +918,11 @@ public class MainController {
             context.dialogs().error(added.portError());
         }
         // Asks first if the user has begun to edit another server meanwhile.
-        leaveFor(server);
+        leaveFor(
+                server,
+                () -> {
+                }
+        );
     }
 
     private Stage stage() {
@@ -840,15 +966,22 @@ public class MainController {
         return shown;
     }
 
+    /**
+     * The name for messages about saving. The server can leave the list meanwhile if it is being deleted.
+     */
+    private String shownName() {
+        return Optional.ofNullable(shown).map(server -> server.profile().name()).orElse("");
+    }
+
     private void select(Server server) {
         if (reloading || server == shown) {
             return;
         }
-        if (propertiesController.canSave() || settingsController.canSave()) {
+        if (unsavedChanges.canLeaveNow()) {
+            show(server);
+        } else {
             // The list is still handling the click, so ask and change the selection back afterwards.
             Platform.runLater(this::leaveForSelection);
-        } else {
-            show(server);
         }
     }
 
@@ -858,23 +991,29 @@ public class MainController {
             return;
         }
         selectInList(shown);
-        leaveFor(target);
+        leaveFor(
+                target,
+                () -> {
+                }
+        );
     }
 
     /**
-     * Shows another server, unless the user wants to keep editing this one. Returns whether it is shown.
+     * Shows another server and then does the next step, unless the user wants to keep editing this one.
      */
-    private boolean leaveFor(Server target) {
+    private void leaveFor(Server target, Runnable next) {
         if (target == shown) {
-            return true;
+            next.run();
+            return;
         }
-        // The target can leave the list while the question is open.
-        if (!unsavedChanges.canLeave() || target != null && !serverList.getItems().contains(target)) {
-            return false;
-        }
-        show(target);
-        selectInList(target);
-        return true;
+        unsavedChanges.leave(() -> {
+            // The target can leave the list while the question is open or the changes are saved.
+            if (target == null || serverList.getItems().contains(target)) {
+                show(target);
+                selectInList(target);
+                next.run();
+            }
+        });
     }
 
     private void selectInList(Server server) {
@@ -885,22 +1024,38 @@ public class MainController {
         }
     }
 
-    private UnsavedChanges.Form form(Tab tab, BooleanSupplier canSave, Runnable save) {
+    private UnsavedChanges.Form form(
+            Tab tab,
+            BooleanSupplier canSave,
+            BooleanSupplier isSaving,
+            Consumer<Consumer<Boolean>> save
+    ) {
         // Without a server, the forms are hidden and can still have the discarded changes of a removed one.
-        BooleanSupplier changed = () -> shown != null && canSave.getAsBoolean();
         return new UnsavedChanges.Form(
-                tab.getText(), changed, () -> {
-            // A form can only point to a wrong value while it is visible.
-            Tab previous = tabs.getSelectionModel().getSelectedItem();
-            boolean dashboard = dashboardButton.isSelected();
-            openTab(tab);
-            save.run();
-            if (!changed.getAsBoolean()) {
+                tab.getText(),
+                () -> shown != null && canSave.getAsBoolean(),
+                () -> shown != null && isSaving.getAsBoolean(),
+                onEnd -> saveIn(tab, save, onEnd)
+        );
+    }
+
+    /**
+     * Opens the tab meanwhile, because a form can only point to a wrong value while it is visible.
+     */
+    private void saveIn(Tab tab, Consumer<Consumer<Boolean>> save, Consumer<Boolean> onEnd) {
+        Tab previous = tabs.getSelectionModel().getSelectedItem();
+        boolean dashboard = dashboardButton.isSelected();
+        openTab(tab);
+        save.accept(saved -> {
+            if (!saved) {
+                openTab(tab);
+            } else if (isOpen(tab)) {
+                // Otherwise the user has opened something else while the changes were saved.
                 dashboardButton.setSelected(dashboard);
                 tabs.getSelectionModel().select(previous);
             }
-        }
-        );
+            onEnd.accept(saved);
+        });
     }
 
     /**
@@ -967,7 +1122,7 @@ public class MainController {
     }
 
     private void refresh() {
-        if (exit.isAccepted() && exit.proceed()) {
+        if (disposed || exit.accepted() && exit.proceed()) {
             return;
         }
         updateServerList();
@@ -998,7 +1153,7 @@ public class MainController {
         setShown(stopButton, canStop);
         setShown(restartButton, canStop);
         setShown(killButton, state == ServerState.STOPPING);
-        startButton.setDisable(exit.isAccepted() || starting.contains(server) || server.isBusy());
+        startButton.setDisable(exit.accepted() || isStarting(server) || server.isBusy());
         consoleController.refresh();
         settingsController.refresh();
         backupsController.refreshState();

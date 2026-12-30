@@ -1,9 +1,9 @@
 package io.github.justedlev.spawnhelm.download;
 
 import io.github.justedlev.spawnhelm.UserException;
+import io.github.justedlev.spawnhelm.files.LocalSystem;
 import io.github.justedlev.spawnhelm.files.NewFolder;
 import io.github.justedlev.spawnhelm.files.ServerFiles;
-import io.github.justedlev.spawnhelm.server.LaunchCommand;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -80,10 +80,15 @@ final class Installation {
         Path temporary = Files.createDirectory(directory.resolve(TEMPORARY));
         List<String> command = Stream.concat(
                 Stream.of(
-                        LaunchCommand.defaultJava(), "-Djava.awt.headless=true",
-                        "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8", "-Djava.io.tmpdir=" + TEMPORARY,
-                        "-jar", INSTALLER
-                ), arguments.stream()
+                        LocalSystem.defaultJava(),
+                        "-Djava.awt.headless=true",
+                        "-Dstdout.encoding=UTF-8",
+                        "-Dstderr.encoding=UTF-8",
+                        "-Djava.io.tmpdir=" + TEMPORARY,
+                        "-jar",
+                        INSTALLER
+                ),
+                arguments.stream()
         ).toList();
         // Written to a file, because reading from a process cannot be interrupted.
         Process process = new ProcessBuilder(command)

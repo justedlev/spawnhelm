@@ -2,8 +2,8 @@ package io.github.justedlev.spawnhelm.mods.catalog;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.justedlev.spawnhelm.Configuration;
 import io.github.justedlev.spawnhelm.UserException;
+import io.github.justedlev.spawnhelm.download.DownloadSettings;
 import io.github.justedlev.spawnhelm.download.Downloader;
 import io.github.justedlev.spawnhelm.files.Checksums;
 import io.github.justedlev.spawnhelm.mods.catalog.ModVersion.Dependency;
@@ -63,8 +63,8 @@ public final class ModCatalog {
     private final URI files;
     private final Downloader downloader;
 
-    public ModCatalog(Configuration configuration) {
-        this(configuration.modrinth(), FILES, new Downloader(USER_AGENT, configuration.stallTimeout()));
+    public ModCatalog(DownloadSettings settings) {
+        this(settings.modrinth(), FILES, new Downloader(USER_AGENT, settings.stallTimeout()));
     }
 
     /**
@@ -82,9 +82,16 @@ public final class ModCatalog {
                         .toList()
         );
         JsonNode result = get(
-                "search", Map.of(
-                        "query", query.trim(), "facets", MAPPER.writeValueAsString(facets),
-                        "index", query.isBlank() ? "downloads" : "relevance", "limit", "50"
+                "search",
+                Map.of(
+                        "query",
+                        query.trim(),
+                        "facets",
+                        MAPPER.writeValueAsString(facets),
+                        "index",
+                        query.isBlank() ? "downloads" : "relevance",
+                        "limit",
+                        "50"
                 )
         );
         return result.path("hits").valueStream()
@@ -114,10 +121,14 @@ public final class ModCatalog {
             throw new IOException("Invalid project id");
         }
         JsonNode result = get(
-                "project/" + projectId + "/version", Map.of(
-                        "loaders", MAPPER.writeValueAsString(target.loaderIds()),
-                        "game_versions", MAPPER.writeValueAsString(List.of(target.gameVersion())),
-                        "include_changelog", "false"
+                "project/" + projectId + "/version",
+                Map.of(
+                        "loaders",
+                        MAPPER.writeValueAsString(target.loaderIds()),
+                        "game_versions",
+                        MAPPER.writeValueAsString(List.of(target.gameVersion())),
+                        "include_changelog",
+                        "false"
                 )
         );
         return result.valueStream()
@@ -163,8 +174,10 @@ public final class ModCatalog {
     Map<String, ModVersion> latest(Collection<String> checksums, ModTarget target, String loader, boolean onlyReleases)
             throws IOException, InterruptedException, UserException {
         Map<String, Object> options = new HashMap<>(Map.of(
-                "loaders", List.of(loader),
-                "game_versions", List.of(target.gameVersion())
+                "loaders",
+                List.of(loader),
+                "game_versions",
+                List.of(target.gameVersion())
         ));
         if (onlyReleases) {
             options.put("version_types", List.of("release"));
@@ -201,7 +214,8 @@ public final class ModCatalog {
         try (OutputStream output = Files.newOutputStream(target)) {
             send(() -> {
                 downloader.fetch(
-                        file.uri(), part -> {
+                        file.uri(),
+                        part -> {
                             if (received.addAndGet(part.length) > file.size()) {
                                 throw new UserException("error.download.checksum");
                             }
@@ -242,8 +256,11 @@ public final class ModCatalog {
 
     private static ModProject project(JsonNode node, String idField) {
         return new ModProject(
-                node.path(idField).asText(), line(node.path("title")), line(node.path("description")),
-                line(node.path("author")), node.path("downloads").asLong()
+                node.path(idField).asText(),
+                line(node.path("title")),
+                line(node.path("description")),
+                line(node.path("author")),
+                node.path("downloads").asLong()
         );
     }
 
@@ -266,10 +283,16 @@ public final class ModCatalog {
                 .recover(DateTimeParseException.class, e -> Instant.EPOCH)
                 .get();
         return Optional.of(new ModVersion(
-                node.path("id").asText(), node.path("project_id").asText(),
-                line(node.path("version_number")), strings(node.path("game_versions")), strings(node.path("loaders")),
-                ModSide.of(node.path("environment").asText()), node.path("version_type").asText().equals("release"),
-                published, dependencies, file(node.path("files")).orElse(null)
+                node.path("id").asText(),
+                node.path("project_id").asText(),
+                line(node.path("version_number")),
+                strings(node.path("game_versions")),
+                strings(node.path("loaders")),
+                ModSide.of(node.path("environment").asText()),
+                node.path("version_type").asText().equals("release"),
+                published,
+                dependencies,
+                file(node.path("files")).orElse(null)
         ));
     }
 
@@ -307,7 +330,9 @@ public final class ModCatalog {
                 .filter(this::isTrusted)
                 .filter(uri -> SHA512.matcher(checksum).matches())
                 .map(uri -> new ModVersion.File(
-                        selected.path("filename").asText(), uri, checksum,
+                        selected.path("filename").asText(),
+                        uri,
+                        checksum,
                         selected.path("size").asLong()
                 ));
     }

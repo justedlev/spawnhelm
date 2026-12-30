@@ -7,6 +7,7 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
+import java.io.IOException;
 import java.util.List;
 
 /**
@@ -21,26 +22,29 @@ final class Startup implements AutoCloseable {
     private final AppStorage storage;
     private final Configuration.Loaded loaded;
     /**
+     * What happened to the data of an older version, for the log.
+     */
+    private final List<String> notes;
+    /**
      * Why the data cannot be used, or null.
      */
     private final UserException problem;
     private boolean logging;
 
     /**
-     * Takes over the data of an older version and reserves the data folder. A problem is kept for
+     * Reserves the data folder and takes over the data of an older version. A problem is kept for
      * {@link #checkReserved}, because the interface can only show it later.
      */
     static Startup reserve(AppStorage storage) {
         try {
-            // First, because all other steps create the new folder, which would stop the next attempt.
-            storage.moveOldFolder();
             storage.checkWritable();
             storage.lock();
+            List<String> notes = storage.moveOldData();
             storage.renameConfiguration();
-            return new Startup(storage, Configuration.load(storage.configurationFile()), null);
+            return new Startup(storage, Configuration.load(storage.configurationFile()), notes, null);
         } catch (UserException e) {
             storage.unlock();
-            return new Startup(storage, new Configuration.Loaded(Configuration.defaults(), List.of()), e);
+            return new Startup(storage, new Configuration.Loaded(Configuration.defaults(), List.of()), List.of(), e);
         }
     }
 
@@ -70,12 +74,18 @@ final class Startup implements AutoCloseable {
             return;
         }
         logging = true;
-        LogSystem.start(storage.logDirectory(), configuration());
+        try {
+            LogSystem.start(storage.prepareLogDirectory(), configuration().logging());
+        } catch (IOException e) {
+            // The application works without the file, and the messages still go to the standard error stream.
+            LOG.warn("There is no folder for the log files", e);
+        }
         // Only the packaged jar file knows its version.
         String version = Startup.class.getPackage().getImplementationVersion();
         LOG.info("Spawnhelm " + (version == null ? "(development version)" : version) + " started, Java "
                 + System.getProperty("java.version") + ", " + System.getProperty("os.name") + " "
                 + System.getProperty("os.version"));
+        notes.forEach(LOG::warn);
         loaded.problems().forEach(LOG::warn);
         if (isUnprotected()) {
             LOG.warn("The drive does not support file locks, so a second copy is not noticed", storage.lockProblem());
@@ -83,8 +93,8 @@ final class Startup implements AutoCloseable {
     }
 
     /**
-     * Lets another copy use the data after a failed start. The log files are closed first, because they belong to the
-     * data. After a successful start, the end of the process does both, so that the last messages are still written.
+     * Lets another copy use the data. The log files are closed first, because they belong to the data. After a
+     * successful start, call it only when all servers have stopped, so that the last messages are still written.
      */
     @Override
     public void close() {

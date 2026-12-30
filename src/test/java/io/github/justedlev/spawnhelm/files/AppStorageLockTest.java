@@ -1,10 +1,10 @@
 package io.github.justedlev.spawnhelm.files;
 
 import io.github.justedlev.spawnhelm.UserException;
-import io.github.justedlev.spawnhelm.server.LaunchCommand;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.BufferedReader;
@@ -78,7 +78,7 @@ class AppStorageLockTest {
         // Neither the refusal nor the release prevents another attempt.
         storage.lock();
         storage.unlock();
-        assertTrue(Files.exists(directory.resolve(".spawnhelm/spawnhelm.lock")));
+        assertTrue(Files.exists(DataFolder.of(directory).resolve("spawnhelm.lock")));
     }
 
     @Test
@@ -104,7 +104,7 @@ class AppStorageLockTest {
 
     @Test
     void driveWithoutLocksStillNeedsLockFile() throws IOException {
-        Files.createDirectories(directory.resolve(".spawnhelm/spawnhelm.lock"));
+        Files.createDirectories(DataFolder.of(directory).resolve("spawnhelm.lock"));
         assertEquals(
                 "error.data.read-only",
                 assertThrows(UserException.class, UnlockableDrive.storage(directory)::lock).key()
@@ -113,7 +113,9 @@ class AppStorageLockTest {
 
     @Test
     void reportsFolderThatCannotBeUsed() throws IOException {
-        Files.writeString(directory.resolve(".spawnhelm"), "a file instead of a folder");
+        Path parent = DataFolder.of(directory).getParent();
+        Files.createDirectories(parent.getParent());
+        Files.writeString(parent, "a file instead of a folder");
         assertEquals(
                 "error.data.read-only",
                 assertThrows(UserException.class, AppStorage.inHome(directory)::lock).key()
@@ -124,14 +126,23 @@ class AppStorageLockTest {
     void relativeHomeGivesAbsoluteFolders() {
         AppStorage storage = AppStorage.inHome(Path.of("target", "test-home"));
         Path home = Path.of("").toAbsolutePath().resolve("target").resolve("test-home");
-        assertEquals(home.resolve(".spawnhelm"), storage.logDirectory());
+        assertEquals(
+                AppStorage.installedDirectory(home, OS.WINDOWS.isCurrentOs()).resolve("spawnhelm.properties"),
+                storage.configurationFile()
+        );
+        assertEquals(home.resolve(".config/spawnhelm"), AppStorage.installedDirectory(home, false));
+        assertEquals(home.resolve("AppData/Local/Spawnhelm"), AppStorage.installedDirectory(home, true));
         assertEquals(home.resolve("Spawnhelm"), storage.serversDirectory());
     }
 
     private Process start(String version, Path folder) throws IOException {
         Process copy = new ProcessBuilder(
-                LaunchCommand.defaultJava(), "-cp", System.getProperty("java.class.path"),
-                Copy.class.getName(), version, folder.toString()
+                LocalSystem.defaultJava(),
+                "-cp",
+                System.getProperty("java.class.path"),
+                Copy.class.getName(),
+                version,
+                folder.toString()
         )
                 .redirectError(ProcessBuilder.Redirect.INHERIT)
                 .start();

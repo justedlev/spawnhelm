@@ -3,6 +3,7 @@ package io.github.justedlev.spawnhelm.server;
 import io.github.justedlev.spawnhelm.Configuration;
 import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.files.AppStorage;
+import io.github.justedlev.spawnhelm.files.DataFolder;
 import io.github.justedlev.spawnhelm.files.Eula;
 import io.github.justedlev.spawnhelm.files.PropertiesFile;
 import io.github.justedlev.spawnhelm.files.ServerArchive;
@@ -55,17 +56,29 @@ class ServerTransferTest {
     @BeforeEach
     void setUp() throws Exception {
         storage = AppStorage.inHome(temporary.resolve("home"));
-        manager = new ServerManager(storage, Configuration.defaults());
+        manager = new ServerManager(storage, Configuration.defaults().servers());
         Path folder = Files.createDirectory(temporary.resolve("First"));
         Eula.setAccepted(folder, true);
         Files.writeString(folder.resolve("server.properties"), "motd=Hi\nserver-port=25570\n");
         ServerProfile profile = ServerProfile.create("First", FakeServer.createJar(folder));
         original = manager.add(new ServerProfile(
-                profile.id(), "First", profile.directory(), profile.jarName(), 1024, 2048,
-                ProcessHandle.current().info().command().orElse(""), "-Da=b", "--x", false, true, true
+                profile.id(),
+                "First",
+                profile.directory(),
+                profile.jarName(),
+                1024,
+                2048,
+                ProcessHandle.current().info().command().orElse(""),
+                "-Da=b",
+                "--x",
+                false,
+                true,
+                true
         ));
         manager.updateBackups(
-                original, BackupSchedule.daily(LocalTime.of(3, 30), 4, Instant.parse("2024-01-01T00:00:00Z")));
+                original,
+                BackupSchedule.daily(LocalTime.of(3, 30), 4, Instant.parse("2024-01-01T00:00:00Z"))
+        );
         file = temporary.resolve("First.zip");
         target = temporary.resolve("new/Second");
     }
@@ -83,8 +96,7 @@ class ServerTransferTest {
     }
 
     private Server importServer(int ramLimit, TransferProgress progress) throws Exception {
-        return ServerTransfer.importFrom(
-                ServerArchive.read(file), manager, "Second", target, ramLimit, progress);
+        return ServerTransfer.importFrom(ServerArchive.read(file), manager, "Second", target, ramLimit, progress);
     }
 
     private Map<String, String> properties() throws IOException {
@@ -102,9 +114,20 @@ class ServerTransferTest {
         assertNotEquals(old.id(), profile.id());
         assertEquals(
                 new ServerProfile(
-                        profile.id(), "Second", target.toString(), old.jarName(), 1024, 2048, "", "-Da=b", "--x",
-                        false, true, true
-                ), profile
+                        profile.id(),
+                        "Second",
+                        target.toString(),
+                        old.jarName(),
+                        1024,
+                        2048,
+                        "",
+                        "-Da=b",
+                        "--x",
+                        false,
+                        true,
+                        true
+                ),
+                profile
         );
         BackupSchedule schedule = server.automaticBackups().schedule();
         assertEquals(LocalTime.of(3, 30), schedule.time());
@@ -113,7 +136,7 @@ class ServerTransferTest {
         assertEquals("Hi", properties().get("motd"));
 
         // Everything is saved, and nothing runs or stays busy.
-        ServerManager reloaded = new ServerManager(storage, Configuration.defaults());
+        ServerManager reloaded = new ServerManager(storage, Configuration.defaults().servers());
         assertEquals(List.of(old, profile), reloaded.servers().stream().map(Server::profile).toList());
         assertEquals(schedule, reloaded.servers().getLast().automaticBackups().schedule());
         assertFalse(manager.hasUnfinishedWork());
@@ -154,8 +177,7 @@ class ServerTransferTest {
     }
 
     private void setProperty(String key, String value) throws IOException {
-        PropertiesFile.update(
-                original.profile().directoryPath().resolve("server.properties"), Map.of(key, value));
+        PropertiesFile.update(original.profile().directoryPath().resolve("server.properties"), Map.of(key, value));
     }
 
     @Test
@@ -171,8 +193,10 @@ class ServerTransferTest {
     void canceledImportLeavesNothing(double cancelAt) throws Exception {
         export();
         assertThrows(
-                InterruptedIOException.class, () -> importServer(
-                        RAM_LIMIT, share -> {
+                InterruptedIOException.class,
+                () -> importServer(
+                        RAM_LIMIT,
+                        share -> {
                             if (share >= cancelAt) {
                                 throw new InterruptedIOException();
                             }
@@ -200,7 +224,7 @@ class ServerTransferTest {
     void importThatCannotBeSavedLeavesNothing() throws Exception {
         export();
         // A folder that is not empty cannot be replaced by the list of servers.
-        Path list = temporary.resolve("home/.spawnhelm/servers.json");
+        Path list = DataFolder.of(temporary.resolve("home")).resolve("servers.json");
         Path saved = Files.move(list, temporary.resolve("saved.json"));
         Files.createDirectories(list.resolve("blocked"));
         assertThrows(IOException.class, () -> importServer(RAM_LIMIT, IGNORED));
@@ -230,8 +254,10 @@ class ServerTransferTest {
         // An empty folder of the user stays after a failure.
         Files.delete(target.resolve("mine.txt"));
         assertThrows(
-                InterruptedIOException.class, () -> importServer(
-                        RAM_LIMIT, share -> {
+                InterruptedIOException.class,
+                () -> importServer(
+                        RAM_LIMIT,
+                        share -> {
                             throw new InterruptedIOException();
                         }
                 )
@@ -253,7 +279,11 @@ class ServerTransferTest {
             Thread.sleep(20);
         }
         ServerTransfer.exportTo(
-                original, new ServerArchive.Parts(true, true), file, share -> assertTrue(original.isBusy()));
+                original,
+                new ServerArchive.Parts(true, true),
+                file,
+                share -> assertTrue(original.isBusy())
+        );
         assertFalse(original.isBusy());
     }
 }

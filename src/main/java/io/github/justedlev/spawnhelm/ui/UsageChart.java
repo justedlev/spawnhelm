@@ -101,8 +101,12 @@ public class UsageChart extends Region {
      * @param smallestTop the end of the axis while all values are small, so that noise does not look important
      */
     void configure(
-            Texts texts, DoubleFunction<String> format, DoubleFunction<String> tick, DoubleUnaryOperator round,
-            double smallestTop, Series... series
+            Texts texts,
+            DoubleFunction<String> format,
+            DoubleFunction<String> tick,
+            DoubleUnaryOperator round,
+            double smallestTop,
+            Series... series
     ) {
         this.texts = texts;
         this.format = format;
@@ -207,8 +211,10 @@ public class UsageChart extends Region {
         double noneWidth = Math.min(none.prefWidth(-1), getWidth() - left - 2 * GAP);
         double noneHeight = none.prefHeight(noneWidth);
         none.resizeRelocate(
-                left + (getWidth() - left - noneWidth) / 2, margin + (height - margin) / 4 - noneHeight / 2,
-                noneWidth, noneHeight
+                left + (getWidth() - left - noneWidth) / 2,
+                margin + (height - margin) / 4 - noneHeight / 2,
+                noneWidth,
+                noneHeight
         );
         layoutCursor();
     }

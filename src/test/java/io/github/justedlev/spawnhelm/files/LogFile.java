@@ -1,8 +1,8 @@
 package io.github.justedlev.spawnhelm.files;
 
+import ch.qos.logback.classic.LoggerContext;
 import io.github.justedlev.spawnhelm.Configuration;
-import org.apache.logging.log4j.core.config.Configurator;
-import org.apache.logging.log4j.core.config.DefaultConfiguration;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -21,12 +21,12 @@ public final class LogFile implements AutoCloseable {
      * Only for a log that the test starts itself.
      */
     public LogFile(Path directory) {
-        this(directory, Configuration.defaults());
+        this(directory, Configuration.defaults().logging());
     }
 
-    private LogFile(Path directory, Configuration configuration) {
+    private LogFile(Path directory, LogSettings settings) {
         this.directory = directory;
-        name = configuration.logFileName();
+        name = settings.fileName();
     }
 
     public static LogFile start(Path directory) {
@@ -34,15 +34,15 @@ public final class LogFile implements AutoCloseable {
     }
 
     /**
-     * @param settings lines of {@code spawnhelm.properties}
+     * @param lines the content of {@code spawnhelm.properties}
      */
-    public static LogFile start(Path directory, String settings) {
+    public static LogFile start(Path directory, String lines) {
         try {
             Path file = Files.createDirectories(directory).resolve("test.properties");
-            Files.writeString(file, settings);
-            Configuration configuration = Configuration.load(file).configuration();
-            LogFile log = new LogFile(directory, configuration);
-            LogSystem.start(directory, configuration);
+            Files.writeString(file, lines);
+            LogSettings settings = Configuration.load(file).configuration().logging();
+            LogFile log = new LogFile(directory, settings);
+            LogSystem.start(directory, settings);
             return log;
         } catch (IOException e) {
             throw new AssertionError(e);
@@ -54,11 +54,11 @@ public final class LogFile implements AutoCloseable {
     }
 
     /**
-     * Windows cannot delete the temporary directory while the file is open.
+     * Also waits for the archives. Windows cannot delete the temporary directory while a file is open.
      */
     @Override
     public void close() {
-        Configurator.reconfigure(new DefaultConfiguration());
+        ((LoggerContext) LoggerFactory.getILoggerFactory()).reset();
         Thread.setDefaultUncaughtExceptionHandler(previous);
     }
 }

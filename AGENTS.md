@@ -19,7 +19,7 @@ Use the Maven Wrapper (`mvnw.cmd` on Windows). There is no separate linter or fo
 ```
 
 To run the application, use a separate home folder. Otherwise it reads and changes the user's real server list in
-`~/.spawnhelm`:
+`~/.config/spawnhelm` or, on Windows, `AppData/Local/Spawnhelm`:
 
 ```bash
 ./mvnw clean package && java -Duser.home=/tmp/spawnhelm-test -jar target/spawnhelm-*.jar
@@ -32,6 +32,8 @@ The entry point is `SpawnhelmLauncher`. JavaFX refuses to start `SpawnhelmApplic
 - **Java 25.** Do not use newer language features or APIs, even if your JDK is newer. CI builds with JDK 25.
 - **Windows and Linux.** Code and tests must work on both, including paths, line endings, and file locking.
 - **JavaFX stays in the interface.** Only the package `ui` and `SpawnhelmApplication` may use it.
+- **No package cycles.** `ArchitectureTest` checks this and the use of JavaFX, without exceptions. See the
+  [development guide](docs/development.md#dependencies-between-packages).
 - **Threads.** Run slow work through `Background`. Server threads never touch the interface; `MainController` polls
   their state instead. `ServerProcess` must stay thread-safe.
 - **Errors.** Throw `UserException` with a text key for problems the user can solve. Let other exceptions reach the
@@ -56,8 +58,8 @@ The entry point is `SpawnhelmLauncher`. JavaFX refuses to start `SpawnhelmApplic
   - A chain that does not fit on one line has one operation per line, with the source on the first one. A `Try` chain
     always does, except inside a lambda.
   - Record components that do not fit on one line have one line each, and `) {` has its own line.
-  - Arguments, parameters, and `try` resources that do not fit start on a new line, and the closing parenthesis has its
-    own line.
+  - Arguments, parameters, and `try` resources stay on one line if they fit. Otherwise they have one line each, and the
+    closing parenthesis has its own line. IntelliJ IDEA does not correct lists that are already wrapped, so check them.
   - Javadoc comments always have several lines, also for a single sentence.
   - Imports have no wildcards. Their order is all others, then `java` and `javax`, then static ones, with a blank line
     between these groups.
@@ -87,8 +89,8 @@ Mistakes here can destroy a player's world or server list:
 - **Version numbers and `CHANGELOG.md`.** release-please updates them, including the versions between the
   `x-release-please` markers in `README.md` and `docs/development.md`. Keep the markers.
 - **`--win-upgrade-uuid`** in `packaging/build-installer.sh`. Windows uses it to replace the previous version.
-- **The old name Spawnkeeper** in `OldData`, `ServerArchive`, `Backups`, `ModCopy`, their tests, and
-  `packaging/change-package.sh`. They find the data and packages of version 1.2.0 and earlier.
+- **The old names Spawnkeeper and `.spawnhelm`** in `OldData`, `ServerArchive`, `Backups`, `ModCopy`, their tests, and
+  `packaging/change-package.sh`. They find the data and packages of version 1.2.1 and earlier.
 - **The MaterialFX workarounds**, unless you have checked that the problem is gone. The development guide explains why
   the application uses the standard `ComboBox` and imports the stylesheet directly.
 

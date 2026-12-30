@@ -15,7 +15,7 @@ import java.util.regex.Pattern;
 public final class LogFileName {
 
     /**
-     * Most file systems allow 255 bytes. The rest is for what older files add to the name.
+     * Most file systems allow 255 bytes. The rest is for copies, whose names are longer.
      */
     private static final int MAX_BYTES = 200;
     private static final Pattern FORBIDDEN = Pattern.compile("[<>:\"/\\\\|?*\\p{Cntrl}]");
@@ -23,13 +23,9 @@ public final class LogFileName {
      * Windows opens a device instead of a file with such a name, whatever the extension is.
      */
     private static final Pattern DEVICE = Pattern.compile(
-            "(con|prn|aux|nul|conin\\$|conout\\$|(com|lpt)[0-9\u00B9\u00B2\u00B3]) *(\\..*)?", Pattern.CASE_INSENSITIVE
+            "(con|prn|aux|nul|conin\\$|conout\\$|(com|lpt)[0-9\u00B9\u00B2\u00B3]) *(\\..*)?",
+            Pattern.CASE_INSENSITIVE
     );
-    /**
-     * An older log file has the name of the current one and a number. If the user chose such a name and later changed
-     * it back, the file would be moved or deleted as an older one.
-     */
-    private static final Pattern OLDER = Pattern.compile(".*\\.\\d+");
 
     /**
      * Returns the name if it is a plain file name on Windows and Linux that Spawnhelm does not use for anything else.
@@ -43,9 +39,7 @@ public final class LogFileName {
                 .filter(name -> !name.endsWith("."))
                 .filter(name -> !FORBIDDEN.matcher(name).find() && !DEVICE.matcher(name).matches())
                 .filter(name -> name.getBytes(StandardCharsets.UTF_8).length <= MAX_BYTES)
-                // Log4j would replace a variable, and not in the same way for the current and the older files.
-                .filter(name -> !name.contains("${"))
-                .filter(name -> !OLDER.matcher(name).matches() && !AppStorage.isDataFile(name))
+                .filter(name -> !LogArchives.isReserved(name) && !AppStorage.isDataFile(name))
                 // Some characters do not exist in the character set of the system.
                 .map(name -> Path.of(name).toString());
     }

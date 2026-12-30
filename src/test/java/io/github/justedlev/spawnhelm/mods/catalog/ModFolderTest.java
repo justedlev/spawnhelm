@@ -41,7 +41,8 @@ class ModFolderTest {
     )
     void refusesUnsafeNames(String name) throws IOException {
         assertEquals(
-                "error.catalog.file-name", assertThrows(
+                "error.catalog.file-name",
+                assertThrows(
                         UserException.class,
                         () -> folder.change(List.of(), List.of(new Addition(source, name)), null)
                 ).key()
@@ -72,16 +73,20 @@ class ModFolderTest {
     void neverOverwritesOtherFiles() throws IOException {
         Files.writeString(mods.resolve("a.jar"), "user");
         assertEquals(
-                "error.catalog.file-exists", assertThrows(
+                "error.catalog.file-exists",
+                assertThrows(
                         UserException.class,
                         () -> folder.change(List.of(), List.of(new Addition(source, "a.jar")), null)
                 ).key()
         );
         assertEquals(
-                "error.catalog.file-exists", assertThrows(
-                        UserException.class, () -> folder.change(
+                "error.catalog.file-exists",
+                assertThrows(
+                        UserException.class,
+                        () -> folder.change(
                                 List.of(),
-                                List.of(new Addition(source, "b.jar"), new Addition(source, "B.jar")), null
+                                List.of(new Addition(source, "b.jar"), new Addition(source, "B.jar")),
+                                null
                         )
                 ).key()
         );
@@ -138,10 +143,8 @@ class ModFolderTest {
         var entries = folder.list();
         Files.writeString(mods.resolve("a.jar"), "changed by the user");
         assertEquals(
-                "error.catalog.changed", assertThrows(
-                        UserException.class,
-                        () -> folder.change(entries, List.of(), null)
-                ).key()
+                "error.catalog.changed",
+                assertThrows(UserException.class, () -> folder.change(entries, List.of(), null)).key()
         );
         assertEquals("changed by the user", Files.readString(mods.resolve("a.jar")));
     }

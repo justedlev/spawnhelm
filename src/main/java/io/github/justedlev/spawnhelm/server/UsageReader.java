@@ -1,5 +1,7 @@
 package io.github.justedlev.spawnhelm.server;
 
+import lombok.AccessLevel;
+import lombok.Getter;
 import oshi.SystemInfo;
 import oshi.hardware.NetworkIF;
 import oshi.software.os.OSProcess;
@@ -18,16 +20,13 @@ final class UsageReader {
     private static final boolean LINUX = System.getProperty("os.name").startsWith("Linux");
 
     private final SystemInfo system = new SystemInfo();
+    @Getter(AccessLevel.PACKAGE)
     private final int processors = system.getHardware().getProcessor().getLogicalProcessorCount();
 
     /**
      * Bytes by network adapter of the whole computer.
      */
     record Traffic(Map<String, Long> received, Map<String, Long> sent) {
-    }
-
-    int processors() {
-        return processors;
     }
 
     UsageSample read(ProcessHandle process, Traffic traffic) {
@@ -47,8 +46,11 @@ final class UsageReader {
             }
         }
         return new UsageSample(
-                nanos, cpu, LongStream.of(memory).filter(bytes -> bytes > 0).findFirst(),
-                traffic.received(), traffic.sent()
+                nanos,
+                cpu,
+                LongStream.of(memory).filter(bytes -> bytes > 0).findFirst(),
+                traffic.received(),
+                traffic.sent()
         );
     }
 

@@ -49,8 +49,10 @@ final class InstallPlanner {
                     .filter(version -> version.side().worksOnServer())
                     .findFirst()
                     .orElseThrow(() -> new UserException(
-                            "error.catalog.no-version", project.title(),
-                            target.loader().title(), target.gameVersion()
+                            "error.catalog.no-version",
+                            project.title(),
+                            target.loader().title(),
+                            target.gameVersion()
                     )));
         }
         return plan(versions);
@@ -79,7 +81,9 @@ final class InstallPlanner {
         List<Change> changes = new ArrayList<>();
         for (ModVersion version : planned.values()) {
             changes.add(new Change(
-                    version, lookup.title(version.projectId()), replaced(version),
+                    version,
+                    lookup.title(version.projectId()),
+                    replaced(version),
                     !requested.contains(version.projectId())
             ));
         }
@@ -104,8 +108,11 @@ final class InstallPlanner {
         List<ModVersion> candidates = lookup.candidates(project, dependency);
         if (candidates.isEmpty()) {
             throw new UserException(
-                    "error.catalog.dependency", lookup.title(parent.projectId()), lookup.title(project),
-                    target.loader().title(), target.gameVersion()
+                    "error.catalog.dependency",
+                    lookup.title(parent.projectId()),
+                    lookup.title(project),
+                    target.loader().title(),
+                    target.gameVersion()
             );
         }
         Optional<ModVersion> added = candidates.stream()
@@ -120,7 +127,8 @@ final class InstallPlanner {
     private boolean isPresent(String project) {
         // An installed version for another Minecraft version does not help, so it is replaced.
         return Stream.concat(
-                        planned.values().stream(), installed.stream()
+                        planned.values().stream(),
+                        installed.stream()
                                 .filter(InstalledMod::isKnown)
                                 .map(InstalledMod::version)
                                 .filter(version -> version.fits(target))
@@ -138,7 +146,8 @@ final class InstallPlanner {
                 boolean isNew = planned.containsValue(version) || planned.containsValue(other);
                 if (isNew && other != version && excludes(version, other)) {
                     throw new UserException(
-                            "error.catalog.incompatible", lookup.title(version.projectId()),
+                            "error.catalog.incompatible",
+                            lookup.title(version.projectId()),
                             lookup.title(other.projectId())
                     );
                 }

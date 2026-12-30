@@ -5,6 +5,7 @@ import io.github.justedlev.spawnhelm.files.AppStorage;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
 import io.github.justedlev.spawnhelm.server.Server;
 import io.github.justedlev.spawnhelm.server.ServerManager;
+import io.github.justedlev.spawnhelm.server.Workers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -37,14 +38,14 @@ class LatestValueTest {
      * Stands in for the JavaFX thread, which the tests do not start.
      */
     private final BlockingQueue<Runnable> interfaceThread = new LinkedBlockingQueue<>();
-    private final Background background = new Background(interfaceThread::add);
+    private final Background background = new Background(new Workers(), interfaceThread::add);
     private final AtomicInteger readings = new AtomicInteger();
     private Server first;
     private Server second;
 
     @BeforeEach
     void createServers() throws Exception {
-        ServerManager manager = new ServerManager(AppStorage.inHome(directory), Configuration.defaults());
+        ServerManager manager = new ServerManager(AppStorage.inHome(directory), Configuration.defaults().servers());
         first = manager.add(ServerProfile.create("First", createJar("first")));
         second = manager.add(ServerProfile.create("Second", createJar("second")));
     }
@@ -92,18 +93,20 @@ class LatestValueTest {
         CountDownLatch started = new CountDownLatch(1);
         CountDownLatch interrupted = new CountDownLatch(1);
         LatestValue<String> value = new LatestValue<>(
-                background, LONG, server -> {
-            if (server == second) {
-                return "second";
-            }
-            started.countDown();
-            try {
-                new CountDownLatch(1).await();
-            } catch (InterruptedException e) {
-                interrupted.countDown();
-            }
-            return "first";
-        }
+                background,
+                LONG,
+                server -> {
+                    if (server == second) {
+                        return "second";
+                    }
+                    started.countDown();
+                    try {
+                        new CountDownLatch(1).await();
+                    } catch (InterruptedException e) {
+                        interrupted.countDown();
+                    }
+                    return "first";
+                }
         );
         value.refresh(first, true);
         started.await();
@@ -121,12 +124,14 @@ class LatestValueTest {
     @Test
     void forgetsValueAfterFailure() throws Exception {
         LatestValue<Integer> value = new LatestValue<>(
-                background, Duration.ZERO, server -> {
-            if (readings.incrementAndGet() == 2) {
-                throw new IOException();
-            }
-            return readings.get();
-        }
+                background,
+                Duration.ZERO,
+                server -> {
+                    if (readings.incrementAndGet() == 2) {
+                        throw new IOException();
+                    }
+                    return readings.get();
+                }
         );
         for (Optional<Integer> expected : List.of(Optional.of(1), Optional.<Integer>empty(), Optional.of(3))) {
             value.refresh(first, true);

@@ -1,5 +1,8 @@
 package io.github.justedlev.spawnhelm.mods.local;
 
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
+
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -13,10 +16,8 @@ import java.util.zip.ZipOutputStream;
 /**
  * Creates small mod files.
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class TestMods {
-
-    private TestMods() {
-    }
 
     static byte[] jar(Map<String, ?> files) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -74,10 +75,8 @@ public final class TestMods {
      */
     static Path fabricServer(Path directory, String minecraft) throws IOException {
         return write(
-                directory.resolve("server.jar"), jar(Map.of(
-                        "install.properties",
-                        "fabric-loader-version=0.15.11\ngame-version=" + minecraft
-                ))
+                directory.resolve("server.jar"),
+                jar(Map.of("install.properties", "fabric-loader-version=0.15.11\ngame-version=" + minecraft))
         );
     }
 

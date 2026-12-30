@@ -24,6 +24,8 @@ import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.stage.Stage;
 import javafx.stage.Window;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 
 import java.lang.reflect.Field;
 import java.nio.file.Path;
@@ -48,6 +50,7 @@ import static org.junit.jupiter.api.Assertions.fail;
  * methods can be called from the test thread. Closing it stops the servers, and fails if the interface threw an
  * exception that nothing else noticed.
  */
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 final class TestWindow implements AutoCloseable {
 
     static final Duration TIMEOUT = Duration.ofSeconds(30);
@@ -55,10 +58,6 @@ final class TestWindow implements AutoCloseable {
     private final SpawnhelmApplication application;
     private Stage stage;
     private List<Server> servers = List.of();
-
-    private TestWindow(SpawnhelmApplication application) {
-        this.application = application;
-    }
 
     static TestWindow open(Path home) throws Exception {
         return open(createApplication(home));
@@ -73,7 +72,8 @@ final class TestWindow implements AutoCloseable {
                 return null;
             });
             window.servers = window.read(
-                    "serverList", ListView.class,
+                    "serverList",
+                    ListView.class,
                     list -> ((ListView<?>) list).getItems().stream().map(Server.class::cast).toList()
             );
             return window;
@@ -165,10 +165,7 @@ final class TestWindow implements AutoCloseable {
     }
 
     void awaitProperty(String key, String expected) throws Exception {
-        awaitTrue(
-                key + " is not " + expected,
-                () -> property(key).anyMatch(field -> field.getText().equals(expected))
-        );
+        awaitTrue(key + " is not " + expected, () -> property(key).anyMatch(field -> field.getText().equals(expected)));
     }
 
     /**
@@ -188,7 +185,9 @@ final class TestWindow implements AutoCloseable {
 
     void selectTab(String id) throws Exception {
         read(
-                "tabs", TabPane.class, tabs -> {
+                "tabs",
+                TabPane.class,
+                tabs -> {
                     tabs.getSelectionModel().select(tabs.getTabs().stream()
                             .filter(tab -> id.equals(tab.getId()))
                             .findFirst()
@@ -216,7 +215,9 @@ final class TestWindow implements AutoCloseable {
      */
     void press(String id, KeyCode key, boolean shift) throws Exception {
         read(
-                id, Node.class, node -> {
+                id,
+                Node.class,
+                node -> {
                     Event.fireEvent(
                             node,
                             new KeyEvent(KeyEvent.KEY_PRESSED, "", key.getName(), key, shift, false, false, false)
@@ -239,6 +240,18 @@ final class TestWindow implements AutoCloseable {
     }
 
     /**
+     * For tests that replace its access to the file.
+     */
+    PropertiesController properties() throws Exception {
+        MainController main = main();
+        return onInterface(() -> {
+            Field properties = MainController.class.getDeclaredField("propertiesController");
+            properties.setAccessible(true);
+            return (PropertiesController) properties.get(main);
+        });
+    }
+
+    /**
      * For the same purpose as {@link #console}.
      */
     MainController main() throws Exception {
@@ -249,9 +262,22 @@ final class TestWindow implements AutoCloseable {
         });
     }
 
+    /**
+     * Runs the slow work of the window.
+     */
+    Background background() throws Exception {
+        return onInterface(() -> {
+            Field background = SpawnhelmApplication.class.getDeclaredField("background");
+            background.setAccessible(true);
+            return (Background) background.get(application);
+        });
+    }
+
     void selectServer(String name) throws Exception {
         read(
-                "serverList", ListView.class, list -> {
+                "serverList",
+                ListView.class,
+                list -> {
                     for (Object item : list.getItems()) {
                         if (((Server) item).profile().name().equals(name)) {
                             list.getSelectionModel().select(list.getItems().indexOf(item));
@@ -263,9 +289,28 @@ final class TestWindow implements AutoCloseable {
         );
     }
 
+    /**
+     * The first server in the list.
+     */
+    Server server() throws Exception {
+        return read("serverList", ListView.class, list -> (Server) list.getItems().getFirst());
+    }
+
+    /**
+     * Like the end of JavaFX. Call it before {@link #close} if the user has agreed to exit: the window would otherwise
+     * end JavaFX for all tests as soon as the servers have stopped.
+     */
+    void stopApplication() throws Exception {
+        onInterface(() -> {
+            application.stop();
+            return null;
+        });
+    }
+
     MenuItem menuItem(Predicate<MenuItem> condition) throws Exception {
         return read(
-                "appMenu", MenuButton.class,
+                "appMenu",
+                MenuButton.class,
                 menu -> flatten(menu.getItems()).filter(condition).findFirst().orElseThrow()
         );
     }
@@ -302,7 +347,9 @@ final class TestWindow implements AutoCloseable {
      */
     void rightClickEmptyPart() throws Exception {
         read(
-                "serverList", ListView.class, list -> {
+                "serverList",
+                ListView.class,
+                list -> {
                     rightClick((Node) list.lookupAll(".list-cell").stream()
                             .filter(node -> node instanceof ServerCell cell && cell.isEmpty())
                             .findFirst()
@@ -318,9 +365,26 @@ final class TestWindow implements AutoCloseable {
         double x = bounds.getCenterX();
         double y = bounds.getCenterY();
         Event.fireEvent(
-                node, new MouseEvent(
-                        MouseEvent.MOUSE_PRESSED, 0, 0, x, y, MouseButton.SECONDARY, 1, false,
-                        false, false, false, false, false, true, false, true, true, null
+                node,
+                new MouseEvent(
+                        MouseEvent.MOUSE_PRESSED,
+                        0,
+                        0,
+                        x,
+                        y,
+                        MouseButton.SECONDARY,
+                        1,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        false,
+                        true,
+                        false,
+                        true,
+                        true,
+                        null
                 )
         );
         Event.fireEvent(node, new ContextMenuEvent(ContextMenuEvent.CONTEXT_MENU_REQUESTED, 0, 0, x, y, false, null));
@@ -331,7 +395,9 @@ final class TestWindow implements AutoCloseable {
      */
     void pressInServerList(KeyCode key, boolean shift) throws Exception {
         read(
-                "serverList", ListView.class, list -> {
+                "serverList",
+                ListView.class,
+                list -> {
                     Event.fireEvent(
                             list,
                             new KeyEvent(KeyEvent.KEY_PRESSED, "", key.getName(), key, shift, false, false, false)
@@ -426,9 +492,35 @@ final class TestWindow implements AutoCloseable {
         });
     }
 
+    /**
+     * Waits for a dialog with this message, and presses one of its buttons. For dialogs with the same title.
+     */
+    static void answerMessage(String message, String button) throws Exception {
+        awaitTrue(
+                "There is no message \"" + message + "\"",
+                () -> messageButton(message, button).findFirst().isPresent()
+        );
+        onInterface(() -> {
+            messageButton(message, button).findFirst().orElseThrow().fire();
+            return null;
+        });
+    }
+
+    private static Stream<Button> messageButton(String message, String text) {
+        return List.copyOf(Window.getWindows()).stream()
+                .filter(Stage.class::isInstance)
+                .map(window -> window.getScene().getRoot())
+                .filter(root -> root instanceof DialogPane pane && message.equals(pane.getContentText()))
+                .map(DialogPane.class::cast)
+                .flatMap(pane -> pane.getButtonTypes().stream().map(pane::lookupButton))
+                .map(Button.class::cast)
+                .filter(button -> text.equals(button.getText()));
+    }
+
     static void awaitNoDialog(String title) throws Exception {
         awaitTrue(
-                "The dialog \"" + title + "\" is still open", () -> List.copyOf(Window.getWindows()).stream()
+                "The dialog \"" + title + "\" is still open",
+                () -> List.copyOf(Window.getWindows()).stream()
                         .noneMatch(window -> window instanceof Stage dialog && title.equals(dialog.getTitle()))
         );
     }
@@ -438,7 +530,8 @@ final class TestWindow implements AutoCloseable {
      */
     static void awaitNoDialogs() throws Exception {
         awaitTrue(
-                "A dialog is still open", () -> List.copyOf(Window.getWindows()).stream()
+                "A dialog is still open",
+                () -> List.copyOf(Window.getWindows()).stream()
                         .noneMatch(window -> window.getScene().getRoot() instanceof DialogPane)
         );
     }

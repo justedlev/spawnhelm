@@ -58,7 +58,8 @@ public final class LocalNetwork {
             if (adapter.isUp() && !adapter.isLoopback()) {
                 String title = Optional.ofNullable(adapter.getDisplayName()).orElse(adapter.getName());
                 adapters.add(new Adapter(
-                        title, adapter.isPointToPoint() || isVirtual(adapter.getName(), title),
+                        title,
+                        adapter.isPointToPoint() || isVirtual(adapter.getName(), title),
                         adapter.getInterfaceAddresses().stream().map(InterfaceAddress::getAddress).toList()
                 ));
             }

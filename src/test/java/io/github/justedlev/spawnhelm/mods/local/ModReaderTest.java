@@ -26,7 +26,9 @@ class ModReaderTest {
     @Test
     void readsFabricMod() throws IOException {
         ModFile mod = read(fabric(
-                directory, "a", """
+                directory,
+                "a",
+                """
                         "environment": "*", "provides": ["old-a"], "description": "two
                         lines", "depends": {"minecraft": "1.20.1", "java": ">=17", "fabricloader": "*", "lib": [">=1"]}"""
         ));
@@ -50,9 +52,12 @@ class ModReaderTest {
     @Test
     void readsForgeMod() throws IOException {
         Path file = write(
-                directory.resolve("a.jar"), jar(files(
-                        "META-INF/MANIFEST.MF", "Manifest-Version: 1.0\r\nImplementation-Version: 2.5\r\n\r\n",
-                        "META-INF/mods.toml", """
+                directory.resolve("a.jar"),
+                jar(files(
+                        "META-INF/MANIFEST.MF",
+                        "Manifest-Version: 1.0\r\nImplementation-Version: 2.5\r\n\r\n",
+                        "META-INF/mods.toml",
+                        """
                                 modLoader="javafml" #mandatory
                                 loaderVersion="[47,)"
                                 license="MIT"
@@ -105,7 +110,9 @@ class ModReaderTest {
 
     private Side forgeSide(String root, String mod, String minecraftSide) throws IOException {
         return read(forge(
-                directory, "a", """
+                directory,
+                "a",
+                """
                         modLoader="javafml"
                         %s
                         [[mods]]
@@ -149,7 +156,8 @@ class ModReaderTest {
     @Test
     void choosesDescriptionForLoader() throws IOException {
         Path file = write(
-                directory.resolve("a.jar"), jar(files(
+                directory.resolve("a.jar"),
+                jar(files(
                         "fabric.mod.json",
                         fabricJson("a", "1-fabric", "\"environment\": \"*\", \"depends\": {\"lib\": \"*\"}"),
                         "META-INF/mods.toml",
@@ -167,16 +175,27 @@ class ModReaderTest {
     void findsBundledLibraries() throws IOException {
         byte[] inner = jar(files("fabric.mod.json", fabricJson("inner", "1", "")));
         byte[] library = jar(files(
-                "big.class", new byte[100_000],
-                "META-INF/jars/inner.jar", inner,
-                "fabric.mod.json", fabricJson("library", "1", "\"depends\": {\"other\": \"*\"}")
+                "big.class",
+                new byte[100_000],
+                "META-INF/jars/inner.jar",
+                inner,
+                "fabric.mod.json",
+                fabricJson("library", "1", "\"depends\": {\"other\": \"*\"}")
         ));
         ModFile mod = read(write(
-                directory.resolve("a.jar"), jar(files(
-                        "META-INF/jars/broken.jar", "not a zip file", "META-INF/jars/library.jar", library,
-                        "META-INF/jars/not-listed.jar", jar(files("fabric.mod.json", fabricJson("hidden", "1", ""))),
-                        "fabric.mod.json", fabricJson(
-                                "a", "1", """
+                directory.resolve("a.jar"),
+                jar(files(
+                        "META-INF/jars/broken.jar",
+                        "not a zip file",
+                        "META-INF/jars/library.jar",
+                        library,
+                        "META-INF/jars/not-listed.jar",
+                        jar(files("fabric.mod.json", fabricJson("hidden", "1", ""))),
+                        "fabric.mod.json",
+                        fabricJson(
+                                "a",
+                                "1",
+                                """
                                         "jars": [{"file": "META-INF/jars/broken.jar"}, {"file": "META-INF/jars/library.jar"}],
                                         "depends": {"library": "*", "inner": "*", "other": "*"}"""
                         )
@@ -220,13 +239,18 @@ class ModReaderTest {
         assertEquals(Set.of(), read(write(directory.resolve("a.jar"), jar(Map.of("fabric.mod.json", huge)))).loaders());
 
         byte[] bomb = jar(files(
-                "bomb", new byte[200 * 1024 * 1024],
-                "fabric.mod.json", fabricJson("library", "1", "")
+                "bomb",
+                new byte[200 * 1024 * 1024],
+                "fabric.mod.json",
+                fabricJson("library", "1", "")
         ));
         ModFile mod = read(write(
-                directory.resolve("b.jar"), jar(files(
-                        "META-INF/jars/bomb.jar", bomb,
-                        "fabric.mod.json", fabricJson("b", "1", "\"jars\": [{\"file\": \"META-INF/jars/bomb.jar\"}]")
+                directory.resolve("b.jar"),
+                jar(files(
+                        "META-INF/jars/bomb.jar",
+                        bomb,
+                        "fabric.mod.json",
+                        fabricJson("b", "1", "\"jars\": [{\"file\": \"META-INF/jars/bomb.jar\"}]")
                 ))
         ));
         assertEquals(Set.of("b"), mod.provided());
@@ -246,9 +270,12 @@ class ModReaderTest {
     void readsQuiltMod() throws Exception {
         byte[] library = jar(files("quilt.mod.json", "{\"quilt_loader\": {\"id\": \"packed\", \"version\": \"1\"}}"));
         ModFile mod = read(write(
-                directory.resolve("a.jar"), jar(files(
-                        "libs/packed.jar", library,
-                        "quilt.mod.json", """
+                directory.resolve("a.jar"),
+                jar(files(
+                        "libs/packed.jar",
+                        library,
+                        "quilt.mod.json",
+                        """
                                 {"schema_version": 1, "quilt_loader": {"group": "org.example", "id": "a", "version": "2.0",
                                  "metadata": {"name": "A mod"}, "provides": ["old_a", {"id": "other_a", "version": "1"}],
                                  "depends": ["packed", "org.example:lib", {"id": "api", "versions": ">=1"},
@@ -279,9 +306,12 @@ class ModReaderTest {
     @Test
     void usesDescriptionForFabricOnQuilt() throws Exception {
         Path file = write(
-                directory.resolve("a.jar"), jar(files(
-                        "fabric.mod.json", fabricJson("a", "1-fabric", ""),
-                        "META-INF/mods.toml", "modLoader=\"javafml\"\n[[mods]]\nmodId=\"a\"\nversion=\"1-forge\"\n"
+                directory.resolve("a.jar"),
+                jar(files(
+                        "fabric.mod.json",
+                        fabricJson("a", "1-fabric", ""),
+                        "META-INF/mods.toml",
+                        "modLoader=\"javafml\"\n[[mods]]\nmodId=\"a\"\nversion=\"1-forge\"\n"
                 ))
         );
         assertEquals("1-fabric", ModReader.read(file, Loader.QUILT).version());

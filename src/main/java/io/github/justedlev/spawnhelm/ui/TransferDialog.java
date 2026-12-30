@@ -36,6 +36,10 @@ abstract class TransferDialog<T> extends Dialog<T> {
     private final VBox details = new VBox(12);
     private final Button actionButton;
     private final Button cancelButton;
+    /**
+     * Null before the first work.
+     */
+    private Background.Task<?> task;
     private boolean working;
     private boolean possible = true;
     private volatile boolean canceled;
@@ -60,7 +64,8 @@ abstract class TransferDialog<T> extends Dialog<T> {
         actionButton = (Button) getDialogPane().lookupButton(actionType);
         actionButton.getStyleClass().add("primary");
         actionButton.addEventFilter(
-                ActionEvent.ACTION, event -> {
+                ActionEvent.ACTION,
+                event -> {
                     // The dialog stays open until the work has ended.
                     event.consume();
                     begin();
@@ -95,13 +100,16 @@ abstract class TransferDialog<T> extends Dialog<T> {
         progress.setProgress(0);
         showStatus(message);
         TransferProgress reporter = new Reporter();
-        context.background().run(
-                () -> work.run(reporter), result -> {
+        task = context.background().runHeavy(
+                () -> work.run(reporter),
+                waiting -> showWaiting(waiting, message),
+                result -> {
                     working = false;
                     // Also if it was canceled too late: the work is done and nothing was undone.
                     setResult(result);
                     close();
-                }, error -> {
+                },
+                error -> {
                     working = false;
                     if (canceled) {
                         close();
@@ -109,8 +117,18 @@ abstract class TransferDialog<T> extends Dialog<T> {
                         setBusy(false);
                         showStatus(texts.describe(error));
                     }
+                },
+                () -> {
+                    // Only possible before the beginning, and the dialog is already closed.
                 }
         );
+    }
+
+    private void showWaiting(boolean waiting, String message) {
+        if (working && !canceled) {
+            progress.setVisible(!waiting);
+            showStatus(waiting ? texts.get("work.waiting") : message);
+        }
     }
 
     /**
@@ -155,6 +173,11 @@ abstract class TransferDialog<T> extends Dialog<T> {
 
     private void cancelInsteadOfClosing(Event event) {
         if (!working) {
+            return;
+        }
+        if (task.cancelWaiting()) {
+            // Nothing has begun, so nothing has to be undone.
+            working = false;
             return;
         }
         event.consume();

@@ -58,12 +58,13 @@ final class FakeModrinth implements AutoCloseable {
     }
 
     ModCatalog catalog() {
-        return catalog(Configuration.defaults().stallTimeout());
+        return catalog(Configuration.defaults().downloads().stallTimeout());
     }
 
     ModCatalog catalog(Duration stallTimeout) {
         return new ModCatalog(
-                URI.create(base + "v2/"), URI.create(base),
+                URI.create(base + "v2/"),
+                URI.create(base),
                 new Downloader(ModCatalog.USER_AGENT, stallTimeout)
         );
     }
@@ -174,7 +175,8 @@ final class FakeModrinth implements AutoCloseable {
         if (path.equals("/v2/search")) {
             searches.add(query);
             return Map.of(
-                    "hits", versions.values().stream()
+                    "hits",
+                    versions.values().stream()
                             .map(version -> version.get("project_id"))
                             .distinct()
                             .map(id -> Map.of("project_id", id, "title", "Mod\n" + id, "author", "A", "downloads", 5))

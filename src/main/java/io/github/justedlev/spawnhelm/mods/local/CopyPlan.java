@@ -48,7 +48,8 @@ public record CopyPlan(
                             all.add(provider);
                             available.addAll(provider.provided());
                             open.add(provider);
-                        }, () -> missing.computeIfAbsent(id, key -> new TreeSet<>()).add(mod.name())
+                        },
+                        () -> missing.computeIfAbsent(id, key -> new TreeSet<>()).add(mod.name())
                 );
             }
         }

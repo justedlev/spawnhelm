@@ -79,7 +79,13 @@ class WorldVersionTest {
     @Test
     void knowsWhichServersUnderstandNames() {
         for (String version : List.of(
-                "1.14", "1.21.11", "26.2", "26.2-pre-1", "25w46a", "19w14b", "1.14 Pre-Release 1"
+                "1.14",
+                "1.21.11",
+                "26.2",
+                "26.2-pre-1",
+                "25w46a",
+                "19w14b",
+                "1.14 Pre-Release 1"
         )) {
             assertTrue(WorldVersion.understandsNames(version), version);
         }

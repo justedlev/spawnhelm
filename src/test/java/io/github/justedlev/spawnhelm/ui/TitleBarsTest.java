@@ -26,8 +26,10 @@ class TitleBarsTest {
     void showsTitleOfDialogOnce() throws Exception {
         TestWindow.onInterface(() -> {
             Themes themes = new Themes(
-                    Theme.LIGHT, new SimpleObjectProperty<>(ColorScheme.DARK), theme -> {
-            }
+                    Theme.LIGHT,
+                    new SimpleObjectProperty<>(ColorScheme.DARK),
+                    theme -> {
+                    }
             );
             Dialog<Void> dialog = new Dialog<>();
             dialog.setTitle("Before");

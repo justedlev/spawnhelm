@@ -15,9 +15,12 @@ public final class PropertyRules {
 
     private static final Map<String, Range> RANGES = Map.of(
             // The server accepts port 0, but then listens on a random port.
-            "server-port", new Range(1, 65535),
-            "max-players", new Range(0, Integer.MAX_VALUE),
-            "view-distance", new Range(2, 32)
+            "server-port",
+            new Range(1, 65535),
+            "max-players",
+            new Range(0, Integer.MAX_VALUE),
+            "view-distance",
+            new Range(2, 32)
     );
 
     /**

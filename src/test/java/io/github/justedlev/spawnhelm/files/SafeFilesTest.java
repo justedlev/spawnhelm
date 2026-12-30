@@ -56,8 +56,11 @@ class SafeFilesTest {
         Path file = Files.writeString(directory.resolve("servers.json"), "old");
         IOException failure = new IOException("disk removed");
         IOException thrown = assertThrows(
-                IOException.class, () -> SafeFiles.write(
-                        file, bytes("new"), (temporary, target) -> {
+                IOException.class,
+                () -> SafeFiles.write(
+                        file,
+                        bytes("new"),
+                        (temporary, target) -> {
                             // The new content is complete, and the old file is still in its place.
                             assertEquals("new", Files.readString(temporary));
                             assertEquals("old", Files.readString(target));
@@ -76,14 +79,10 @@ class SafeFilesTest {
         SafeFiles.Replacement unsupported = (temporary, target) -> {
             throw new AtomicMoveNotSupportedException(temporary.toString(), target.toString(), "not supported");
         };
-        assertThrows(
-                AtomicMoveNotSupportedException.class, () -> SafeFiles.write(file, bytes("new"), unsupported)
-        );
+        assertThrows(AtomicMoveNotSupportedException.class, () -> SafeFiles.write(file, bytes("new"), unsupported));
         assertEquals("old", Files.readString(file));
         Path missing = directory.resolve("settings.json");
-        assertThrows(
-                AtomicMoveNotSupportedException.class, () -> SafeFiles.write(missing, bytes("new"), unsupported)
-        );
+        assertThrows(AtomicMoveNotSupportedException.class, () -> SafeFiles.write(missing, bytes("new"), unsupported));
         assertEquals(List.of("servers.json"), files());
     }
 
@@ -92,8 +91,11 @@ class SafeFilesTest {
         Path file = Files.writeString(directory.resolve("servers.json"), "old");
         IOException failure = new IOException("disk removed");
         IOException thrown = assertThrows(
-                IOException.class, () -> SafeFiles.write(
-                        file, bytes("new"), (temporary, target) -> {
+                IOException.class,
+                () -> SafeFiles.write(
+                        file,
+                        bytes("new"),
+                        (temporary, target) -> {
                             // A folder with content cannot be deleted like a file.
                             Files.delete(temporary);
                             Files.writeString(Files.createDirectory(temporary).resolve("file"), "");
@@ -110,10 +112,15 @@ class SafeFilesTest {
     void failedWriteKeepsTemporaryFileOfAnotherWriter() throws IOException {
         Path file = Files.writeString(directory.resolve("servers.json"), "old");
         SafeFiles.write(
-                file, bytes("outer"), (temporary, target) -> {
+                file,
+                bytes("outer"),
+                (temporary, target) -> {
                     assertThrows(
-                            IOException.class, () -> SafeFiles.write(
-                                    file, bytes("inner"), (other, sameTarget) -> {
+                            IOException.class,
+                            () -> SafeFiles.write(
+                                    file,
+                                    bytes("inner"),
+                                    (other, sameTarget) -> {
                                         assertNotEquals(temporary, other);
                                         throw new IOException("disk removed");
                                     }
@@ -137,7 +144,9 @@ class SafeFilesTest {
             for (String content : contents) {
                 results.add(writers.submit(() -> {
                     SafeFiles.write(
-                            file, bytes(content), (temporary, target) -> {
+                            file,
+                            bytes(content),
+                            (temporary, target) -> {
                                 // All temporary files exist at the same time.
                                 await(together);
                                 synchronized (together) {

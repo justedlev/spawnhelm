@@ -25,8 +25,10 @@ public record StorageUse(OptionalLong worlds, OptionalLong backups, OptionalLong
     private static final long MEGABYTE = 1024 * 1024;
 
     public static final StorageUse UNKNOWN = new StorageUse(
-            OptionalLong.empty(), OptionalLong.empty(),
-            OptionalLong.empty(), OptionalLong.empty()
+            OptionalLong.empty(),
+            OptionalLong.empty(),
+            OptionalLong.empty(),
+            OptionalLong.empty()
     );
 
     /**
@@ -75,8 +77,10 @@ public record StorageUse(OptionalLong worlds, OptionalLong backups, OptionalLong
         }
         // Without a world, the server has not created it yet, or it is in a place that is not recognized.
         return new StorageUse(
-                sizeIf(worldFound && !worldLinked, worlds), sizeIf(!backupsLinked, backups),
-                OptionalLong.of(total), free(folder)
+                sizeIf(worldFound && !worldLinked, worlds),
+                sizeIf(!backupsLinked, backups),
+                OptionalLong.of(total),
+                free(folder)
         );
     }
 

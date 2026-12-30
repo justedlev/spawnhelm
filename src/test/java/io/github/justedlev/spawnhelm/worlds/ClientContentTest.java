@@ -66,10 +66,18 @@ class ClientContentTest {
         ClientWorld world = read(level);
         assertEquals(
                 new ClientWorld(
-                        saves.resolve("World"), "My world", new WorldVersion("1.21.4", "main"),
-                        Instant.ofEpochMilli(1_700_000_000_000L), -42L, Difficulty.HARD, GameMode.CREATIVE, false,
-                        List.of("vanilla", "fabric"), Owner.LOST
-                ), world
+                        saves.resolve("World"),
+                        "My world",
+                        new WorldVersion("1.21.4", "main"),
+                        Instant.ofEpochMilli(1_700_000_000_000L),
+                        -42L,
+                        Difficulty.HARD,
+                        GameMode.CREATIVE,
+                        false,
+                        List.of("vanilla", "fabric"),
+                        Owner.LOST
+                ),
+                world
         );
         assertTrue(world.wasModded());
     }
@@ -80,10 +88,16 @@ class ClientContentTest {
     @Test
     void readsWorldOfMinecraft26() throws Exception {
         Map<String, Object> level = new HashMap<>(Map.of(
-                "LevelName", "New", "GameType", 0,
-                "Version", Map.of("Name", "26.1", "Series", "main"),
-                "difficulty_settings", Map.of("difficulty", "easy", "hardcore", (byte) 1, "locked", (byte) 0),
-                "singleplayer_uuid", ints(ACCOUNT)
+                "LevelName",
+                "New",
+                "GameType",
+                0,
+                "Version",
+                Map.of("Name", "26.1", "Series", "main"),
+                "difficulty_settings",
+                Map.of("difficulty", "easy", "hardcore", (byte) 1, "locked", (byte) 0),
+                "singleplayer_uuid",
+                ints(ACCOUNT)
         ));
         ClientWorld world = read(level);
         assertNull(world.seed());
@@ -114,7 +128,13 @@ class ClientContentTest {
     @Test
     void readsOldWorld() throws Exception {
         ClientWorld world = read(Map.of(
-                "RandomSeed", 5L, "LevelName", " ", "GameType", 9, "Player",
+                "RandomSeed",
+                5L,
+                "LevelName",
+                " ",
+                "GameType",
+                9,
+                "Player",
                 Map.of("UUIDMost", OFFLINE.getMostSignificantBits(), "UUIDLeast", OFFLINE.getLeastSignificantBits())
         ));
         assertEquals("World", world.name());
@@ -200,10 +220,7 @@ class ClientContentTest {
         Path world = TestWorlds.write(saves.resolve("World"), Map.of());
         assertFalse(WorldLock.isOpen(world));
         Path file = world.resolve("session.lock");
-        try (
-                FileChannel channel = FileChannel.open(file, StandardOpenOption.WRITE);
-                FileLock lock = channel.lock()
-        ) {
+        try (FileChannel channel = FileChannel.open(file, StandardOpenOption.WRITE); FileLock lock = channel.lock()) {
             assertTrue(WorldLock.isOpen(world));
             assertTrue(WorldLock.isOpen(world));
             assertTrue(lock.isValid());

@@ -4,7 +4,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.justedlev.spawnhelm.UnprotectedApplication;
+import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.files.AppStorage;
+import io.github.justedlev.spawnhelm.files.Backups;
+import io.github.justedlev.spawnhelm.files.DataFolder;
 import io.github.justedlev.spawnhelm.files.Eula;
 import io.github.justedlev.spawnhelm.files.PropertiesFile;
 import io.github.justedlev.spawnhelm.files.ServerArchive;
@@ -14,8 +17,10 @@ import io.github.justedlev.spawnhelm.model.ServerProfile;
 import io.github.justedlev.spawnhelm.model.Theme;
 import io.github.justedlev.spawnhelm.server.FakeServer;
 import io.github.justedlev.spawnhelm.server.PlayerAddress;
+import io.github.justedlev.spawnhelm.server.ProcessGate;
 import io.github.justedlev.spawnhelm.server.Server;
 import io.github.justedlev.spawnhelm.server.ServerState;
+import io.github.justedlev.spawnhelm.server.Workers;
 import io.github.palexdev.materialfx.controls.MFXToggleButton;
 import javafx.application.ColorScheme;
 import javafx.application.Platform;
@@ -73,6 +78,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.io.TempDirDeletionStrategy;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
@@ -90,6 +96,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -134,7 +142,7 @@ class InterfaceTest {
             Eula.setAccepted(directory, true);
             PropertiesFile.update(directory.resolve("server.properties"), Map.of("motd", "Welcome to " + name));
         }
-        Path data = Files.createDirectory(home.resolve(".spawnhelm"));
+        Path data = Files.createDirectories(DataFolder.of(home));
         // The tests must not use the internet, for example to look for new releases.
         mapper.writeValue(data.resolve("settings.json").toFile(), Map.of("language", language, "checkReleases", false));
         mapper.writeValue(data.resolve("servers.json").toFile(), profiles);
@@ -145,7 +153,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void opensEveryTab(String language) throws Exception {
         Texts texts = new Texts(language);
         try (TestWindow window = open(language, "First")) {
@@ -153,14 +166,17 @@ class InterfaceTest {
             window.awaitText("stateLabel", texts.get("state.STOPPED"));
             assertFalse(window.isShown("unprotectedNotice"));
             List<String> tabs = window.read(
-                    "tabs", TabPane.class,
+                    "tabs",
+                    TabPane.class,
                     pane -> pane.getTabs().stream().map(tab -> tab.getId()).toList()
             );
             assertTrue(tabs.containsAll(List.of("consoleTab", "propertiesTab", "settingsTab", "backupsTab")));
             for (String tab : tabs) {
                 window.selectTab(tab);
                 window.await(
-                        "tabs", TabPane.class, pane -> pane.getSelectionModel().getSelectedItem().getContent()
+                        "tabs",
+                        TabPane.class,
+                        pane -> pane.getSelectionModel().getSelectedItem().getContent()
                                 instanceof Region content && content.getWidth() > 0 && content.getHeight() > 0
                 );
             }
@@ -172,7 +188,8 @@ class InterfaceTest {
             window.await("name", TextInputControl.class, field -> field.getText().equals("First"));
             window.selectTab("backupsTab");
             window.await(
-                    "backups", ListView.class,
+                    "backups",
+                    ListView.class,
                     list -> ((Label) list.getPlaceholder()).getText().equals(texts.get("backups.none"))
             );
             window.selectTab("modsTab");
@@ -182,7 +199,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void warnsAboutDriveWithoutLocks(String language) throws Exception {
         prepare(language, "First");
         try (TestWindow window = TestWindow.open(UnprotectedApplication.create(home))) {
@@ -196,16 +218,23 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void switchesBetweenDashboardAndTabs(String language) throws Exception {
         Texts texts = new Texts(language);
         try (TestWindow window = open(language, "First")) {
             window.await(
-                    "dashboardButton", RadioButton.class,
+                    "dashboardButton",
+                    RadioButton.class,
                     button -> button.getText().equals(texts.get("pane.dashboard"))
             );
             window.await(
-                    "manageButton", RadioButton.class,
+                    "manageButton",
+                    RadioButton.class,
                     button -> button.getText().equals(texts.get("pane.manage")) && button.isSelected()
             );
             assertFalse(window.isShown("overview"));
@@ -282,7 +311,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void serversWithSameFolderWaitForDecision(String language) throws Exception {
         Texts texts = new Texts(language);
         prepare(language, "First", "Other");
@@ -312,7 +346,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void addsEachFolderOnlyOnce(String language) throws Exception {
         Texts texts = new Texts(language);
         Path folder = Files.createDirectory(servers.resolve("Added"));
@@ -348,7 +387,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void showsBrandAndMenuInTitleBar(String language) throws Exception {
         try (TestWindow window = open(language, "First")) {
             for (int i = 0; i < 2; i++) {
@@ -359,8 +403,11 @@ class InterfaceTest {
             }
             // The title bar comes before the list in the order of the focus.
             assertEquals(
-                    List.of("serversButton", "appMenu"), window.read(
-                            "appMenu", MenuButton.class, menu -> {
+                    List.of("serversButton", "appMenu"),
+                    window.read(
+                            "appMenu",
+                            MenuButton.class,
+                            menu -> {
                                 menu.requestFocus();
                                 menu.requestFocusTraversal(TraversalDirection.NEXT);
                                 Node next = menu.getScene().getFocusOwner();
@@ -377,7 +424,9 @@ class InterfaceTest {
      */
     private static void assertTitleBar(TestWindow window) throws Exception {
         window.await(
-                "appMenu", MenuButton.class, menu -> menu.getParent() instanceof HeaderBar bar
+                "appMenu",
+                MenuButton.class,
+                menu -> menu.getParent() instanceof HeaderBar bar
                         && bar.localToScene(0, 0).getY() == 0 && bar.getWidth() == menu.getScene().getWidth()
         );
         assertEquals(HeaderDragType.DRAGGABLE_SUBTREE, window.read("brand", Node.class, HeaderBar::getDragType));
@@ -402,12 +451,19 @@ class InterfaceTest {
      * The menu button is at the right edge, so its menus have no space beside a window that fills the screen.
      */
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void opensMenusOnScreen(String language) throws Exception {
         try (TestWindow window = open(language, "First")) {
             Rectangle2D screen = TestWindow.onInterface(() -> Screen.getPrimary().getVisualBounds());
             window.read(
-                    "appMenu", MenuButton.class, menu -> {
+                    "appMenu",
+                    MenuButton.class,
+                    menu -> {
                         Stage stage = (Stage) menu.getScene().getWindow();
                         stage.setX(screen.getMinX());
                         stage.setY(screen.getMinY());
@@ -418,12 +474,16 @@ class InterfaceTest {
             );
             // Only the window buttons can be between the menu button and the edge.
             window.await(
-                    "appMenu", MenuButton.class, menu -> menu.localToScreen(menu.getLayoutBounds()).getMaxX()
+                    "appMenu",
+                    MenuButton.class,
+                    menu -> menu.localToScreen(menu.getLayoutBounds()).getMaxX()
                             > screen.getMaxX() - 250
             );
             // In one step, because the menu closes if another window gets the focus.
             List<Rectangle2D> menus = window.read(
-                    "appMenu", MenuButton.class, menu -> {
+                    "appMenu",
+                    MenuButton.class,
+                    menu -> {
                         menu.requestFocus();
                         Event.fireEvent(
                                 menu,
@@ -465,7 +525,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void describesApplication(String language) throws Exception {
         Texts texts = new Texts(language);
         try (TestWindow window = open(language)) {
@@ -545,19 +610,61 @@ class InterfaceTest {
     void changesLanguage() throws Exception {
         try (TestWindow window = open("en", "First")) {
             window.awaitText("stateLabel", new Texts("en").get("state.STOPPED"));
+            window.click("startButton");
+            window.awaitText("stateLabel", new Texts("en").get("state.RUNNING"));
+            Server server = window.server();
+            TestWindow.awaitTrue("The server is not measured", () -> !server.usage().points().isEmpty());
+            var first = server.usage().points().getFirst();
             var russian = window.menuItem(item -> Texts.languages().get("ru").equals(item.getText()));
             TestWindow.onInterface(() -> {
                 russian.fire();
                 return null;
             });
-            window.awaitText("stateLabel", new Texts("ru").get("state.STOPPED"));
+            window.awaitText("stateLabel", new Texts("ru").get("state.RUNNING"));
             window.awaitText("serverName", "First");
             assertEquals("ru", AppStorage.inHome(home).loadSettings().language());
+            // Still the same server with its history.
+            assertSame(server, window.server());
+            assertSame(first, server.usage().points().getFirst());
+        }
+    }
+
+    /**
+     * A new window would not know that it has to end the application.
+     */
+    @Test
+    void keepsLanguageWhileExiting() throws Exception {
+        Texts texts = new Texts("en");
+        try (TestWindow window = open("en", "First")) {
+            window.click("startButton");
+            window.awaitText("stateLabel", texts.get("state.RUNNING"));
+            window.server().process().send("ignore stop");
+            window.fireMenuItem("exit");
+            TestWindow.answer("Spawnhelm", texts.get("exit.stop"));
+            try {
+                window.awaitText("stateLabel", texts.get("state.STOPPING"));
+                var english = (RadioMenuItem) window.menuItem(
+                        item -> Texts.languages().get("en").equals(item.getText()));
+                var russian = window.menuItem(item -> Texts.languages().get("ru").equals(item.getText()));
+                TestWindow.onInterface(() -> {
+                    russian.fire();
+                    return null;
+                });
+                TestWindow.awaitTrue("The choice was not reset", english::isSelected);
+                assertEquals("en", AppStorage.inHome(home).loadSettings().language());
+            } finally {
+                window.stopApplication();
+            }
         }
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void changesTheme(String language) throws Exception {
         Texts texts = new Texts(language);
         try (TestWindow window = open(language, "First")) {
@@ -574,7 +681,8 @@ class InterfaceTest {
 
             window.fireMenuItem("about");
             TestWindow.awaitTrue(
-                    "The dialog does not have the theme", () -> Window.getWindows().stream()
+                    "The dialog does not have the theme",
+                    () -> Window.getWindows().stream()
                             .map(shown -> shown.getScene().getRoot())
                             .filter(DialogPane.class::isInstance)
                             .anyMatch(dialog -> !isDark((Region) dialog))
@@ -589,9 +697,9 @@ class InterfaceTest {
         assertEquals(Theme.LIGHT, AppStorage.inHome(home).loadSettings().theme());
         // The data stays locked until the process ends, so the next start needs a copy.
         Path next = home.resolve("next");
-        Files.createDirectories(next.resolve(".spawnhelm"));
+        Files.createDirectories(DataFolder.of(next));
         for (String file : List.of("settings.json", "servers.json")) {
-            Files.copy(home.resolve(".spawnhelm").resolve(file), next.resolve(".spawnhelm").resolve(file));
+            Files.copy(DataFolder.of(home).resolve(file), DataFolder.of(next).resolve(file));
         }
         try (TestWindow window = TestWindow.open(next)) {
             assertTheme(window, Theme.LIGHT);
@@ -626,7 +734,9 @@ class InterfaceTest {
         MenuItem item = window.menuItem(candidate -> theme == candidate.getUserData());
         CompletableFuture<Void> drawn = new CompletableFuture<>();
         Scene popup = window.read(
-                "appMenu", MenuButton.class, menu -> {
+                "appMenu",
+                MenuButton.class,
+                menu -> {
                     item.fire();
                     menu.show();
                     Scene scene = menu.getItems().getFirst().getParentPopup().getScene();
@@ -638,7 +748,9 @@ class InterfaceTest {
         // A menu only keeps wrong colors if it was drawn with them.
         TestWindow.awaitTrue("The menu was not drawn", drawn::isDone);
         return window.read(
-                "appMenu", MenuButton.class, menu -> {
+                "appMenu",
+                MenuButton.class,
+                menu -> {
                     Color text = (Color) ((Label) popup.getRoot().lookup(".menu-item > .label")).getTextFill();
                     menu.hide();
                     return text.getBrightness() > 0.5;
@@ -715,7 +827,7 @@ class InterfaceTest {
     void showsUnusualMemoryWithoutChangingIt() throws Exception {
         Texts texts = new Texts("en");
         prepare("en", "First", "Second");
-        Path file = home.resolve(".spawnhelm").resolve("servers.json");
+        Path file = DataFolder.of(home).resolve("servers.json");
         ObjectMapper mapper = new ObjectMapper();
         ArrayNode profiles = (ArrayNode) mapper.readTree(file.toFile());
         ((ObjectNode) profiles.get(0)).put("minRamMb", 3000).put("maxRamMb", 100_000_000);
@@ -725,10 +837,7 @@ class InterfaceTest {
             for (int i = 0; i < 2; i++) {
                 window.await("minRam", TextInputControl.class, field -> field.getText().equals("3000 MB"));
                 window.await("maxRam", TextInputControl.class, field -> field.getText().equals("100000000 MB"));
-                window.await(
-                        "ram", RangeSlider.class,
-                        slider -> slider.low() == 3000 && slider.high() == 100_000_000
-                );
+                window.await("ram", RangeSlider.class, slider -> slider.low() == 3000 && slider.high() == 100_000_000);
                 window.await("ramHint", Label.class, hint -> hint.getStyleClass().contains("field-error"));
                 assertTrue(window.isDisabled("saveButton"));
                 window.awaitText("status", "");
@@ -745,8 +854,11 @@ class InterfaceTest {
 
             window.type("name", "Survival");
             window.fireMenuItem("save");
-            TestWindow.awaitTrue("There is no error", () -> Window.getWindows().stream()
-                    .anyMatch(shown -> shown.getScene().getRoot() instanceof DialogPane));
+            TestWindow.awaitTrue(
+                    "There is no error",
+                    () -> Window.getWindows().stream()
+                            .anyMatch(shown -> shown.getScene().getRoot() instanceof DialogPane)
+            );
             TestWindow.onInterface(() -> {
                 List.copyOf(Window.getWindows()).stream()
                         .filter(shown -> shown.getScene().getRoot() instanceof DialogPane)
@@ -760,7 +872,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void setsMemoryWithSliderAndExactValues(String language) throws Exception {
         Texts texts = new Texts(language);
         try (TestWindow window = open(language, "First")) {
@@ -770,10 +887,7 @@ class InterfaceTest {
             assertTrue(window.isDisabled("saveButton"));
 
             window.press("highHandle", KeyCode.RIGHT, false);
-            window.await(
-                    "maxRam", TextInputControl.class,
-                    field -> field.getText().equals(texts.get("unit.gb", "1"))
-            );
+            window.await("maxRam", TextInputControl.class, field -> field.getText().equals(texts.get("unit.gb", "1")));
             window.awaitText("status", texts.get("unsaved"));
             window.type("minRam", "600");
             window.await("ram", RangeSlider.class, slider -> slider.low() == 600 && slider.high() == 1024);
@@ -787,10 +901,7 @@ class InterfaceTest {
 
             window.click("saveButton");
             window.awaitText("status", texts.get("properties.saved"));
-            window.await(
-                    "minRam", TextInputControl.class,
-                    field -> field.getText().equals(texts.get("unit.mb", 600))
-            );
+            window.await("minRam", TextInputControl.class, field -> field.getText().equals(texts.get("unit.mb", 600)));
             assertEquals(600, savedServer().minRamMb());
             assertEquals(900, savedServer().maxRamMb());
         }
@@ -854,7 +965,8 @@ class InterfaceTest {
         try (TestWindow window = open("en", "First")) {
             window.selectTab("propertiesTab");
             window.withProperty(
-                    "motd", field -> {
+                    "motd",
+                    field -> {
                         field.appendText("!");
                         return null;
                     }
@@ -862,7 +974,8 @@ class InterfaceTest {
             window.awaitProperty("motd", "Welcome to First!");
             assertFalse(window.isDisabled("saveButton"));
             TextInputControl field = window.withProperty(
-                    "motd", shown -> {
+                    "motd",
+                    shown -> {
                         shown.undo();
                         return shown;
                     }
@@ -898,10 +1011,552 @@ class InterfaceTest {
             window.click("saveButton");
             window.awaitText("status", texts.get("properties.saved"));
             assertEquals(
-                    "25570", PropertiesFile.read(
-                            servers.resolve("First").resolve("server.properties")).get("server-port")
+                    "25570",
+                    PropertiesFile.read(servers.resolve("First").resolve("server.properties")).get("server-port")
             );
         }
+    }
+
+    /**
+     * Everything that loads another server into the forms or closes them.
+     */
+    private enum Leaving {
+        SELECT,
+        SERVER_MENU,
+        LANGUAGE,
+        REMOVE,
+        CREATE,
+        IMPORT_CLIENT,
+        EXIT
+    }
+
+    /**
+     * Opens two servers, and changes the first one. The second one runs, because an exit would otherwise end JavaFX for
+     * all tests.
+     */
+    private TestWindow openWithEdits(String language) throws Exception {
+        Texts texts = new Texts(language);
+        prepare(language, "First", "Second");
+        PropertiesFile.update(properties("Second"), Map.of("server-port", "25570", "max-players", "7"));
+        TestWindow window = TestWindow.open(home);
+        try {
+            startSecond(window, texts);
+            window.selectServer("First");
+            window.awaitText("serverName", "First");
+            window.selectTab("propertiesTab");
+            window.awaitProperty("motd", "Welcome to First");
+            window.typeProperty("motd", "Edited");
+            return window;
+        } catch (Throwable e) {
+            window.close();
+            throw e;
+        }
+    }
+
+    private static void startSecond(TestWindow window, Texts texts) throws Exception {
+        window.selectServer("Second");
+        window.awaitText("serverName", "Second");
+        window.click("startButton");
+        window.awaitText("stateLabel", texts.get("state.RUNNING"));
+    }
+
+    private Path properties(String server) {
+        return servers.resolve(server).resolve("server.properties");
+    }
+
+    private static void leave(TestWindow window, Leaving way, Texts texts) throws Exception {
+        switch (way) {
+            case SELECT -> window.selectServer("Second");
+            case SERVER_MENU -> {
+                window.rightClickServer("Second");
+                TestWindow.fireServerMenuItem("dashboard");
+            }
+            case LANGUAGE -> {
+                MenuItem russian = window.menuItem(item -> Texts.languages().get("ru").equals(item.getText()));
+                Platform.runLater(russian::fire);
+            }
+            case REMOVE -> {
+                window.fireMenuItem("removeServer");
+                TestWindow.answerMessage(texts.get("settings.remove.confirm", "First"), texts.get("settings.remove"));
+            }
+            case CREATE -> window.fireMenuItem("createServer");
+            case IMPORT_CLIENT -> window.fireMenuItem("importFromClient");
+            case EXIT -> window.fireMenuItem("exit");
+        }
+    }
+
+    private static void answerUnsaved(Texts texts, String button) throws Exception {
+        TestWindow.answerMessage(texts.get("unsaved.confirm", "First", texts.get("tab.properties")), texts.get(button));
+    }
+
+    /**
+     * Fails unless the form of the first server is still open and nothing else has happened.
+     */
+    private void assertNotLeft(TestWindow window) throws Exception {
+        TestWindow.awaitNoDialogs();
+        assertTab(window, "propertiesTab", "First");
+        assertEquals("First", selectedServer(window));
+        window.awaitProperty("motd", "Edited");
+        assertEquals("en", AppStorage.inHome(home).loadSettings().language());
+        assertEquals(List.of("First", "Second"), savedNames());
+    }
+
+    private void awaitLeft(TestWindow window, Leaving way, Texts texts) throws Exception {
+        switch (way) {
+            case SELECT -> window.awaitText("serverName", "Second");
+            case SERVER_MENU -> {
+                window.awaitText("serverName", "Second");
+                window.await("overview", Region.class, pane -> true);
+            }
+            case LANGUAGE -> {
+                window.awaitText("stateLabel", new Texts("ru").get("state.STOPPED"));
+                assertEquals("ru", AppStorage.inHome(home).loadSettings().language());
+            }
+            case REMOVE -> {
+                window.awaitText("serverName", "Second");
+                assertEquals(List.of("Second"), savedNames());
+            }
+            case CREATE -> TestWindow.answer(texts.get("create.title"), texts.get("action.cancel"));
+            case IMPORT_CLIENT -> TestWindow.answer(texts.get("client.title"), texts.get("action.cancel"));
+            case EXIT -> TestWindow.answerMessage(texts.get("exit.confirm"), texts.get("action.cancel"));
+        }
+        // A second one would open another dialog.
+        TestWindow.awaitNoDialogs();
+    }
+
+    @ParameterizedTest
+    @EnumSource(Leaving.class)
+    void leavesFormOnlyAfterSaving(Leaving way) throws Exception {
+        Texts texts = new Texts("en");
+        try (
+                TestWindow window = openWithEdits("en");
+                PropertiesGate gate = PropertiesGate.beforeSaving(window, properties("First"))
+        ) {
+            leave(window, way, texts);
+            answerUnsaved(texts, "action.save");
+            gate.awaitReached();
+            window.awaitText("status", texts.get("properties.saving"));
+            assertNotLeft(window);
+            assertEquals("Welcome to First", PropertiesFile.read(properties("First")).get("motd"));
+
+            // An impatient user tries it again.
+            leave(window, way, texts);
+            if (way == Leaving.EXIT) {
+                TestWindow.answerMessage(texts.get("exit.saving", "First"), texts.get("exit.keep-waiting"));
+            } else {
+                TestWindow.answerMessage(texts.get("unsaved.busy", "First"), texts.get("action.close"));
+            }
+            assertNotLeft(window);
+
+            gate.open();
+            awaitLeft(window, way, texts);
+            assertEquals("Edited", PropertiesFile.read(properties("First")).get("motd"));
+            assertEquals("Welcome to Second", PropertiesFile.read(properties("Second")).get("motd"));
+            assertEquals(1, gate.saves());
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(Leaving.class)
+    void failedSaveKeepsUserInForm(Leaving way) throws Exception {
+        Texts texts = new Texts("en");
+        IOException failure = new IOException("The drive is gone");
+        try (
+                TestWindow window = openWithEdits("en");
+                PropertiesGate gate = PropertiesGate.beforeSaving(window, properties("First"))
+        ) {
+            leave(window, way, texts);
+            answerUnsaved(texts, "action.save");
+            gate.awaitReached();
+            // The user can look at something else meanwhile.
+            window.click("dashboardButton");
+            gate.fail(failure);
+            TestWindow.answerMessage(
+                    texts.get("properties.failed", "First", texts.describe(failure)),
+                    texts.get("action.close")
+            );
+            assertNotLeft(window);
+            window.awaitText("status", texts.get("unsaved"));
+            assertFalse(window.isDisabled("saveButton"));
+            assertEquals("Welcome to First", PropertiesFile.read(properties("First")).get("motd"));
+
+            // Nothing is left of the first attempt.
+            leave(window, way, texts);
+            answerUnsaved(texts, "action.save");
+            awaitLeft(window, way, texts);
+            assertEquals("Edited", PropertiesFile.read(properties("First")).get("motd"));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
+    void exitsWithoutWaitingForBlockedSave(String language) throws Exception {
+        Texts texts = new Texts(language);
+        try (
+                TestWindow window = openWithEdits(language);
+                PropertiesGate gate = PropertiesGate.beforeSaving(window, properties("First"))
+        ) {
+            Server second = window.read("serverList", ListView.class, list -> (Server) list.getItems().get(1));
+            second.process().send("ignore stop");
+            window.fireMenuItem("exit");
+            answerUnsaved(texts, "action.save");
+            gate.awaitReached();
+            window.fireMenuItem("exit");
+            TestWindow.answerMessage(texts.get("exit.saving", "First"), texts.get("exit.saving.force"));
+            TestWindow.answerMessage(texts.get("exit.confirm"), texts.get("exit.stop"));
+            try {
+                TestWindow.awaitTrue(
+                        "The server is not stopped",
+                        () -> second.process().state() == ServerState.STOPPING
+                );
+                assertTrue(window.withProperty("motd", Node::isDisabled));
+                // The step that has waited for the save must not ask again.
+                gate.open();
+                gate.awaitPassed();
+                TestWindow.awaitTrue(
+                        "The file was not saved",
+                        () -> "Edited".equals(PropertiesFile.read(properties("First")).get("motd"))
+                );
+                TestWindow.awaitNoDialogs();
+            } finally {
+                window.stopApplication();
+            }
+        }
+    }
+
+    @Test
+    void keepsEditsMadeDuringSave() throws Exception {
+        Texts texts = new Texts("en");
+        try (
+                TestWindow window = openWithEdits("en");
+                PropertiesGate gate = PropertiesGate.beforeSaving(window, properties("First"))
+        ) {
+            window.typeProperty("max-players", "5");
+            window.click("saveButton");
+            gate.awaitReached();
+            window.awaitText("status", texts.get("properties.saving"));
+            assertTrue(window.isDisabled("saveButton"));
+            assertTrue(window.isDisabled("reloadButton"));
+            // Back to the old value, which is an edit again as soon as the other one is in the file.
+            window.typeProperty("motd", "Welcome to First");
+            window.typeProperty("level-seed", "42");
+            assertTrue(window.isDisabled("saveButton"));
+            window.pressShortcut(KeyCode.S);
+
+            gate.open();
+            window.awaitText("status", texts.get("unsaved"));
+            assertFalse(window.isDisabled("saveButton"));
+            Map<String, String> saved = PropertiesFile.read(properties("First"));
+            assertEquals("Edited", saved.get("motd"));
+            assertEquals("5", saved.get("max-players"));
+            assertNull(saved.get("level-seed"));
+            assertEquals(1, gate.saves());
+
+            window.selectServer("Second");
+            answerUnsaved(texts, "action.save");
+            window.awaitText("serverName", "Second");
+            saved = PropertiesFile.read(properties("First"));
+            assertEquals("Welcome to First", saved.get("motd"));
+            assertEquals("5", saved.get("max-players"));
+            assertEquals("42", saved.get("level-seed"));
+        }
+    }
+
+    @Test
+    void keepsEditsMadeDuringFailedSave() throws Exception {
+        Texts texts = new Texts("en");
+        IOException failure = new IOException("The drive is gone");
+        try (
+                TestWindow window = openWithEdits("en");
+                PropertiesGate gate = PropertiesGate.beforeSaving(window, properties("First"))
+        ) {
+            window.typeProperty("max-players", "5");
+            window.click("saveButton");
+            gate.awaitReached();
+            window.typeProperty("max-players", "6");
+            gate.fail(failure);
+            TestWindow.answerMessage(
+                    texts.get("properties.failed", "First", texts.describe(failure)),
+                    texts.get("action.close")
+            );
+            window.awaitText("status", texts.get("unsaved"));
+            window.awaitProperty("motd", "Edited");
+            window.click("saveButton");
+            window.awaitText("status", texts.get("properties.saved"));
+            Map<String, String> saved = PropertiesFile.read(properties("First"));
+            assertEquals("Edited", saved.get("motd"));
+            assertEquals("6", saved.get("max-players"));
+        }
+    }
+
+    /**
+     * New edits appear while the first ones are saved, so the user has to decide about them too.
+     */
+    @Test
+    void asksAgainAboutEditsMadeWhileLeaving() throws Exception {
+        Texts texts = new Texts("en");
+        try (
+                TestWindow window = openWithEdits("en");
+                PropertiesGate gate = PropertiesGate.beforeSaving(window, properties("First"))
+        ) {
+            window.selectServer("Second");
+            answerUnsaved(texts, "action.save");
+            gate.awaitReached();
+            window.typeProperty("max-players", "5");
+            gate.open();
+            answerUnsaved(texts, "unsaved.stay");
+            assertNotLeft(window);
+            window.awaitProperty("max-players", "5");
+            window.awaitText("status", texts.get("unsaved"));
+        }
+    }
+
+    /**
+     * Saving was begun with the button, so there is nothing to ask, but leaving must still wait for its result.
+     */
+    @Test
+    void selectingServerWaitsForRunningSave() throws Exception {
+        Texts texts = new Texts("en");
+        try (
+                TestWindow window = openWithEdits("en");
+                PropertiesGate gate = PropertiesGate.beforeSaving(window, properties("First"))
+        ) {
+            window.click("saveButton");
+            gate.awaitReached();
+            window.selectServer("Second");
+            // Runs after the decision about the selection, which waits for the next event.
+            TestWindow.awaitTrue("The selection was not reset", () -> "First".equals(selectedServer(window)));
+            assertNotLeft(window);
+            gate.open();
+            window.awaitText("serverName", "Second");
+            TestWindow.awaitNoDialogs();
+            window.awaitProperty("motd", "Welcome to Second");
+            assertTrue(window.isDisabled("saveButton"));
+            window.selectServer("First");
+            window.awaitProperty("motd", "Edited");
+        }
+    }
+
+    /**
+     * Otherwise, the server could start with the old settings, or its folder could return after it was deleted.
+     */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                    "start",
+                    "deleteServer"
+            }
+    )
+    void otherActionsWaitForRunningSave(String action) throws Exception {
+        Texts texts = new Texts("en");
+        try (
+                TestWindow window = openWithEdits("en");
+                PropertiesGate gate = PropertiesGate.beforeSaving(window, properties("First"))
+        ) {
+            window.click("saveButton");
+            gate.awaitReached();
+            window.fireMenuItem(action);
+            TestWindow.awaitTrue("The action does not wait", () -> window.main().isWaitingForSave());
+            TestWindow.awaitNoDialogs();
+            window.awaitText("stateLabel", texts.get("state.STOPPED"));
+            gate.open();
+            if (action.equals("start")) {
+                window.awaitText("stateLabel", texts.get("state.RUNNING"));
+            } else {
+                TestWindow.answer("Spawnhelm", texts.get("delete.action"));
+                window.awaitText("serverName", "Second");
+                assertFalse(Files.exists(servers.resolve("First")));
+            }
+            TestWindow.awaitNoDialogs();
+        }
+    }
+
+    @Test
+    void lateReadingChangesNothing() throws Exception {
+        Texts texts = new Texts("en");
+        String unknown = "\u2013";
+        prepare("en", "First", "Second");
+        PropertiesFile.update(properties("First"), Map.of("max-players", "5"));
+        PropertiesFile.update(properties("Second"), Map.of("server-port", "25570", "max-players", "7"));
+        try (TestWindow window = TestWindow.open(home)) {
+            window.click("startButton");
+            window.awaitText("stateLabel", texts.get("state.RUNNING"));
+            startSecond(window, texts);
+            window.click("dashboardButton");
+            window.awaitText("playersValue", "0 / 7");
+            try (PropertiesGate gate = PropertiesGate.beforeReading(window, properties("First"))) {
+                window.selectServer("First");
+                gate.awaitReached();
+                window.awaitText("serverName", "First");
+                // Not the limit of the other server.
+                window.awaitText("playersValue", "0 / " + unknown);
+                window.click("manageButton");
+                window.selectTab("propertiesTab");
+                window.awaitText("status", texts.get("properties.loading"));
+
+                window.selectServer("Second");
+                window.awaitProperty("motd", "Welcome to Second");
+                window.typeProperty("motd", "Edited");
+                gate.open();
+                gate.awaitPassed();
+                window.awaitProperty("motd", "Edited");
+                window.click("dashboardButton");
+                window.awaitText("playersValue", "0 / 7");
+            }
+        }
+    }
+
+    @Test
+    void lateReadingOfReplacedWindowChangesNothing() throws Exception {
+        Texts russian = new Texts("ru");
+        try (TestWindow window = open("en", "First", "Second")) {
+            window.selectTab("propertiesTab");
+            window.awaitProperty("motd", "Welcome to First");
+            try (PropertiesGate gate = PropertiesGate.beforeReading(window, properties("Second"))) {
+                window.selectServer("Second");
+                gate.awaitReached();
+                leave(window, Leaving.LANGUAGE, russian);
+                window.awaitText("stateLabel", russian.get("state.STOPPED"));
+                window.selectTab("propertiesTab");
+                window.awaitProperty("motd", "Welcome to First");
+                window.typeProperty("motd", "Edited");
+                gate.open();
+                gate.awaitPassed();
+                TestWindow.awaitNoDialogs();
+                window.awaitText("serverName", "First");
+                window.awaitProperty("motd", "Edited");
+                window.awaitText("status", russian.get("unsaved"));
+            }
+        }
+    }
+
+    /**
+     * The form is already shown while the file is read again.
+     */
+    @ParameterizedTest
+    @ValueSource(
+            booleans = {
+                    false,
+                    true
+            }
+    )
+    void keepsEditsMadeDuringReading(boolean save) throws Exception {
+        Texts texts = new Texts("en");
+        try (TestWindow window = open("en", "First")) {
+            window.selectTab("propertiesTab");
+            window.awaitProperty("motd", "Welcome to First");
+            window.selectTab("consoleTab");
+            try (PropertiesGate gate = PropertiesGate.beforeReading(window, properties("First"))) {
+                window.selectTab("propertiesTab");
+                gate.awaitReached();
+                window.typeProperty("motd", "Edited");
+                if (save) {
+                    // The blocked reading has the values from before.
+                    window.click("saveButton");
+                    window.awaitText("status", texts.get("properties.saved"));
+                }
+                gate.open();
+                gate.awaitPassed();
+                window.awaitProperty("motd", "Edited");
+                window.awaitText("status", texts.get(save ? "properties.saved" : "unsaved"));
+                assertEquals(save, window.isDisabled("saveButton"));
+            }
+        }
+    }
+
+    @Test
+    void reloadDiscardsEditsWhileFileIsRead() throws Exception {
+        Texts texts = new Texts("en");
+        try (TestWindow window = open("en", "First")) {
+            window.selectTab("propertiesTab");
+            window.awaitProperty("motd", "Welcome to First");
+            window.selectTab("consoleTab");
+            try (PropertiesGate gate = PropertiesGate.beforeReading(window, properties("First"))) {
+                window.selectTab("propertiesTab");
+                gate.awaitReached();
+                window.typeProperty("motd", "Edited");
+                // The blocked reading does not know this value.
+                PropertiesFile.update(properties("First"), Map.of("motd", "Changed"));
+                window.click("reloadButton");
+                assertEquals(texts.get("properties.loading"), window.read("status", Label.class, Label::getText));
+                assertTrue(window.isDisabled("saveButton"));
+                gate.open();
+                window.awaitProperty("motd", "Changed");
+                window.awaitText("status", "");
+            }
+        }
+    }
+
+    /**
+     * Real work, not a blocked file, so this also shows that saving never runs on the interface thread instead.
+     */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
+    void keepsEditsIfSavingIsRefused(String language) throws Exception {
+        Texts texts = new Texts(language);
+        CountDownLatch finish = new CountDownLatch(1);
+        try (TestWindow window = openWithEdits(language)) {
+            Background background = window.background();
+            // First all threads, so that the work of the window cannot leave a place in the queue afterwards.
+            CountDownLatch begun = new CountDownLatch(Workers.LIGHT.places());
+            for (int i = 0; i < Workers.LIGHT.places(); i++) {
+                background.run(
+                        () -> {
+                            begun.countDown();
+                            return finish.await(1, TimeUnit.MINUTES);
+                        },
+                        done -> {
+                        },
+                        error -> {
+                        }
+                );
+            }
+            assertTrue(begun.await(20, TimeUnit.SECONDS));
+            while (runNothing(background).state() != Future.State.FAILED) {
+                // The queue still has a place.
+            }
+            window.click("saveButton");
+            TestWindow.answerMessage(
+                    texts.get("properties.failed", "First", texts.get("error.background.full")),
+                    texts.get("action.close")
+            );
+            window.awaitText("status", texts.get("unsaved"));
+            finish.countDown();
+            TestWindow.awaitTrue("The work has not ended", () -> runNothing(background).state() != Future.State.FAILED);
+
+            window.stopApplication();
+            // Does not wait, because the message appears at once.
+            Platform.runLater(window.properties()::save);
+            TestWindow.answerMessage(
+                    texts.get("properties.failed", "First", texts.get("error.closing")),
+                    texts.get("action.close")
+            );
+            window.awaitText("status", texts.get("unsaved"));
+            window.awaitProperty("motd", "Edited");
+            assertEquals("Welcome to First", PropertiesFile.read(properties("First")).get("motd"));
+        } finally {
+            finish.countDown();
+        }
+    }
+
+    private static Future<?> runNothing(Background background) {
+        return background.run(
+                () -> null,
+                done -> {
+                },
+                error -> {
+                }
+        );
     }
 
     @Test
@@ -935,8 +1590,255 @@ class InterfaceTest {
         }
     }
 
+    @Test
+    void launchNeverBlocksWindow() throws Exception {
+        Texts texts = new Texts("en");
+        try (TestWindow window = open("en", "First", "Second")) {
+            Server first = window.server();
+            try (ProcessGate gate = ProcessGate.duringLaunch(first, 1)) {
+                window.click("startButton");
+                gate.awaitReached();
+                window.awaitText("stateLabel", texts.get("state.STARTING"));
+                window.awaitHidden("startButton");
+                assertTrue(window.isMenuItemDisabled("start"));
+                assertTrue(window.isMenuItemDisabled("removeServer"));
+
+                window.selectServer("Second");
+                window.awaitText("stateLabel", texts.get("state.STOPPED"));
+                window.selectTab("backupsTab");
+                gate.open();
+                TestWindow.awaitTrue(
+                        "The server has not started",
+                        () -> first.process().state() == ServerState.RUNNING
+                );
+                // The result arrives after the start. It must not open the console of a server that is not shown.
+                TestWindow.awaitTrue("The start has not ended", () -> !window.main().isStarting(first));
+                assertTab(window, "backupsTab", "Second");
+                TestWindow.awaitNoDialogs();
+            }
+        }
+    }
+
+    @Test
+    void stopsServerThatIsStillLaunched() throws Exception {
+        Texts texts = new Texts("en");
+        try (TestWindow window = open("en", "First")) {
+            try (ProcessGate gate = ProcessGate.beforeLaunch(window.server(), 1)) {
+                window.click("startButton");
+                gate.awaitReached();
+                window.click("stopButton");
+                window.awaitText("stateLabel", texts.get("state.STOPPING"));
+                gate.open();
+                window.awaitText("stateLabel", texts.get("state.STOPPED"));
+                TestWindow.awaitNoDialogs();
+                window.click("startButton");
+                window.awaitText("stateLabel", texts.get("state.RUNNING"));
+            }
+        }
+    }
+
+    @Test
+    void changesLanguageDuringLaunch() throws Exception {
+        Texts english = new Texts("en");
+        Texts russian = new Texts("ru");
+        try (TestWindow window = open("en", "First")) {
+            try (ProcessGate gate = ProcessGate.duringLaunch(window.server(), 1)) {
+                window.click("startButton");
+                gate.awaitReached();
+                window.awaitText("stateLabel", english.get("state.STARTING"));
+                MenuItem item = window.menuItem(found -> Texts.languages().get("ru").equals(found.getText()));
+                TestWindow.onInterface(() -> {
+                    item.fire();
+                    return null;
+                });
+                window.awaitText("stateLabel", russian.get("state.STARTING"));
+                window.click("dashboardButton");
+                gate.open();
+                window.awaitText("stateLabel", russian.get("state.RUNNING"));
+                window.await("overview", Region.class, pane -> true);
+                TestWindow.awaitNoDialogs();
+            }
+        }
+    }
+
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
+    void showsFailedStartOfServerThatIsNotShown(String language) throws Exception {
+        Texts texts = new Texts(language);
+        try (TestWindow window = open(language, "First", "Second")) {
+            try (ProcessGate gate = ProcessGate.beforeLaunch(window.server(), 1)) {
+                window.click("startButton");
+                gate.awaitReached();
+                window.selectServer("Second");
+                window.awaitText("serverName", "Second");
+                Files.delete(servers.resolve("First").resolve("my server.jar"));
+                gate.open();
+                TestWindow.answer(texts.get("error.title"), texts.get("action.close"));
+                window.awaitText("serverName", "Second");
+                window.selectServer("First");
+                window.awaitText("stateLabel", texts.get("state.STOPPED"));
+                window.await("startButton", Node.class, button -> !button.isDisabled());
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
+    void asksForEulaBeforeLaunch(String language) throws Exception {
+        Texts texts = new Texts(language);
+        prepare(language, "First");
+        Eula.setAccepted(servers.resolve("First"), false);
+        try (TestWindow window = TestWindow.open(home)) {
+            window.click("startButton");
+            TestWindow.answer(texts.get("eula.title"), texts.get("action.cancel"));
+            window.await("startButton", Node.class, button -> !button.isDisabled());
+            window.awaitText("stateLabel", texts.get("state.STOPPED"));
+            assertFalse(Eula.isAccepted(servers.resolve("First")));
+
+            window.click("startButton");
+            TestWindow.answer(texts.get("eula.title"), texts.get("eula.accept"));
+            window.awaitText("stateLabel", texts.get("state.RUNNING"));
+            assertTrue(Eula.isAccepted(servers.resolve("First")));
+        }
+    }
+
+    /**
+     * The files are read so late that the server is not in the list anymore.
+     */
+    @Test
+    void forgetsStartOfRemovedServer() throws Exception {
+        Texts texts = new Texts("en");
+        prepare("en", "First", "Second");
+        // Otherwise, no question could appear by mistake.
+        Eula.setAccepted(servers.resolve("First"), false);
+        CountDownLatch finish = new CountDownLatch(1);
+        try (TestWindow window = TestWindow.open(home)) {
+            Server first = window.server();
+            Background background = window.background();
+            CountDownLatch begun = new CountDownLatch(Workers.LIGHT.places());
+            for (int i = 0; i < Workers.LIGHT.places(); i++) {
+                background.run(
+                        () -> {
+                            begun.countDown();
+                            return finish.await(1, TimeUnit.MINUTES);
+                        },
+                        done -> {
+                        },
+                        error -> {
+                        }
+                );
+            }
+            assertTrue(begun.await(20, TimeUnit.SECONDS));
+            window.click("startButton");
+            window.await("startButton", Node.class, Node::isDisabled);
+            window.fireMenuItem("removeServer");
+            TestWindow.answer("Spawnhelm", texts.get("settings.remove"));
+            window.awaitText("serverName", "Second");
+            finish.countDown();
+            TestWindow.awaitTrue("The start has not ended", () -> !window.main().isStarting(first));
+            TestWindow.awaitNoDialogs();
+            assertEquals(ServerState.STOPPED, first.process().state());
+            assertFalse(Eula.isAccepted(servers.resolve("First")));
+        } finally {
+            finish.countDown();
+        }
+    }
+
+    /**
+     * With a real pipe that is full. The window, the other server, and stopping must still work.
+     */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
+    void serverThatDoesNotReadNeverBlocksWindow(String language) throws Exception {
+        Texts texts = new Texts(language);
+        try (TestWindow window = open(language, "First", "Second")) {
+            Server first = window.server();
+            window.click("startButton");
+            window.awaitText("stateLabel", texts.get("state.RUNNING"));
+            sendCommand(window, "block input");
+            awaitLine(window, "Input blocked");
+            // More than fits into a pipe, but short enough for the console to show it quickly.
+            first.process().send("x".repeat(1 << 18));
+            // At most 128 wait. The last one only fits after the long line has left the queue and blocks the pipe.
+            for (int i = 0; i < 127; i++) {
+                first.process().send("say waiting");
+            }
+            TestWindow.awaitTrue(
+                    "The long line is never written",
+                    () -> {
+                        try {
+                            first.process().send("say waiting");
+                            return true;
+                        } catch (UserException e) {
+                            return false;
+                        }
+                    }
+            );
+            window.type("command", "say too much");
+            // Does not wait, because the error keeps the action open.
+            ButtonBase button = window.read("sendButton", ButtonBase.class, shown -> shown);
+            Platform.runLater(button::fire);
+            TestWindow.answer(texts.get("error.title"), texts.get("action.close"));
+            // For another attempt.
+            assertEquals("say too much", window.read("command", TextInputControl.class, TextInputControl::getText));
+
+            window.selectServer("Second");
+            window.awaitText("serverName", "Second");
+            window.click("startButton");
+            TestWindow.answer("Spawnhelm", texts.get("port.start"));
+            window.awaitText("stateLabel", texts.get("state.RUNNING"));
+            sendCommand(window, "say hello");
+            awaitLine(window, "INFO]: say hello");
+            window.click("restartButton");
+            TestWindow.answer("Spawnhelm", texts.get("port.restart"));
+            TestWindow.awaitTrue(
+                    "The server was not restarted",
+                    () -> consoleLines(window).stream().filter(line -> line.contains("Done (")).count() == 2
+            );
+
+            window.selectServer("First");
+            window.awaitText("serverName", "First");
+            window.click("stopButton");
+            window.awaitText("stateLabel", texts.get("state.STOPPING"));
+            window.fireMenuItem("kill");
+            TestWindow.answer("Spawnhelm", texts.get("action.kill"));
+            window.awaitText("stateLabel", texts.get("state.STOPPED"));
+            // Followed by a reason if the thread that writes has noticed the end first.
+            TestWindow.awaitTrue(
+                    "The lost command is not in the console",
+                    () -> consoleLines(window).stream()
+                            .anyMatch(line -> line.startsWith("[Spawnhelm] Not delivered: stop"))
+            );
+        }
+    }
+
+    private static void sendCommand(TestWindow window, String command) throws Exception {
+        window.type("command", command);
+        window.click("sendButton");
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void deletesServerWithButton(String language) throws Exception {
         Texts texts = new Texts(language);
         Path first = servers.resolve("First");
@@ -994,7 +1896,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void serverMenuRepeatsActions(String language) throws Exception {
         Texts texts = new Texts(language);
         try (TestWindow window = open(language, "First", "Second")) {
@@ -1002,27 +1909,48 @@ class InterfaceTest {
             ContextMenu menu = TestWindow.serverMenu().orElseThrow();
             assertEquals(
                     Stream.of(
-                                    "action.start", "action.stop", "action.restart", "action.kill", "",
-                                    "backups.create", "mods.add", "settings.script", "export.menu", "action.folder",
+                                    "action.start",
+                                    "action.stop",
+                                    "action.restart",
+                                    "action.kill",
                                     "",
-                                    "menu.open", "", "settings.remove", "delete.menu"
+                                    "backups.create",
+                                    "mods.add",
+                                    "settings.script",
+                                    "export.menu",
+                                    "action.folder",
+                                    "",
+                                    "menu.open",
+                                    "",
+                                    "settings.remove",
+                                    "delete.menu"
                             )
                             .map(key -> key.isEmpty() ? "" : texts.get(key))
-                            .toList(), itemTexts(menu.getItems())
+                            .toList(),
+                    itemTexts(menu.getItems())
             );
             Menu open = (Menu) menu.getItems().get(11);
             assertEquals(
                     Stream.of(
-                            "pane.dashboard", "tab.console", "tab.properties", "tab.settings", "tab.backups",
+                            "pane.dashboard",
+                            "tab.console",
+                            "tab.properties",
+                            "tab.settings",
+                            "tab.backups",
                             "tab.mods"
-                    ).map(texts::get).toList(), itemTexts(open.getItems())
+                    ).map(texts::get).toList(),
+                    itemTexts(open.getItems())
             );
             // Only the action selects the server.
             window.awaitText("serverName", "First");
             TestWindow.awaitTrue("The server is not marked", () -> window.markedServers().equals(List.of("Second")));
 
             for (String tab : List.of(
-                    "dashboard", "consoleTab", "propertiesTab", "settingsTab", "backupsTab",
+                    "dashboard",
+                    "consoleTab",
+                    "propertiesTab",
+                    "settingsTab",
+                    "backupsTab",
                     "modsTab"
             )) {
                 window.selectServer("First");
@@ -1043,7 +1971,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void deleteOptionIsRed(String language) throws Exception {
         Texts texts = new Texts(language);
         try (TestWindow window = open(language, "First")) {
@@ -1073,13 +2006,17 @@ class InterfaceTest {
         hideServerMenu();
 
         Menu server = window.menuItem(item -> "deleteServer".equals(item.getId())).getParentMenu();
-        window.read("appMenu", MenuButton.class, menu -> {
-            menu.show();
-            Event.fireEvent(shownItem(item -> item == server), new ActionEvent());
-            assertItemColors(theme, available);
-            menu.hide();
-            return null;
-        });
+        window.read(
+                "appMenu",
+                MenuButton.class,
+                menu -> {
+                    menu.show();
+                    Event.fireEvent(shownItem(item -> item == server), new ActionEvent());
+                    assertItemColors(theme, available);
+                    menu.hide();
+                    return null;
+                }
+        );
     }
 
     /**
@@ -1092,9 +2029,7 @@ class InterfaceTest {
         }
     }
 
-    private static void assertItemColor(
-            String id, boolean selected, boolean available, Theme theme, String expected
-    ) {
+    private static void assertItemColor(String id, boolean selected, boolean available, Theme theme, String expected) {
         Node node = shownItem(item -> id.equals(item.getId()));
         node.pseudoClassStateChanged(PseudoClass.getPseudoClass("focused"), selected);
         node.getScene().getRoot().applyCss();
@@ -1121,7 +2056,8 @@ class InterfaceTest {
 
     private static String selectedServer(TestWindow window) throws Exception {
         return window.read(
-                "serverList", ListView.class,
+                "serverList",
+                ListView.class,
                 list -> ((Server) list.getSelectionModel().getSelectedItem()).profile().name()
         );
     }
@@ -1185,7 +2121,13 @@ class InterfaceTest {
 
             window.rightClickServer("Second");
             assertServerMenuDisabled(Set.of(
-                    "start", "kill", "addMods", "exportServer", "removeServer", "deleteServer"));
+                    "start",
+                    "kill",
+                    "addMods",
+                    "exportServer",
+                    "removeServer",
+                    "deleteServer"
+            ));
             Server second = window.read("serverList", ListView.class, list -> (Server) list.getItems().get(1));
             second.process().stop();
             // The menu stays open and follows the state.
@@ -1200,8 +2142,15 @@ class InterfaceTest {
                         () -> TestWindow.isServerMenuItemDisabled("start")
                 );
                 assertServerMenuDisabled(Set.of(
-                        "start", "stop", "restart", "kill", "backUp", "addMods",
-                        "exportServer", "removeServer", "deleteServer"
+                        "start",
+                        "stop",
+                        "restart",
+                        "kill",
+                        "backUp",
+                        "addMods",
+                        "exportServer",
+                        "removeServer",
+                        "deleteServer"
                 ));
                 return null;
             });
@@ -1212,7 +2161,8 @@ class InterfaceTest {
     private static void assertServerMenuDisabled(Set<String> expected) throws Exception {
         ContextMenu menu = TestWindow.serverMenu().orElseThrow();
         assertEquals(
-                expected, TestWindow.onInterface(() -> menu.getItems().stream()
+                expected,
+                TestWindow.onInterface(() -> menu.getItems().stream()
                         .filter(MenuItem::isDisable)
                         .map(MenuItem::getId)
                         .collect(Collectors.toSet()))
@@ -1241,7 +2191,8 @@ class InterfaceTest {
             window.selectTab("settingsTab");
             window.type("name", "Survival");
             List<Server> both = window.read(
-                    "serverList", ListView.class,
+                    "serverList",
+                    ListView.class,
                     list -> ((ListView<?>) list).getItems().stream().map(Server.class::cast).toList()
             );
 
@@ -1252,10 +2203,7 @@ class InterfaceTest {
 
             both.forEach(server -> server.process().stop());
             for (Server server : both) {
-                TestWindow.awaitTrue(
-                        "The server does not stop",
-                        () -> server.process().state() == ServerState.STOPPED
-                );
+                TestWindow.awaitTrue("The server does not stop", () -> server.process().state() == ServerState.STOPPED);
             }
             for (String action : List.of("start", "removeServer", "deleteServer")) {
                 keepEditing(window, action, texts);
@@ -1347,7 +2295,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void clearsConsole(String language) throws Exception {
         Texts texts = new Texts(language);
         try (TestWindow window = open(language, "First", "Second")) {
@@ -1355,7 +2308,9 @@ class InterfaceTest {
             assertTrue(window.isDisabled("clearButton"));
             assertEquals(texts.get("console.clear"), window.read("clearButton", Node.class, Node::getAccessibleText));
             MenuItem clear = window.read(
-                    "lines", ListView.class, list -> list.getContextMenu().getItems().stream()
+                    "lines",
+                    ListView.class,
+                    list -> list.getContextMenu().getItems().stream()
                             .filter(item -> texts.get("console.clear").equals(item.getText()))
                             .findFirst()
                             .orElseThrow()
@@ -1396,7 +2351,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void wrapsConsoleLines(String language) throws Exception {
         Texts texts = new Texts(language);
         String words = "[12:00:03] [Server thread/INFO]: Mods: " + "fabric-api 1.2.3, ".repeat(40) + "end";
@@ -1412,7 +2372,9 @@ class InterfaceTest {
             assertTrue(lineHeight(window, 2) > 2 * lineHeight(window, 0));
 
             window.read(
-                    "lines", ListView.class, list -> {
+                    "lines",
+                    ListView.class,
+                    list -> {
                         list.getSelectionModel().select(1);
                         return null;
                     }
@@ -1427,7 +2389,8 @@ class InterfaceTest {
             window.click("wrapButton");
             assertFalse(isWrapped(window));
             TestWindow.awaitTrue(
-                    "The lines still wrap", () -> lineHeight(window, 1) == lineHeight(window, 0)
+                    "The lines still wrap",
+                    () -> lineHeight(window, 1) == lineHeight(window, 0)
                             && lineHeight(window, 2) == lineHeight(window, 0)
             );
             assertFalse(AppStorage.inHome(home).loadSettings().wrapLines());
@@ -1448,15 +2411,20 @@ class InterfaceTest {
      */
     private Path copyData() throws IOException {
         Path next = home.resolve("next");
-        Files.createDirectories(next.resolve(".spawnhelm"));
+        Files.createDirectories(DataFolder.of(next));
         for (String file : List.of("settings.json", "servers.json")) {
-            Files.copy(home.resolve(".spawnhelm").resolve(file), next.resolve(".spawnhelm").resolve(file));
+            Files.copy(DataFolder.of(home).resolve(file), DataFolder.of(next).resolve(file));
         }
         return next;
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void collapsesPlayers(String language) throws Exception {
         Texts texts = new Texts(language);
         try (TestWindow window = open(language, "First", "Second")) {
@@ -1514,7 +2482,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void collapsesServers(String language) throws Exception {
         Texts texts = new Texts(language);
         try (TestWindow window = open(language, "First", "Second world")) {
@@ -1585,8 +2558,12 @@ class InterfaceTest {
         assertEquals(action, window.read("serversButton", ButtonBase.class, button -> button.getTooltip().getText()));
         assertEquals(action, window.menuItem(item -> "toggleServers".equals(item.getId())).getText());
         Map<String, String> buttons = Map.of(
-                "newServerButton", "sidebar.create", "addExistingButton", "sidebar.import",
-                "fromClientButton", "sidebar.client"
+                "newServerButton",
+                "sidebar.create",
+                "addExistingButton",
+                "sidebar.import",
+                "fromClientButton",
+                "sidebar.client"
         );
         for (String id : buttons.keySet()) {
             Labeled button = window.read(id, Labeled.class, node -> node);
@@ -1603,7 +2580,9 @@ class InterfaceTest {
      */
     private static List<ServerCell> serverCells(TestWindow window) throws Exception {
         return window.read(
-                "serverList", ListView.class, list -> {
+                "serverList",
+                ListView.class,
+                list -> {
                     list.layout();
                     VirtualFlow<?> flow = flow(list);
                     return IntStream.rangeClosed(
@@ -1630,7 +2609,9 @@ class InterfaceTest {
             window.selectTab("propertiesTab");
             window.typeProperty("motd", "Changed");
             window.read(
-                    "serverList", ListView.class, list -> {
+                    "serverList",
+                    ListView.class,
+                    list -> {
                         list.scrollTo(10);
                         return null;
                     }
@@ -1642,10 +2623,10 @@ class InterfaceTest {
                 window.click("serversButton");
                 Thread.sleep(200);
                 assertEquals(
-                        top, window.read(
-                                "serverList", ListView.class,
-                                list -> flow(list).getVisibleCell(12).getLayoutY()
-                        ), 1, "step " + i
+                        top,
+                        window.read("serverList", ListView.class, list -> flow(list).getVisibleCell(12).getLayoutY()),
+                        1,
+                        "step " + i
                 );
                 assertEquals("Server 12", selectedServer(window));
                 window.awaitProperty("motd", "Changed");
@@ -1653,9 +2634,15 @@ class InterfaceTest {
                 // The scroll bar does not cover the servers.
                 window.await("serverList", ListView.class, InterfaceTest::isBarBesideServers);
                 for (String button : List.of(
-                        "serversButton", "newServerButton", "addExistingButton", "fromClientButton")) {
+                        "serversButton",
+                        "newServerButton",
+                        "addExistingButton",
+                        "fromClientButton"
+                )) {
                     window.await(
-                            button, Node.class, node -> node.getScene().getRoot().getLayoutBounds()
+                            button,
+                            Node.class,
+                            node -> node.getScene().getRoot().getLayoutBounds()
                                     .contains(node.localToScene(node.getLayoutBounds()))
                     );
                 }
@@ -1666,7 +2653,9 @@ class InterfaceTest {
 
     private static void makeSmallest(TestWindow window) throws Exception {
         window.read(
-                "serverList", ListView.class, list -> {
+                "serverList",
+                ListView.class,
+                list -> {
                     Stage stage = (Stage) list.getScene().getWindow();
                     stage.setWidth(stage.getMinWidth());
                     stage.setHeight(stage.getMinHeight());
@@ -1674,7 +2663,8 @@ class InterfaceTest {
                 }
         );
         window.await(
-                "serverList", ListView.class,
+                "serverList",
+                ListView.class,
                 list -> list.getScene().getWindow() instanceof Stage stage
                         && Math.abs(stage.getWidth() - stage.getMinWidth()) <= 1
         );
@@ -1704,8 +2694,14 @@ class InterfaceTest {
         String info = "[12:00:00] [Server thread/INFO]: ";
         String longWord = "[12:00:03] [Server thread/WARN]: " + "very-long-word".repeat(40);
         List<String> added = List.of(
-                info + "Done", "[12:00:01 ERROR]: Broken", "\tat com.example.Main",
-                "[12:00:02] [main/DEBUG] [mojang/Main]: Details", "plain text", "", "> list", longWord
+                info + "Done",
+                "[12:00:01 ERROR]: Broken",
+                "\tat com.example.Main",
+                "[12:00:02] [main/DEBUG] [mojang/Main]: Details",
+                "plain text",
+                "",
+                "> list",
+                longWord
         );
         try (TestWindow window = open("en", "First")) {
             window.selectTab("consoleTab");
@@ -1713,7 +2709,8 @@ class InterfaceTest {
             for (Theme theme : List.of(Theme.DARK, Theme.LIGHT)) {
                 chooseTheme(window, new Texts("en"), theme);
                 TestWindow.awaitTrue(
-                        "The colors are wrong", () -> List.of(
+                        "The colors are wrong",
+                        () -> List.of(
                                         List.of("-sk-muted", "-sk-info", "-sk-muted", "-sk-text"),
                                         List.of("-sk-muted", "-sk-danger", "-sk-muted", "-sk-danger"),
                                         List.of("-sk-danger"),
@@ -1762,7 +2759,9 @@ class InterfaceTest {
      */
     private static List<Text> parts(TestWindow window, int index) throws Exception {
         return window.read(
-                "lines", ListView.class, list -> ((Parent) flow(list).getVisibleCell(index)
+                "lines",
+                ListView.class,
+                list -> ((Parent) flow(list).getVisibleCell(index)
                         .lookup("ConsoleText")).getChildrenUnmodifiable().stream()
                         .map(Text.class::cast)
                         .filter(part -> !part.getText().isEmpty())
@@ -1805,7 +2804,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
+    @ValueSource(
+            booleans = {
+                    true,
+                    false
+            }
+    )
     void consoleFollowsNewestLine(boolean wrap) throws Exception {
         try (TestWindow window = open("en", "First")) {
             window.selectTab("consoleTab");
@@ -1857,7 +2861,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void findsTextInConsole(String language) throws Exception {
         Texts texts = new Texts(language);
         try (TestWindow window = open(language, "First", "Second")) {
@@ -1874,7 +2883,8 @@ class InterfaceTest {
             assertSelected(window, "a Match and a match");
             // Each rectangle begins with a move.
             TestWindow.awaitTrue(
-                    "Not every match is marked", () -> marks(window, 0) == 2 && marks(window, 1) == 0
+                    "Not every match is marked",
+                    () -> marks(window, 0) == 2 && marks(window, 1) == 0
                             && marks(window, 2) == 1
             );
             window.click("nextButton");
@@ -1924,7 +2934,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
+    @ValueSource(
+            booleans = {
+                    true,
+                    false
+            }
+    )
     void foundLineStaysInViewUntilGoingToEnd(boolean wrap) throws Exception {
         try (TestWindow window = open("en", "First")) {
             window.selectTab("consoleTab");
@@ -1972,7 +2987,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void filtersConsole(String language) throws Exception {
         Texts texts = new Texts(language);
         String error = "[12:00:03] [main/ERROR]: Broken";
@@ -2013,7 +3033,9 @@ class InterfaceTest {
             scroll(window, 3000);
             awaitScrolled(window);
             window.read(
-                    "lines", ListView.class, list -> {
+                    "lines",
+                    ListView.class,
+                    list -> {
                         list.layout();
                         list.getSelectionModel().clearAndSelect(flow(list).getFirstVisibleCell().getIndex() + 2);
                         return null;
@@ -2023,7 +3045,8 @@ class InterfaceTest {
             TestWindow.awaitTrue("The line is not shown", () -> !Double.isNaN(topOf(window, selected)));
             window.click("filterButton");
             TestWindow.awaitTrue(
-                    "The selected line is lost", () -> !Double.isNaN(topOf(window, selected))
+                    "The selected line is lost",
+                    () -> !Double.isNaN(topOf(window, selected))
                             && selected == window.read(
                             "lines",
                             ListView.class,
@@ -2053,15 +3076,28 @@ class InterfaceTest {
      * The name of each line says to which level it belongs.
      */
     private static final List<String> LEVEL_LINES = List.of(
-            "other", "[12:00:00] [main/INFO]: info",
-            "[12:00:00] [main/DEBUG]: debug", "[12:00:00] [main/TRACE]: debug", "[12:00:00] [main/WARN]: warning",
-            "\tat com.example.warning", "> command", "\tat com.example.warning", "[12:00:00] [main/ERROR]: error",
-            "\tat com.example.error", "[12:00:00] [main/FATAL]: error", "[12:00:00] [main/INFO]: info",
+            "other",
+            "[12:00:00] [main/INFO]: info",
+            "[12:00:00] [main/DEBUG]: debug",
+            "[12:00:00] [main/TRACE]: debug",
+            "[12:00:00] [main/WARN]: warning",
+            "\tat com.example.warning",
+            "> command",
+            "\tat com.example.warning",
+            "[12:00:00] [main/ERROR]: error",
+            "\tat com.example.error",
+            "[12:00:00] [main/FATAL]: error",
+            "[12:00:00] [main/INFO]: info",
             "2013-10-01 12:00:00 [SEVERE] error"
     );
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void choosesConsoleLevels(String language) throws Exception {
         Texts texts = new Texts(language);
         List<String> levels = List.of("ERROR", "WARNING", "INFO", "DEBUG", "OTHER");
@@ -2115,7 +3151,9 @@ class InterfaceTest {
             // The button opens the same menu.
             window.click("levelsButton");
             List<MenuItem> buttonMenu = window.read(
-                    "filterButton", ToggleButton.class, button -> {
+                    "filterButton",
+                    ToggleButton.class,
+                    button -> {
                         assertTrue(button.getContextMenu().isShowing());
                         return List.copyOf(button.getContextMenu().getItems());
                     }
@@ -2191,7 +3229,9 @@ class InterfaceTest {
 
             // Several selected lines stay selected, except for the hidden ones.
             window.read(
-                    "lines", ListView.class, list -> {
+                    "lines",
+                    ListView.class,
+                    list -> {
                         list.getSelectionModel().clearSelection();
                         list.getSelectionModel().selectIndices(1005, 1006, 1016);
                         return null;
@@ -2205,7 +3245,8 @@ class InterfaceTest {
 
     private static List<?> selectedLines(TestWindow window) throws Exception {
         return window.read(
-                "lines", ListView.class,
+                "lines",
+                ListView.class,
                 list -> List.copyOf(((ListView<?>) list).getSelectionModel().getSelectedItems())
         );
     }
@@ -2216,7 +3257,9 @@ class InterfaceTest {
 
     private static List<MenuItem> levelMenu(TestWindow window, Texts texts) throws Exception {
         return window.read(
-                "lines", ListView.class, list -> ((ListView<?>) list).getContextMenu().getItems().stream()
+                "lines",
+                ListView.class,
+                list -> ((ListView<?>) list).getContextMenu().getItems().stream()
                         .filter(item -> texts.get("console.levels").equals(item.getText()))
                         .flatMap(item -> ((Menu) item).getItems().stream())
                         .toList()
@@ -2268,7 +3311,9 @@ class InterfaceTest {
         assertEquals(lines, consoleLines(window));
         List<String> names = levels.stream().map(level -> texts.get("console.level." + level)).toList();
         List<MenuItem> buttonMenu = window.read(
-                "filterButton", ToggleButton.class, button -> List.copyOf(button.getContextMenu().getItems())
+                "filterButton",
+                ToggleButton.class,
+                button -> List.copyOf(button.getContextMenu().getItems())
         );
         for (List<MenuItem> menu : List.of(levelMenu(window, texts), buttonMenu)) {
             List<String> checked = TestWindow.onInterface(() -> menu.stream()
@@ -2280,7 +3325,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void copiesAndSavesConsole(String language) throws Exception {
         Texts texts = new Texts(language);
         try (TestWindow window = open(language, "First")) {
@@ -2311,13 +3361,20 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void consoleMenuRepeatsActions(String language) throws Exception {
         Texts texts = new Texts(language);
         try (TestWindow window = open(language, "First")) {
             window.selectTab("consoleTab");
             Map<String, MenuItem> menu = window.read(
-                    "lines", ListView.class, list -> ((ListView<?>) list).getContextMenu()
+                    "lines",
+                    ListView.class,
+                    list -> ((ListView<?>) list).getContextMenu()
                             .getItems().stream()
                             .filter(item -> item.getText() != null)
                             .collect(Collectors.toMap(MenuItem::getText, item -> item))
@@ -2325,12 +3382,14 @@ class InterfaceTest {
             assertEquals(
                     Stream.of("copy", "copy-all", "find", "levels", "end", "save", "logs", "clear")
                             .map(key -> texts.get("console." + key))
-                            .collect(Collectors.toSet()), menu.keySet()
+                            .collect(Collectors.toSet()),
+                    menu.keySet()
             );
             assertEquals(
                     Stream.of("find", "levels")
                             .map(key -> texts.get("console." + key))
-                            .collect(Collectors.toSet()), enabled(menu)
+                            .collect(Collectors.toSet()),
+                    enabled(menu)
             );
 
             // Without the folder, there is nothing to open.
@@ -2339,7 +3398,9 @@ class InterfaceTest {
             window.await("logsButton", Node.class, button -> !button.isDisabled());
             addLines(window, List.of("one"));
             window.read(
-                    "lines", ListView.class, list -> {
+                    "lines",
+                    ListView.class,
+                    list -> {
                         list.getSelectionModel().select(0);
                         return null;
                     }
@@ -2347,7 +3408,8 @@ class InterfaceTest {
             assertEquals(
                     Stream.of("copy", "copy-all", "find", "levels", "save", "logs", "clear")
                             .map(key -> texts.get("console." + key))
-                            .collect(Collectors.toSet()), enabled(menu)
+                            .collect(Collectors.toSet()),
+                    enabled(menu)
             );
 
             TestWindow.onInterface(() -> {
@@ -2371,17 +3433,33 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void consoleFitsIntoSmallestWindow(String language) throws Exception {
         List<String> buttons = List.of(
-                "findButton", "filterButton", "levelsButton", "wrapButton", "clearButton", "copyAllButton",
-                "saveButton", "logsButton", "endButton", "playersButton", "sendButton"
+                "findButton",
+                "filterButton",
+                "levelsButton",
+                "wrapButton",
+                "clearButton",
+                "copyAllButton",
+                "saveButton",
+                "logsButton",
+                "endButton",
+                "playersButton",
+                "sendButton"
         );
         try (TestWindow window = open(language, "First")) {
             window.click("startButton");
             window.awaitText("stateLabel", new Texts(language).get("state.RUNNING"));
             window.read(
-                    "lines", ListView.class, list -> {
+                    "lines",
+                    ListView.class,
+                    list -> {
                         Stage stage = (Stage) list.getScene().getWindow();
                         stage.setWidth(stage.getMinWidth());
                         stage.setHeight(stage.getMinHeight());
@@ -2404,16 +3482,16 @@ class InterfaceTest {
             );
             window.click("playersButton");
             awaitScrolled(window);
-            assertFitIntoWindow(
-                    window, Stream.concat(Stream.of("playersCount"), buttons.stream()).toList()
-            );
+            assertFitIntoWindow(window, Stream.concat(Stream.of("playersCount"), buttons.stream()).toList());
         }
     }
 
     private static void assertFitIntoWindow(TestWindow window, List<String> controls) throws Exception {
         for (String control : controls) {
             window.await(
-                    control, Node.class, node -> node.getScene().getRoot().getLayoutBounds()
+                    control,
+                    Node.class,
+                    node -> node.getScene().getRoot().getLayoutBounds()
                             .contains(node.localToScene(node.getLayoutBounds()))
             );
         }
@@ -2422,9 +3500,11 @@ class InterfaceTest {
         for (String control : controls.subList(0, controls.size() - 1)) {
             assertTrue(
                     window.read(
-                            control, Node.class,
+                            control,
+                            Node.class,
                             node -> node.localToScene(node.getLayoutBounds()).getMaxY()
-                    ) <= send, control
+                    ) <= send,
+                    control
             );
         }
     }
@@ -2438,10 +3518,8 @@ class InterfaceTest {
 
     private static void assertSelected(TestWindow window, String line) throws Exception {
         assertEquals(
-                line, window.read(
-                        "lines", ListView.class,
-                        list -> list.getSelectionModel().getSelectedItem().toString()
-                )
+                line,
+                window.read("lines", ListView.class, list -> list.getSelectionModel().getSelectedItem().toString())
         );
     }
 
@@ -2450,7 +3528,9 @@ class InterfaceTest {
      */
     private static long marks(TestWindow window, int index) throws Exception {
         return window.read(
-                "lines", ListView.class, list -> {
+                "lines",
+                ListView.class,
+                list -> {
                     list.layout();
                     return flow(list).getVisibleCell(index).lookupAll(".console-match").stream()
                             .flatMap(node -> ((javafx.scene.shape.Path) node).getElements().stream())
@@ -2465,8 +3545,11 @@ class InterfaceTest {
      */
     private static void awaitMarkInView(TestWindow window) throws Exception {
         TestWindow.awaitTrue(
-                "The found text is not in view", () -> window.read(
-                        "lines", ListView.class, list -> {
+                "The found text is not in view",
+                () -> window.read(
+                        "lines",
+                        ListView.class,
+                        list -> {
                             list.layout();
                             IndexedCell<?> cell = flow(list).getVisibleCell(list.getSelectionModel()
                                     .getSelectedIndex());
@@ -2519,7 +3602,14 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"playersButton, true", "playersButton, false", "serversButton, true", "serversButton, false"})
+    @CsvSource(
+            {
+                    "playersButton, true",
+                    "playersButton, false",
+                    "serversButton, true",
+                    "serversButton, false"
+            }
+    )
     void collapsingListKeepsPlace(String button, boolean wrap) throws Exception {
         try (TestWindow window = open("en", "First")) {
             window.selectTab("consoleTab");
@@ -2531,7 +3621,8 @@ class InterfaceTest {
             for (int i = 0; i < 4; i++) {
                 window.click(button);
                 assertEquals(
-                        List.of(), drawnFrames(window, 8).stream().filter(atEnd -> !atEnd).toList(),
+                        List.of(),
+                        drawnFrames(window, 8).stream().filter(atEnd -> !atEnd).toList(),
                         "The console left the end at step " + i
                 );
                 addLines(window, manyLines(5000 + i * 50, 50));
@@ -2559,7 +3650,8 @@ class InterfaceTest {
         awaitScrolled(window);
         assertFalse(isAtEnd(window));
         assertCollapsingKeeps(
-                window, button,
+                window,
+                button,
                 window.read("lines", ListView.class, list -> flow(list).getFirstVisibleCell().getItem())
         );
     }
@@ -2584,7 +3676,9 @@ class InterfaceTest {
         List<Boolean> frames = new ArrayList<>();
         CompletableFuture<Void> done = new CompletableFuture<>();
         window.read(
-                "lines", ListView.class, list -> {
+                "lines",
+                ListView.class,
+                list -> {
                     Scene scene = list.getScene();
                     // The console added its listener before, so it has already corrected the position.
                     scene.addPostLayoutPulseListener(new Runnable() {
@@ -2613,7 +3707,12 @@ class InterfaceTest {
      * The position that the list reports is an estimate, and depends on the size of the window and on its lines.
      */
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
+    @ValueSource(
+            booleans = {
+                    true,
+                    false
+            }
+    )
     void scrollingUpLeavesEnd(boolean beforeLayout) throws Exception {
         try (TestWindow window = open("en", "First")) {
             window.selectTab("consoleTab");
@@ -2634,7 +3733,8 @@ class InterfaceTest {
                     scroll(window, 700);
                 }
                 assertEquals(
-                        List.of(), drawnFrames(window, 8).stream().filter(atEnd -> atEnd).toList(),
+                        List.of(),
+                        drawnFrames(window, 8).stream().filter(atEnd -> atEnd).toList(),
                         "The console went back to the end at step " + i
                 );
                 window.click("endButton");
@@ -2669,7 +3769,8 @@ class InterfaceTest {
 
     private static void assertLinesFit(TestWindow window) throws Exception {
         boolean scrollsSideways = window.read(
-                "lines", ListView.class,
+                "lines",
+                ListView.class,
                 list -> ((ListView<?>) list).lookupAll(".scroll-bar").stream()
                         .map(ScrollBar.class::cast)
                         .anyMatch(bar -> bar.getOrientation() == Orientation.HORIZONTAL && bar.isVisible())
@@ -2679,7 +3780,9 @@ class InterfaceTest {
 
     private static void resize(TestWindow window, double difference) throws Exception {
         window.read(
-                "lines", ListView.class, list -> {
+                "lines",
+                ListView.class,
+                list -> {
                     Window stage = list.getScene().getWindow();
                     stage.setWidth(stage.getWidth() + difference);
                     stage.setHeight(stage.getHeight() + difference / 2);
@@ -2693,12 +3796,33 @@ class InterfaceTest {
      */
     private static void scroll(TestWindow window, double pixels) throws Exception {
         window.read(
-                "lines", ListView.class, list -> {
+                "lines",
+                ListView.class,
+                list -> {
                     Event.fireEvent(
-                            flow(list), new ScrollEvent(
-                                    ScrollEvent.SCROLL, 0, 0, 0, 0, false, false, false, false,
-                                    false, false, 0, pixels, 0, pixels, ScrollEvent.HorizontalTextScrollUnits.NONE, 0,
-                                    ScrollEvent.VerticalTextScrollUnits.NONE, 0, 0, null
+                            flow(list),
+                            new ScrollEvent(
+                                    ScrollEvent.SCROLL,
+                                    0,
+                                    0,
+                                    0,
+                                    0,
+                                    false,
+                                    false,
+                                    false,
+                                    false,
+                                    false,
+                                    false,
+                                    0,
+                                    pixels,
+                                    0,
+                                    pixels,
+                                    ScrollEvent.HorizontalTextScrollUnits.NONE,
+                                    0,
+                                    ScrollEvent.VerticalTextScrollUnits.NONE,
+                                    0,
+                                    0,
+                                    null
                             )
                     );
                     return null;
@@ -2719,7 +3843,9 @@ class InterfaceTest {
      */
     private static double topOf(TestWindow window, Object line) throws Exception {
         return window.read(
-                "lines", ListView.class, list -> {
+                "lines",
+                ListView.class,
+                list -> {
                     list.layout();
                     VirtualFlow<?> flow = flow(list);
                     return IntStream.rangeClosed(
@@ -2746,7 +3872,9 @@ class InterfaceTest {
 
     private static boolean isAtEnd(TestWindow window) throws Exception {
         return window.read(
-                "lines", ListView.class, list -> {
+                "lines",
+                ListView.class,
+                list -> {
                     list.layout();
                     VirtualFlow<?> flow = flow(list);
                     IndexedCell<?> last = flow.getVisibleCell(list.getItems().size() - 1);
@@ -2766,14 +3894,17 @@ class InterfaceTest {
 
     private static void awaitLine(TestWindow window, String end) throws Exception {
         window.await(
-                "lines", ListView.class, list -> ((ListView<?>) list).getItems().stream()
+                "lines",
+                ListView.class,
+                list -> ((ListView<?>) list).getItems().stream()
                         .anyMatch(line -> line.toString().endsWith(end))
         );
     }
 
     private static List<String> consoleLines(TestWindow window) throws Exception {
         return window.read(
-                "lines", ListView.class,
+                "lines",
+                ListView.class,
                 list -> ((ListView<?>) list).getItems().stream().map(Object::toString).toList()
         );
     }
@@ -2807,11 +3938,13 @@ class InterfaceTest {
                 window.await(chart, UsageChart.class, shown -> shown.lineCount() > 0);
             }
             window.await(
-                    "highestMemory", Label.class,
+                    "highestMemory",
+                    Label.class,
                     label -> label.getText().matches("Highest since the start: \\d+ MB")
             );
             window.await(
-                    "highestCpu", Label.class,
+                    "highestCpu",
+                    Label.class,
                     label -> label.getText().matches("Highest since the start: [\\d.]+%")
             );
 
@@ -2824,7 +3957,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void dashboardShowsDetails(String language) throws Exception {
         Texts texts = new Texts(language);
         String unknown = "\u2013";
@@ -2844,8 +3982,13 @@ class InterfaceTest {
             window.await("javaVersion", Label.class, label -> Runtime.version().toString().startsWith(label.getText()));
             // The type of the test server is not known, and nothing has happened yet.
             for (String value : List.of(
-                    "serverType", "minecraftVersion", "lastStart", "crashes", "automaticRestarts",
-                    "lastBackup", "backupResult"
+                    "serverType",
+                    "minecraftVersion",
+                    "lastStart",
+                    "crashes",
+                    "automaticRestarts",
+                    "lastBackup",
+                    "backupResult"
             )) {
                 window.awaitText(value, unknown);
             }
@@ -2874,7 +4017,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void copiesAddress(String language) throws Exception {
         Texts texts = new Texts(language);
         String previous = TestWindow.onInterface(() -> Clipboard.getSystemClipboard().getString());
@@ -2899,7 +4047,9 @@ class InterfaceTest {
             window.selectServer("Second");
             window.awaitText("portValue", "25565");
             window.read(
-                    "address", ComboBox.class, list -> {
+                    "address",
+                    ComboBox.class,
+                    list -> {
                         list.getSelectionModel().selectLast();
                         return null;
                     }
@@ -2919,7 +4069,8 @@ class InterfaceTest {
     private static void copyAddress(TestWindow window, Texts texts, String expected) throws Exception {
         putInClipboard("");
         window.await(
-                "address", ComboBox.class,
+                "address",
+                ComboBox.class,
                 list -> list.getValue() instanceof PlayerAddress address && address.text().equals(expected)
         );
         window.click("copyAddressButton");
@@ -2945,7 +4096,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void choosesWhenBackupsAreMade(String language) throws Exception {
         Texts texts = new Texts(language);
         try (TestWindow window = open(language, "First", "Second")) {
@@ -2968,7 +4124,8 @@ class InterfaceTest {
             assertEquals(BackupSchedule.daily(LocalTime.of(23, 30), 20, daily.since()), daily);
             Instant planned = daily.nextAfter(daily.since(), ZoneId.systemDefault());
             window.awaitText(
-                    "next", texts.get(
+                    "next",
+                    texts.get(
                             "backups.auto.next",
                             DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
                                     .withLocale(Locale.forLanguageTag(language))
@@ -2999,7 +4156,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void explainsBackupsOfFolia(String language) throws Exception {
         Texts texts = new Texts(language);
         prepare(language, "First", "Second");
@@ -3019,7 +4181,8 @@ class InterfaceTest {
             window.selectTab("backupsTab");
             window.click("createButton");
             TestWindow.awaitTrue(
-                    "The dialog does not explain the problem", () -> Window.getWindows().stream()
+                    "The dialog does not explain the problem",
+                    () -> Window.getWindows().stream()
                             .map(shown -> shown.getScene().getRoot())
                             .filter(DialogPane.class::isInstance)
                             .anyMatch(dialog -> texts.get("error.backup.folia")
@@ -3051,7 +4214,56 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
+    void deletesBackupsAndShowsUnsavedSchedule(String language) throws Exception {
+        Texts texts = new Texts(language);
+        prepare(language, "First");
+        Path directory = servers.resolve("First");
+        Files.writeString(Files.createDirectory(directory.resolve("world")).resolve("level.dat"), "world");
+        try (TestWindow window = TestWindow.open(home)) {
+            window.selectTab("backupsTab");
+            window.click("createButton");
+            window.await("backups", ListView.class, list -> list.getItems().size() == 1);
+            Path created = Backups.list(directory).getFirst().file();
+            window.read(
+                    "backups",
+                    ListView.class,
+                    list -> {
+                        list.getSelectionModel().select(0);
+                        return null;
+                    }
+            );
+            window.await("deleteButton", ButtonBase.class, button -> !button.isDisabled());
+            ButtonBase delete = window.read("deleteButton", ButtonBase.class, found -> found);
+            // Firing it only returns when the dialog is closed.
+            Platform.runLater(delete::fire);
+            TestWindow.answer("Spawnhelm", texts.get("backups.delete"));
+            window.awaitText("status", texts.get("backups.deleted", created.getFileName()));
+            window.await("backups", ListView.class, list -> list.getItems().isEmpty());
+            assertFalse(Files.exists(created));
+
+            // A folder that is not empty cannot be replaced by a file.
+            Files.createDirectories(DataFolder.of(home).resolve("backups.json/folder"));
+            ComboBox<?> mode = window.read("mode", ComboBox.class, found -> found);
+            Platform.runLater(() -> mode.getSelectionModel().select(Mode.INTERVAL.ordinal()));
+            TestWindow.answer(texts.get("error.title"), texts.get("action.close"));
+            window.await("mode", ComboBox.class, box -> box.getValue() == Mode.OFF);
+            assertFalse(window.isShown("interval"));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void asksWhetherToKeepReplacedWorld(String language) throws Exception {
         Texts texts = new Texts(language);
         prepare(language, "First");
@@ -3097,8 +4309,7 @@ class InterfaceTest {
             // The choice is not remembered.
             Files.writeString(level, "current");
             openRestoreDialog(window);
-            assertTrue(TestWindow.onInterface(
-                    () -> ((RadioButton) dialog().lookup("#keepCurrentWorld")).isSelected()));
+            assertTrue(TestWindow.onInterface(() -> ((RadioButton) dialog().lookup("#keepCurrentWorld")).isSelected()));
             TestWindow.answer(title, restore);
             window.awaitText("status", texts.get("backups.restored"));
             assertEquals("old", Files.readString(level));
@@ -3107,7 +4318,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void offersExportOfServer(String language) throws Exception {
         Texts texts = new Texts(language);
         prepare(language, "First", "Second");
@@ -3137,7 +4353,12 @@ class InterfaceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void importsServerFromFile(String language) throws Exception {
         Texts texts = new Texts(language);
         prepare(language, "First");
@@ -3147,9 +4368,23 @@ class InterfaceTest {
                 .withJavaPath("/old/java");
         ServerArchive.write(
                 new ServerProfile(
-                        exported.id(), "First", exported.directory(), exported.jarName(), 512, 900_000, "/old/java",
-                        "-Dhidden=\u202Etxt", "--example", false, false, false
-                ), BackupSchedule.OFF, new ServerArchive.Parts(false, false), file, share -> {
+                        exported.id(),
+                        "First",
+                        exported.directory(),
+                        exported.jarName(),
+                        512,
+                        900_000,
+                        "/old/java",
+                        "-Dhidden=\u202Etxt",
+                        "--example",
+                        false,
+                        false,
+                        false
+                ),
+                BackupSchedule.OFF,
+                new ServerArchive.Parts(false, false),
+                file,
+                share -> {
                 }
         );
         String title = texts.get("import-file.title");
@@ -3174,7 +4409,8 @@ class InterfaceTest {
             // The first server is already in a folder with this name.
             TestWindow.answer(title, texts.get("import-file.button"));
             TestWindow.awaitTrue(
-                    "The folder is not refused", () -> dialogText("transferStatus")
+                    "The folder is not refused",
+                    () -> dialogText("transferStatus")
                             .equals(texts.get("error.folder.exists", servers.resolve("First")))
             );
             TestWindow.onInterface(() -> {
@@ -3188,15 +4424,15 @@ class InterfaceTest {
             assertEquals(List.of("First", "Copy"), savedNames());
             assertEquals("Copy", selectedServer(window));
             assertEquals(
-                    "25566", PropertiesFile.read(servers.resolve("Copy").resolve("server.properties"))
+                    "25566",
+                    PropertiesFile.read(servers.resolve("Copy").resolve("server.properties"))
                             .get("server-port")
             );
 
             Files.writeString(file, "damaged");
             openImport(window, file);
             TestWindow.awaitDialog(texts.get("error.title"), texts.get("action.close"));
-            assertEquals(
-                    texts.get("error.import.unknown"), TestWindow.onInterface(() -> dialog().getContentText()));
+            assertEquals(texts.get("error.import.unknown"), TestWindow.onInterface(() -> dialog().getContentText()));
             TestWindow.answer(texts.get("error.title"), texts.get("action.close"));
         }
     }
@@ -3206,7 +4442,12 @@ class InterfaceTest {
      * versions would come from the internet.
      */
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void opensImportFromClient(String language) throws Exception {
         Texts texts = new Texts(language);
         String title = texts.get("client.title");
@@ -3247,7 +4488,12 @@ class InterfaceTest {
      * The mods that do not say whether a server needs them are left to the user.
      */
     @ParameterizedTest
-    @ValueSource(strings = {"en", "ru"})
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
     void offersUndecidedModsOfClient(String language) throws Exception {
         Texts texts = new Texts(language);
         Path client = Files.createDirectories(home.resolve("client/mods")).getParent();
@@ -3255,7 +4501,10 @@ class InterfaceTest {
         try (TestWindow window = open(language, "First", "Second")) {
             MainController main = window.main();
             Server created = window.read(
-                    "serverList", ListView.class, list -> (Server) ((ListView<?>) list).getItems().get(1));
+                    "serverList",
+                    ListView.class,
+                    list -> (Server) ((ListView<?>) list).getItems().get(1)
+            );
             for (String answer : List.of("client.undecided.later", "client.undecided.choose")) {
                 // Only returns when the dialogs are closed.
                 Platform.runLater(() -> main.showImported(new ClientImportDialog.Imported(created, 0, client)));
@@ -3289,7 +4538,9 @@ class InterfaceTest {
 
     private static void openRestoreDialog(TestWindow window) throws Exception {
         window.read(
-                "backups", ListView.class, list -> {
+                "backups",
+                ListView.class,
+                list -> {
                     list.getSelectionModel().select(0);
                     return null;
                 }
@@ -3324,7 +4575,9 @@ class InterfaceTest {
     private static void choose(TestWindow window, String id, Object value) throws Exception {
         window.await(id, ComboBox.class, box -> !box.isDisabled());
         window.read(
-                id, ComboBox.class, box -> {
+                id,
+                ComboBox.class,
+                box -> {
                     assertTrue(box.getItems().contains(value));
                     box.setValue(value);
                     return null;
@@ -3349,10 +4602,7 @@ class InterfaceTest {
     }
 
     private static void assertTab(TestWindow window, String tab, String server) throws Exception {
-        window.await(
-                "tabs", TabPane.class,
-                pane -> tab.equals(pane.getSelectionModel().getSelectedItem().getId())
-        );
+        window.await("tabs", TabPane.class, pane -> tab.equals(pane.getSelectionModel().getSelectedItem().getId()));
         assertFalse(window.isShown("overview"));
         window.awaitText("serverName", server);
     }

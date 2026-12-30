@@ -47,11 +47,21 @@ class EventLogTest {
     void setUp() throws Exception {
         log = LogFile.start(home.resolve("log"), "logging.level=DEBUG");
         folder = Files.createDirectory(home.resolve("Folder of Anna"));
-        manager = new ServerManager(AppStorage.inHome(home), Configuration.defaults());
+        manager = new ServerManager(AppStorage.inHome(home), Configuration.defaults().servers());
         ServerProfile created = ServerProfile.create("Server of Anna", FakeServer.createJar(folder));
         server = manager.add(new ServerProfile(
-                ID + "-0000-4000-8000-000000000000", created.name(),
-                created.directory(), created.jarName(), 512, 512, "", "-Dtoken=hunter2", "", false, false, true
+                ID + "-0000-4000-8000-000000000000",
+                created.name(),
+                created.directory(),
+                created.jarName(),
+                512,
+                512,
+                "",
+                "-Dtoken=hunter2",
+                "",
+                false,
+                false,
+                true
         ));
         Eula.setAccepted(folder, true);
         Files.writeString(folder.resolve("server.properties"), "rcon.password=hunter2\nserver-ip=\n");
@@ -85,7 +95,8 @@ class EventLogTest {
         String text = log.read();
         assertTrue(
                 text.lines().anyMatch(line -> line.contains(" " + level + " ") && line.contains("." + type + " ")
-                        && line.contains(" : Server " + ID + ": " + message)), () -> message + "\n" + text
+                        && line.contains(" : Server " + ID + ": " + message)),
+                () -> message + "\n" + text
         );
     }
 
@@ -126,6 +137,11 @@ class EventLogTest {
         Eula.setAccepted(folder, false);
         server.process().send("crash");
         await(() -> server.process().state() == ServerState.CRASHED);
+        // The state changes first, and the message follows without the lock of the process.
+        long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+        while (!log.read().contains(": the restart failed") && System.nanoTime() < deadline) {
+            Thread.sleep(20);
+        }
         assertLogged("WARN", "ServerProcess", "the restart failed: error.eula");
     }
 
@@ -134,17 +150,18 @@ class EventLogTest {
         Path backup = WorldBackup.create(server);
         assertLogged("INFO", "WorldBackup", "created the backup " + backup.getFileName());
         Path renamed = Files.move(backup, backup.resolveSibling("World of Anna.zip"));
-        WorldBackup.restore(server, renamed);
+        WorldBackup.restore(server, renamed, server.profile()::directoryPath);
         assertLogged("INFO", "WorldBackup", "restored the backup (name chosen by the user)");
-        WorldBackup.restoreAndDeleteCurrent(server, renamed);
+        WorldBackup.restoreAndDeleteCurrent(server, renamed, server.profile()::directoryPath);
         assertLogged(
-                "INFO", "WorldBackup",
+                "INFO",
+                "WorldBackup",
                 "restored the backup (name chosen by the user) without keeping the replaced world"
         );
         WorldBackup.delete(server, renamed);
         assertLogged("INFO", "WorldBackup", "deleted the backup (name chosen by the user)");
 
-        assertThrows(IOException.class, () -> WorldBackup.restore(server, renamed));
+        assertThrows(IOException.class, () -> WorldBackup.restore(server, renamed, server.profile()::directoryPath));
         assertLogged("WARN", "WorldBackup", "the backup was not restored: java.nio.file.NoSuchFileException");
         assertThrows(UserException.class, () -> WorldBackup.delete(server, folder.resolve("world")));
         assertLogged("WARN", "WorldBackup", "the backup was not deleted: error.backup.unknown");

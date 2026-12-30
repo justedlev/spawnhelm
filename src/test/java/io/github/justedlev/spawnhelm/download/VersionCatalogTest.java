@@ -55,11 +55,13 @@ class VersionCatalogTest {
         base = "http://" + http.getAddress().getAddress().getHostAddress() + ":" + http.getAddress().getPort();
         String sha1 = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-1").digest(JAR));
         serve(
-                "/manifest", ("{'versions':[{'id':'26w01a','type':'snapshot','url':'B/bad'},"
+                "/manifest",
+                ("{'versions':[{'id':'26w01a','type':'snapshot','url':'B/bad'},"
                         + "{'id':'2.0','type':'release','url':'B/good'},{'id':'1.0','type':'release','url':'B/none'}]}")
         );
         serve(
-                "/good", "{'downloads':{'server':{'url':'B/jar','size':14,'sha1':'" + sha1 + "'}},"
+                "/good",
+                "{'downloads':{'server':{'url':'B/jar','size':14,'sha1':'" + sha1 + "'}},"
                         + "'javaVersion':{'majorVersion':25}}"
         );
         serve("/bad", "{'downloads':{'server':{'url':'B/jar','size':14,'sha1':'00'}}}");
@@ -86,7 +88,8 @@ class VersionCatalogTest {
     private void stallDownload() {
         http.removeContext("/jar");
         http.createContext(
-                "/jar", exchange -> {
+                "/jar",
+                exchange -> {
                     exchange.sendResponseHeaders(200, JAR.length);
                     exchange.getResponseBody().write(JAR, 0, 5);
                     exchange.getResponseBody().flush();
@@ -113,7 +116,8 @@ class VersionCatalogTest {
     private void serve(String path, String content) {
         byte[] body = content.replace('\'', '"').replace("B/", base + "/").getBytes(StandardCharsets.UTF_8);
         http.createContext(
-                path, exchange -> {
+                path,
+                exchange -> {
                     exchange.sendResponseHeaders(200, body.length);
                     exchange.getResponseBody().write(body);
                     exchange.close();
@@ -138,19 +142,25 @@ class VersionCatalogTest {
         VersionCatalog catalog = catalog(LONG);
         var versions = catalog.versions();
         assertEquals(
-                "error.download.checksum", assertThrows(
+                "error.download.checksum",
+                assertThrows(
                         UserException.class,
                         () -> catalog.download(
-                                versions.get(0), directory, value -> {
+                                versions.get(0),
+                                directory,
+                                value -> {
                                 }
                         )
                 ).key()
         );
         assertEquals(
-                "error.download.no-server", assertThrows(
+                "error.download.no-server",
+                assertThrows(
                         UserException.class,
                         () -> catalog.download(
-                                versions.get(2), directory, value -> {
+                                versions.get(2),
+                                directory,
+                                value -> {
                                 }
                         )
                 ).key()
@@ -165,11 +175,15 @@ class VersionCatalogTest {
         var version = catalog(LONG).versions().get(1);
         VersionCatalog catalog = catalog(Duration.ofMillis(500));
         assertTimeoutPreemptively(
-                LONG, () -> assertEquals(
-                        "error.download.timeout", assertThrows(
+                LONG,
+                () -> assertEquals(
+                        "error.download.timeout",
+                        assertThrows(
                                 UserException.class,
                                 () -> catalog.download(
-                                        version, directory, value -> {
+                                        version,
+                                        directory,
+                                        value -> {
                                         }
                                 )
                         ).key()
@@ -181,17 +195,16 @@ class VersionCatalogTest {
     @Test
     void stopsWaitingForAnswer() {
         http.createContext(
-                "/silent", exchange -> {
+                "/silent",
+                exchange -> {
                     awaitEnd();
                     exchange.close();
                 }
         );
         VersionCatalog catalog = new VersionCatalog(URI.create(base + "/silent"), Duration.ofMillis(500));
         assertTimeoutPreemptively(
-                LONG, () -> assertEquals(
-                        "error.download.timeout",
-                        assertThrows(UserException.class, catalog::versions).key()
-                )
+                LONG,
+                () -> assertEquals("error.download.timeout", assertThrows(UserException.class, catalog::versions).key())
         );
     }
 
@@ -199,7 +212,8 @@ class VersionCatalogTest {
     void slowDownloadMayTakeLongerThanStallTimeout() throws Exception {
         http.removeContext("/jar");
         http.createContext(
-                "/jar", exchange -> {
+                "/jar",
+                exchange -> {
                     exchange.sendResponseHeaders(200, JAR.length);
                     for (byte value : JAR) {
                         exchange.getResponseBody().write(value);
@@ -217,7 +231,9 @@ class VersionCatalogTest {
         Duration stallTimeout = Duration.ofSeconds(2);
         long start = System.nanoTime();
         var download = catalog(stallTimeout).download(
-                version, directory, value -> {
+                version,
+                directory,
+                value -> {
                 }
         );
         assertTrue(System.nanoTime() - start > stallTimeout.toNanos());
@@ -235,7 +251,8 @@ class VersionCatalogTest {
     void reportsLostConnection() throws Exception {
         http.removeContext("/jar");
         http.createContext(
-                "/jar", exchange -> {
+                "/jar",
+                exchange -> {
                     exchange.sendResponseHeaders(200, JAR.length);
                     exchange.getResponseBody().write(JAR, 0, 5);
                     exchange.getResponseBody().flush();
@@ -246,10 +263,13 @@ class VersionCatalogTest {
         VersionCatalog catalog = catalog(LONG);
         var version = catalog.versions().get(1);
         assertEquals(
-                "error.download.connection", assertThrows(
+                "error.download.connection",
+                assertThrows(
                         UserException.class,
                         () -> catalog.download(
-                                version, directory, value -> {
+                                version,
+                                directory,
+                                value -> {
                                 }
                         )
                 ).key()
@@ -287,7 +307,8 @@ class VersionCatalogTest {
         // An interrupt can also arrive while the received data is written.
         assertTrue(
                 error.get() instanceof InterruptedException
-                        || error.get() instanceof ClosedByInterruptException, () -> "Unexpected: " + error.get()
+                        || error.get() instanceof ClosedByInterruptException,
+                () -> "Unexpected: " + error.get()
         );
         assertNoFiles();
     }

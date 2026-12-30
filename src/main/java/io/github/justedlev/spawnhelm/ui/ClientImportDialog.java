@@ -64,7 +64,12 @@ final class ClientImportDialog extends TransferDialog<ClientImportDialog.Importe
      * Servers with plugins can keep the dimensions in other places than the client.
      */
     private static final List<ServerType> TYPES = List.of(
-            ServerType.VANILLA, ServerType.FABRIC, ServerType.QUILT, ServerType.FORGE, ServerType.NEOFORGE);
+            ServerType.VANILLA,
+            ServerType.FABRIC,
+            ServerType.QUILT,
+            ServerType.FORGE,
+            ServerType.NEOFORGE
+    );
 
     /**
      * @param javaVersion major Java version the server needs, or 0 if unknown
@@ -256,12 +261,14 @@ final class ClientImportDialog extends TransferDialog<ClientImportDialog.Importe
     private void findClients() {
         // Fails only if the home folder is unusable. The user can still choose a folder.
         context.background().run(
-                ClientFolder::suggestionsForServer, found -> {
+                ClientFolder::suggestionsForServer,
+                found -> {
                     found.stream().filter(path -> !folder.getItems().contains(path)).forEach(folder.getItems()::add);
                     if (folder.getValue() == null && !found.isEmpty()) {
                         folder.setValue(found.getFirst());
                     }
-                }, error -> {
+                },
+                error -> {
                 }
         );
     }
@@ -275,13 +282,15 @@ final class ClientImportDialog extends TransferDialog<ClientImportDialog.Importe
         showContent();
         Object current = begin(texts.get("client.reading"));
         context.background().run(
-                () -> ClientContent.of(client), result -> {
+                () -> ClientContent.of(client),
+                result -> {
                     if (request == current) {
                         content = result;
                         showContent();
                         chooseWorld();
                     }
-                }, error -> fail(current, error)
+                },
+                error -> fail(current, error)
         );
     }
 
@@ -404,13 +413,15 @@ final class ClientImportDialog extends TransferDialog<ClientImportDialog.Importe
                     ClientScan mods = chosen == ServerType.VANILLA || !client.hasMods()
                             ? null : ClientScan.of(client.folder(), new GameSetup(loader(chosen), ""));
                     return new Offer(versions, published, mods);
-                }, result -> {
+                },
+                result -> {
                     if (request == current) {
                         offer = result;
                         showStatus("");
                         showOffer();
                     }
-                }, error -> fail(current, error)
+                },
+                error -> fail(current, error)
         );
     }
 
@@ -530,7 +541,10 @@ final class ClientImportDialog extends TransferDialog<ClientImportDialog.Importe
         List<String> lines = new ArrayList<>();
         if (copyMods.isSelected()) {
             lines.add(files.isEmpty() ? texts.get("client.mods.not-needed") : texts.get(
-                    "client.mods.needed", files.size(), names(files.stream().map(ModFile::name).toList())));
+                    "client.mods.needed",
+                    files.size(),
+                    names(files.stream().map(ModFile::name).toList())
+            ));
             int undecided = offer.mods().undecided().size();
             if (undecided > 0) {
                 lines.add(texts.get("client.mods.undecided", undecided));
@@ -563,7 +577,8 @@ final class ClientImportDialog extends TransferDialog<ClientImportDialog.Importe
         plan().ifPresent(plan -> {
             if (!plan.missing().isEmpty()) {
                 lines.add(texts.get(
-                        "mods.missing", names(plan.missing().entrySet().stream()
+                        "mods.missing",
+                        names(plan.missing().entrySet().stream()
                                 .map(entry -> entry.getKey() + " (" + names(List.copyOf(entry.getValue())) + ")")
                                 .toList())
                 ));
@@ -593,17 +608,21 @@ final class ClientImportDialog extends TransferDialog<ClientImportDialog.Importe
         Path directory;
         try {
             directory = ServerFolder.choose(serverName, location.getText());
-        } catch (UserException | IOException e) {
+        } catch (UserException e) {
             showStatus(texts.describe(e));
             return;
         }
         ClientImport work = new ClientImport(
-                content.folder(), type.getValue().source(context), Objects.requireNonNull(version.getValue()),
-                files(), selectedWorld()
+                content.folder(),
+                type.getValue().source(context),
+                Objects.requireNonNull(version.getValue()),
+                files(),
+                selectedWorld()
         );
         Path undecided = Optional.of(content.folder()).filter(path -> isUndecided()).orElse(null);
         run(
-                texts.get("client.checking"), progress -> {
+                texts.get("client.checking"),
+                progress -> {
                     try {
                         ClientImport.Result result =
                                 work.create(context.manager(), serverName, directory, new Steps(progress));

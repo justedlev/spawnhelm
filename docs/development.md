@@ -39,18 +39,64 @@ All packages are inside `io.github.justedlev.spawnhelm`:
 
 | Package | Responsibility |
 |---|---|
-| The package itself | The start of the application, `Configuration`, and `UserException` |
+| The package itself | The start and end of the application with `Startup` and `ServerRuntime`, `Configuration`, and `UserException` |
 | `model` | `ServerProfile`: the saved settings of a server and their validation. `Arguments` splits custom arguments, and `NeoForgeVersion` derives the Minecraft version of NeoForge |
-| `server` | Server processes, log parsing, the list of servers, backups of running servers, exporting and importing servers, and creating them from a client |
-| `files` | Reading and writing files: application data, `server.properties`, `eula.txt`, scripts, backups, exported servers, and deleting a server |
+| `server` | Server processes, the command and the scripts that start them, log parsing, the list of servers, the threads for slow work, backups of running servers, exporting and importing servers, creating them from a client, and copying mods to them |
+| `files` | Reading and writing files: application data, `server.properties`, `eula.txt`, backups, exported servers, and deleting a server. `LocalSystem` tells the operating system and the Java of this application |
 | `download` | Version lists, server downloads, and running the installers of Quilt, Forge, and NeoForge |
 | `mods.catalog` | Finding mods on Modrinth, installing them on a server, and copying them to a client |
-| `mods.local` | Reading mod files of clients and servers, and copying mods to a server |
+| `mods.local` | Reading mod files of clients and servers, and comparing them |
 | `worlds` | Reading single-player worlds of a client |
 | `ui` | JavaFX controllers and dialogs |
 
 Only `ui` and `SpawnhelmApplication` use JavaFX. The layouts and styles are in `src/main/resources/gui`,
 and the texts are in `src/main/resources/i18n`.
+
+### Dependencies between packages
+
+`ArchitectureTest` checks the compiled classes with [ArchUnit](https://www.archunit.org) in every `./mvnw verify`. To
+run only these checks, use `./mvnw test "-Dtest=Architecture*Test"`. The rules are in `ArchitectureRules`:
+
+1. Only `ui` and `SpawnhelmApplication` use JavaFX and MaterialFX.
+2. Packages have no cycles. There are no exceptions.
+
+The root package counts as two parts, because its classes have different roles: other packages use `UserException`, and
+all other classes are the start of the application. A new class in the root package belongs to the start.
+
+In a cycle, the order of the parts decides which dependency is wrong. A part should only use those before it:
+
+`UserException`, `model`, `files`, `download`, `mods.local`, `worlds`, `server`, `mods.catalog`, `ui`, start
+
+The compiled classes follow this order without exceptions. It is not a rule of its own: a dependency against it is only
+an error if it closes a cycle. The start uses `ui`, and `ui` uses the other packages, so a package that uses one of these
+two closes a cycle. A new package needs a place in `ArchitectureRules.ORDER`.
+
+**A failure** lists the dependencies of the cycle, for example:
+
+```text
+These dependencies are part of a cycle between packages:
+  download -> files
+  files.StorageUse -> server.ServerPorts
+  mods.local -> files
+  server -> download
+  server -> files
+  server -> mods.local
+  server -> worlds
+  worlds -> download
+  worlds -> files
+  worlds -> mods.local
+```
+
+Here `StorageUse` must not use `ServerPorts`, because `server` already uses `files`. Move the needed code to the lower
+package, or pass the value in from a higher one. The lines with packages, such as `server -> files`, go in the right
+direction. They only lead back to the wrong dependency and disappear with it. The test writes every pair of classes in
+the cycle to `target/package-cycles.txt`. Change the order only if the responsibilities of the packages really changed.
+
+**ArchUnit cannot see everything**, because it reads compiled classes:
+
+- The compiler copies the value of a constant. `AppStorage` and `OldData` use `Configuration.FILE` this way, so they are
+  not in the report. `jdeps -v target/classes` from the JDK shows such dependencies.
+- Names in texts and resources are not checked, such as the controllers in the FXML files.
 
 ## Technical settings
 
@@ -58,14 +104,80 @@ and the texts are in `src/main/resources/i18n`.
 the explanation of each value are in `src/main/resources/spawnhelm.properties`. A file with the same name in the data
 folder can change single values. It is only read, never written.
 
-Classes receive `Configuration`, or the values they need, through their constructor. A wrong value or an unknown name
-must not prevent the start: the default is used, and the log gets a warning. The warning does not contain the value,
-because an address can include a password and log files are shared.
+The file is read once at the start. `Configuration` then contains the immutable values of this run, in one group for each
+package that uses them:
 
-To add a setting, add it to the file, to `Configuration`, to the test of the defaults, and to the table in the
-[user guide](user-guide.md#technical-settings). Do not make a value configurable if changing it can lose data or
-weaken a check. For example, these stay in the code: the number of backups to keep if the saved number is damaged, the host that
-mod files may come from, checksums, limits for archives, and the `User-Agent`.
+| Group | Used by |
+|---|---|
+| `download.DownloadSettings` | The version lists and server downloads, `ReleaseCheck`, and `ModCatalog`: the addresses of the services and the time limits of requests |
+| `server.ServerSettings` | `ServerManager`, `Server`, `ServerProcess`, `WorldBackup`, `BackupScheduler`, `UsageMonitor`, and the console and overview in `ui` |
+| `files.LogSettings` | `LogSystem` |
+
+The time limit for opening a folder is a single value, because only `ui` uses it. Only the start of the application uses
+`Configuration` itself. All other classes receive their group, or single values of it, through their constructor. The
+controllers find them in `UiContext`.
+
+A wrong value or an unknown name must not prevent the start: the default is used, and the log gets a warning. The
+warning does not contain the value, because an address can include a password and log files are shared. Unknown names
+are only counted, because a line without a separator becomes a name with everything in it.
+
+To add a setting:
+
+1. Add it with its default and an explanation to `src/main/resources/spawnhelm.properties`. No class repeats the default.
+2. Add it to the group of the package that uses it. Read it with its limits in the method of `Configuration` that creates
+   this group. Add a new group only if several settings belong to a package that has none.
+3. Add it to `SETTINGS` and to the test of the defaults in `ConfigurationTest`.
+4. Add it to the table in the [user guide](user-guide.md#technical-settings).
+
+Do not make a value configurable if changing it can lose data or weaken a check. For example, these stay in the code:
+the number of backups to keep if the saved number is damaged, the host that mod files may come from, checksums, limits
+for archives, and the `User-Agent`.
+
+## Start and end of the application
+
+`ServerRuntime` owns everything of one run that does not need a window: `Startup` with the lock of the data and the log
+files, the list of servers, `BackupScheduler`, `UsageMonitor`, and the `Workers` of `Background`. It does not use
+JavaFX, so tests create and close it without a window. `SpawnhelmApplication` owns the window, and replaces its content
+when the language changes. The runtime stays the same, so servers keep running and `UsageHistory` is kept.
+
+**Start.** `main` lets `Startup` take the lock and start the log before JavaFX, and `ServerRuntime.start` loads the
+servers. Only then does the timer for automatic backups start. If the start fails, it logs the reason, ends the threads,
+closes the log files, and releases the lock.
+
+**Exit from the window.** `ExitSteps` asks the user, and then calls `ServerManager.beginClosing`. From then on, no
+server is added or started, also not after a crash, and no work with the files of a server begins. Work that has already
+begun ends first, and then its server stops. When everything has ended, JavaFX ends. This has no time limit: the window
+stays open, and closing it again offers to force the servers to stop. Nothing else ever forces a server, because that
+can lose changes of the world.
+
+**Shutdown.** It runs at every end, also if something else has ended JavaFX, in this order:
+
+1. Refuse new work in the background and new work with servers, and stop the timer for automatic backups. A backup that
+   is running continues. Heavy work that still waits for its turn is canceled. This waits until a list that is being
+   saved is complete.
+2. Ask the servers to stop that are not being backed up. Wait for backups, restores, deletions, and all other work that
+   has reserved a server, and ask each server to stop after its backup. After 4 minutes, ask all of them to stop, which
+   discards unfinished backups.
+3. Wait for all servers and that work until 5 minutes have passed since the beginning.
+4. End the measurements. Give the other work in the background 1 second to finish, for example a console that is being
+   saved to a file, and a check for automatic backups. Then interrupt it, and wait up to 5 seconds. Only work that reads
+   or downloads, or that undoes its changes after a failure, is left here, so a server or a drive that does not answer
+   cannot hold up the exit.
+5. Only in `ServerRuntime.close`: close the log files, and release the lock last. `main` calls it after JavaFX has
+   ended, because an open window saves settings.
+
+So an exit takes up to 5 minutes and 6 seconds after the window has closed, and usually much less than a second. If
+anything is left then, the log files and the lock stay until the process ends, which follows at once. The limits are in
+the code, because a short one could damage a world.
+
+Work that changes a world or a server must therefore reserve it, with `Server.whileStopped` or `WorldBackup`. Everything
+else must be safe to interrupt.
+
+**Shutdown hook.** Java runs it for a signal, such as Ctrl+C in a terminal or `SIGTERM`, and at the end of `main`. One
+thread does the shutdown for all callers, and they share its time limit, so `main` and the hook never wait one after the
+other. The hook does not release the lock, because the window may still be open. It is only best effort: the operating
+system can end the process earlier, and after a crash, `SIGKILL`, or **End task** on Windows it does not run at all. The
+servers can then continue without Spawnhelm.
 
 ## Code style
 
@@ -102,8 +214,8 @@ public record CopyPlan(
 ```
 
 **Layout.** The code is formatted with IntelliJ IDEA. Lines have up to 120 characters. If the arguments of a call, the
-parameters of a method, or the resources of a `try` do not fit, they start on a new line, and the closing parenthesis
-has its own line:
+parameters of a method, or the resources of a `try` do not fit, each of them has its own line, and so does the closing
+parenthesis:
 
 ```java
 return new Loaded(
@@ -111,6 +223,9 @@ return new Loaded(
         List.of(FILE + " cannot be read, so the defaults are used: " + e.getClass().getSimpleName())
 );
 ```
+
+If they fit, they stay on one line. IntelliJ IDEA only wraps lines that are too long. It does not correct a list that is
+already wrapped: neither if it would fit on one line, nor if it has several arguments on one line. Correct it yourself.
 
 Javadoc comments always have several lines, also for a single sentence. Imports never use wildcards. Their order is all
 others, then `java` and `javax`, then static ones, with a blank line between these groups.
@@ -161,6 +276,11 @@ start, because an update replaces the script but keeps the files of the old vers
 directly with `user_jvm_args.txt`, the settings of the application, and the argument file, in this order, because Java
 uses the last value of a repeated option. The script itself never runs: **Force stop** would end only the script.
 
+For the same reason, the memory limits in `user_jvm_args.txt` have no effect. `NewProfile` in `files` takes them over
+once, when a server is added from a file, a download, or a client. If they cannot be read, the server gets the default
+memory. `ServerProfile.create` knows only the defaults, because `model` does not read the files of a server. A server
+imported from an exported file keeps the memory saved in it.
+
 ## How it works
 
 **Ports.** `ServerProcess` remembers the `ServerAddress` it was started with, because `server.properties` may change
@@ -176,6 +296,50 @@ combines the list with the `ServerAddress` and writes the text that players ente
 **Processes.** `ServerProcess` starts a server and reads its output on a separate thread. The state changes when known
 lines appear in the log, such as `Done (4.1s)! For help`. `LogEvents` contains these patterns. They must not match chat
 messages, or players could fake them.
+
+`ServerProcess` keeps the lock, the threads, the reservation, and the order of the steps. Two classes make its decisions.
+They have no process, thread, or lock, so their tests need none either:
+
+- `ServerSession` is one launch, from the request until the end of its process. It decides which state follows from a
+  request, a log line, or an exit code, and knows the players, a confirmed save, and a requested restart. Each launch
+  gets a new instance, and the thread that reads a process only changes the session of that process.
+- `RestartPolicy` counts the crashes in a row and decides whether another automatic restart is allowed. It gets the
+  uptime as a value and reads no clock.
+
+A session can only begin after the previous one has ended. The thread that reads the output reports the end as its last
+step, and it is the last thing that a launch starts, so a failed launch leaves no thread that could report anything.
+
+**Blocked servers and drives.** Launching a process, writing to its input, and reading files can block for any time. All
+of this is in `ProcessIO`, and `ServerProcess` calls it without holding its lock. Reading the state, sending commands,
+stopping, and killing only change the state, so they are quick and also possible on the JavaFX thread:
+
+- **Launch.** `ServerProcess.start` first changes the state to `STARTING`, so a second start, a backup, or other work
+  with the files is refused. It then reads the files and creates the process on the calling thread. If the server is
+  stopped or the application begins to close before the process exists, none is created. If that comes while the system
+  creates the process, the new process is stopped as soon as it exists. A failure restores the state from before.
+- **Restart.** The thread that ends the previous process or the reservation also launches the new process.
+- **Commands.** `ServerInput` keeps the commands of one process and writes them in their order on the thread
+  `server-input`, which ends with the process. A restarted server gets a new instance, so it never receives commands for
+  the previous process. At most 128 commands wait. More are refused, except those that stop the server or belong to a
+  backup that has already begun, so that a full queue never leaves saving switched off.
+- **Lost commands.** `ServerProcess.send` fails if the command cannot wait, and the text stays in the field. Commands
+  that were accepted but not written appear in the console as `Not delivered`. Nothing about commands is in the log of
+  Spawnhelm. A command that is in the pipe counts as delivered, even if the server never reads it.
+- **Saving.** `ServerProcess.save` only accepts a confirmation after `save-all flush` has left the queue. An earlier one
+  belongs to another command.
+- **Killing.** `ServerProcess.kill` uses the `ProcessHandle`. `Process.destroyForcibly` also closes the input, and waits
+  for a command that is being written.
+
+`ServerStart` connects a start with its questions: `prepare` and `launch` run in the background, and `MainController`
+asks about the port and the EULA in between. When a result arrives, the user may have selected another server, removed
+this one, changed the language, or decided to exit. So the window compares the server of the result with the shown one
+before it changes the view, and a controller ignores `refresh` after `dispose`. Errors are always shown, except when a
+start is refused because the application closes: that message would only delay the exit.
+
+Some work with files is still on the JavaFX thread: saving the settings of Spawnhelm, its list of servers with the launch
+settings, which also looks for the file of Java, and the schedules for backups. These small files are in the data folder
+of the user, not in the folder of a server. Their methods return the result or the error at once, and the window and
+`ServerManager` rely on that order. Dialogs of the system read folders themselves.
 
 Minecraft 1.6 and earlier use a different format, `2013-10-01 12:00:00 [INFO] `, and partly different messages. They do
 not log players who are kicked or banned before 1.6, so these stay in the list until they join and leave again.
@@ -193,7 +357,7 @@ with `isOpen` instead of using the selection of the `TabPane` directly.
 
 **Resource usage.** `UsageMonitor` measures all running servers regularly, by default once a second, on its own thread,
 so the charts have no gaps after switching to another server. The results are in the `UsageHistory` of each server, which
-keeps one hour in memory, and the window only reads them. The monitor belongs to `SpawnhelmApplication`, not to the
+keeps one hour in memory, and the window only reads them. The monitor belongs to `ServerRuntime`, not to the
 window, so the history survives a change of the language. `UsageReader` gets the counters from
 [OSHI](https://github.com/oshi/oshi), and
 `UsageSample` calculates usage from two samples. Java can read the processor time of another process but not its memory,
@@ -221,7 +385,47 @@ open at a time.
 Ticks per second (TPS) and the time per tick (MSPT) are missing on purpose. Only commands such as `tps` or `tick query`
 tell them, and servers write each answer to the console and to `logs/latest.log`. Asking regularly would fill both.
 
-**Slow work.** Downloads and backups run through `Background`, which returns results on the JavaFX thread.
+**Slow work.** Everything slow runs through `Background`, which returns results on the JavaFX thread. Its threads are
+`Workers`, which belong to `ServerRuntime`. Choose the method for new work:
+
+| Method | At once | Can wait | Used for |
+|---|---|---|---|
+| `runHeavy` | 4 | 100 | Creating, restoring, and deleting backups, exports, imports, new servers with their installers, and changes of mods |
+| `run` | 32 | 1000 | Everything else: reading for the window, requests to services, saving a console or `server.properties`, and starting and deleting servers |
+
+- **Limits.** Heavy work shares one disk and one connection, so more at once would only make each task slower. Four let
+  small tasks pass a large one, and a download that hangs does not stop the others. The limits are constants in
+  `Workers`, because users have no reason to change them.
+- **Light work never waits for heavy work.** It has its own threads. In practice it has no limit: each view reads only a
+  few things at once. The limit is for drives that do not answer, because each reading of them can keep a thread.
+- **Automatic backups have their own thread.** `BackupScheduler` makes one at a time, so at most one is added to the
+  heavy work. They never wait for work that a user has begun, and do not take a place from it.
+- **Waiting.** Work above the limit waits in its order. It has not reserved its server and must not look like it is
+  running, so show `work.waiting` until it begins. What the user has agreed to can be outdated by then:
+  `ServerBackups.Restore` refuses a restore if the server was started or got another folder meanwhile. It checks this
+  again after the server was reserved, because reserving can wait for a slow drive.
+- **Full queue.** The work fails with `error.background.full`. This takes more than 100 waiting tasks, which users begin
+  one by one, so it does not happen in ordinary use. Work never runs on the thread that has submitted it.
+- **No deadlocks.** Work must never wait for other work in `Background`. Begin the next step in the action for the result.
+
+Exactly one action follows on the JavaFX thread:
+
+| The work | What runs |
+|---|---|
+| Succeeds | The action for the result |
+| Fails, also with an `Error`, or is refused because the queue is full | The action for the error |
+| Is canceled while it waits | The action for the cancellation. The work never begins |
+| Is canceled while it runs, or before its result has arrived | The action for the cancellation, once the work has ended |
+| Is given or ends after the [shutdown](#start-and-end-of-the-application) has begun | None, because the window closes |
+
+`Task.cancel` interrupts the thread, so use it only for work that undoes its changes then. `Task.cancelWaiting` never
+interrupts. The threads clear the interrupt status before the next work, so an interruption cannot reach it.
+
+`MainController.dispose` cancels the reading of a window that is replaced after a change of the language. What the user
+has begun goes on, and its errors are still shown.
+
+The threads are platform threads. There are only a few, and virtual threads would need the same limits. Reading files
+and compressing also keep the threads that carry virtual ones busy, so heavy work could hold up light work again.
 
 **Server sources.** Each service that provides servers has its own class, which implements `ServerSource`:
 
@@ -273,6 +477,18 @@ In tests, `FakeInstaller` imitates the installers.
 seconds. It does not limit the total time, because slow connections are valid. Interrupting the thread cancels the download, and an unfinished file is deleted.
 See [the HTTP client comparison](decisions/0001-http-transport.md) for the reasons behind this design.
 
+**What the user does with backups.** `ServerBackups` has one method for each action, and `snapshot` returns what the
+window polls as one immutable record. `BackupsController` and `DetailsController` use only this service for backups, so
+the whole workflow can be tested without a window. The service only connects the parts: `WorldBackup` reserves the server
+and coordinates saving, `Backups` works with the files, and `ServerManager` saves the schedules. `ServerRuntime` creates
+it, and the controllers find it in `UiContext`.
+
+The other controllers still work with `Server`, `ServerManager`, and the packages for files directly. Move one workflow
+at a time in the same way, without an interface for each service: the lifecycle of a server and the state that
+`MainController` and `ServerCell` poll, its settings and removal (`SettingsController`), `server.properties`
+(`PropertiesController`), mods (`ModsController`), the other details of the dashboard, and the dialogs that create,
+import, and export servers.
+
 **Backups of a running server.** `WorldBackup` turns automatic saving off, asks the server to save, and waits for its
 confirmation before it copies files. It turns saving on again even if the backup fails. If the server stops while files
 are copied, the backup is discarded.
@@ -294,17 +510,29 @@ damaged or contain anything but the current world and its dimensions. `ZipInputS
 damaged entry, so the number of extracted entries is compared with the list at the end of the archive. Files that cannot
 be deleted are returned and not thrown, because the restore was successful.
 
+See [the comparison of libraries](decisions/0002-archive-nbt-installer-libraries.md) for the reasons to read archives, NBT
+files, and installers without additional ones.
+
+**Space for a restore.** A backup can come from somebody else, inside an imported server, so the sizes in it can be wrong.
+`Backups` refuses a backup that does not fit according to its own list, and also counts what it really extracts. More
+than the list says is only extracted while the reserve that an import leaves stays free.
+
 **Deleting backups.** `Backups.delete` accepts only what `Backups.list` shows: `.zip` files and `before-restore-...`
 folders directly in the server's `backups` folder. It never follows links, including Windows junctions, which Java
 reports as directories. It refuses a folder that contains the current world. `WorldBackup.delete` reserves the server
 meanwhile. Listing measures whole folders, so it also runs through `Background`.
 
-**Automatic backups.** Every 10 seconds, `SpawnhelmApplication` lets `BackupScheduler` check in the background which
-running servers are due. The time of the last backup comes from the file names, so it survives a restart of the
-application. The name is also the mark: only names that match `auto-<date>_<time>.zip` exactly may be deleted
-automatically, so never give such a name to anything else. `AutomaticBackups` holds the settings and the last result of
-a server, which the window polls instead of opening dialogs. The settings are in `backups.json`, not in `servers.json`,
-because an older version would remove them there.
+**Automatic backups.** `BackupScheduler` checks which running servers are due, on the thread `backup-schedule`. The
+first check comes 10 seconds after `ServerRuntime` has loaded the servers, and each further one 10 seconds after the
+previous one has ended, so checks do not pile up during a long backup. The interface only reads the results, so a change
+of the language does not affect the timer. While the application is closing, no check begins. An unexpected failure,
+also an `Error`, is logged. It affects neither the other servers nor the next check.
+
+The time of the last backup comes from the file names, so it survives a restart of the application. The name is also the
+mark: only names that match `auto-<date>_<time>.zip` exactly may be deleted automatically, so never give such a name to
+anything else. `AutomaticBackups` holds the settings and the last result of a server, which the window polls instead of
+opening dialogs. The settings are in `backups.json`, not in `servers.json`, because an older version would remove them
+there.
 
 `AutomaticBackups.next` returns when the next backup is planned, and is quick enough for the interface thread. A time
 that has passed means that the backup is made as soon as the server runs. `BackupSchedule.nextAfter` calculates the set
@@ -330,9 +558,9 @@ paths lead to the same folder, and `ServerManager` is the only place that uses i
   `Server.whileStopped`, and `WorldBackup` refuse to work with them until all but one are removed from the list.
 
 Comparing reads the folders of all servers, so do it in the background. A link can change between operations, so a
-successful comparison is never cached. `MainController` calls `Server.checkFolder` in the background, then asks about the
-port and the EULA, and starts the server with `Server.startChecked` on the JavaFX thread. Launching there means that the
-application cannot exit at the same moment and leave a server running.
+successful comparison is never cached. `ServerStart` compares before it asks the user, and `Server.start` again
+right before the launch. The application cannot exit during a launch and leave a server running: the server already
+counts as active, so the exit waits for it.
 
 **Deleting a server.** `ServerFiles` deletes only names it knows, because an added server can be in a folder with other
 things. Add names there if servers begin to use new ones; anything unknown stays. Most names only count next to
@@ -346,12 +574,29 @@ meanwhile, as during a backup.
 their technical message.
 
 **Application log.** It is set up as in Spring Boot. Classes with `@Slf4j` get the field `LOG` from Lombok. SLF4J passes
-the messages to [Log4j](https://logging.apache.org/log4j/2.x/), which writes them to `latest.log` in the data
-folder and keeps one older file. `log4j2-spawnhelm.xml` contains the pattern of the lines and the files. `LogSystem`
-passes it the values of `spawnhelm.properties` as system properties, and starts it. The shutdown hook of Log4j is
-turned off in `log4j2.component.properties`, so that stopping the servers at the end is still logged. Messages of
-libraries only go to the standard error stream. Until the data folder is locked, all messages only go there, with
-`log4j2-spawnhelm-console.xml`, because another copy may be writing the files.
+the messages to [Logback](https://logback.qos.ch/). `logback.xml` contains the pattern of the lines and sends the
+messages to the standard error stream. Logback loads it by itself. When the data folder is locked, `LogSystem` adds
+`latest.log` in the log folder, with the values of `spawnhelm.properties`. Before that, another copy may be writing the
+file. `LogSystem` sets the path in Java, because Logback would replace variables such as `${name}` in its own
+configuration. Logback has no shutdown hook here, so that stopping the servers at the end is still logged. Messages of
+libraries only go to the standard error stream. If the file cannot be opened, `LogSystem` logs the error that Logback
+has collected. Do not print the status messages of Logback, because they contain the path.
+
+**Log archives.** `LogArchives` is the rolling policy of Logback's `RollingFileAppender`. It moves a full file to a name
+such as `spawnhelm-2026-01-15-1.log`, and compresses it in the background into an archive with the same name and `.gz`.
+
+- **Why not a policy of Logback.** This was checked with Logback 1.6.10. If the process ends before the archive exists,
+  `SizeAndTimeBasedRollingPolicy` can use the same number again and replace the full file on Linux. It misses archives
+  that are more than about a month older than the limit, for example after the user has chosen a shorter time. Its
+  deletions can run at the same time, although they share a calendar that is not thread-safe.
+- **Interruptions.** An archive gets its name only when it is complete, and then the full file is deleted. Nothing waits
+  for this when the process ends. The next start compresses the files that are left. After a failed start, closing the
+  log waits for the archives, because another copy can then use the folder.
+- **Limits.** They are checked at the start and after each new archive. The newest archive can be larger than
+  `logging.total-size-mb`, or it would be deleted at once.
+- **Files of the user.** Only regular files with exactly these names are compressed or deleted. A text file next to its
+  archive stays, because the user has extracted it. Files with a number after the name, such as `latest.log.1` from
+  builds between versions 1.2.1 and 1.3.0, also stay, because they could belong to the user.
 
 - **Events.** Log the main events with `info`, and failures that Spawnhelm handles with `warn`. Use `debug` for
   details that only help to find an error. The setting `logging.level` decides what is written.
@@ -360,16 +605,32 @@ libraries only go to the standard error stream. Until the data folder is locked,
   `UserException` is logged as its text key, without a stack trace.
 - **Private data.** Users attach this file to public reports. Never log passwords, console commands, server output,
   player names, IP addresses, server names, or paths. Use `ServerProfile.logName` for a server and `Backups.logName` for
-  a backup, and only names from Modrinth for mods. The names of threads are in the file too.
-  `SafeThrowableConverter` leaves out the messages of exceptions, except for a few that are known to be harmless.
+  a backup, and only names from Modrinth for mods. Nothing checks the text of a message, so check each value that you
+  add to one. The same rules apply to the standard error stream, which uses the same pattern.
+- **Threads.** The log contains only the names of threads that `logback.xml` lists, and `other` for the rest. Add the
+  name of a new thread there and to `LogSystemTest`.
+- **Messages of exceptions.** `SafeThrowableConverter` leaves them out, also those of causes and suppressed exceptions.
+  The type, the stack trace, known text keys, codes such as `HTTP 503` or `error=2`, and a list of fixed messages of the
+  system stay. Do not allow the messages of a whole type, such as `NullPointerException`, because any code can create one
+  with its own text. The window still shows the full message.
 
 **Names of the log files.** The user can change `latest.log` with `logging.file-name`. `LogFileName` accepts only names
 that work on Windows and Linux and that nothing else uses. When Spawnhelm begins to use another file in the data folder,
 add it to `AppStorage.isDataFile`, or the log could be written into it. Older files have a number after the whole name,
 such as `latest.log.1`.
 
+**Log folder.** The log files are in `logs` in the data folder. Only the installed version on Linux keeps them in
+`~/.local/state/spawnhelm/logs`, because the XDG Base Directory Specification has a place of its own for them.
+
+`LogFolder` uses the folder only if it was empty or missing, and marks it with the file `.spawnhelm-logs`. The names of
+the files cannot show whose folder it is, because Minecraft also writes `latest.log`. If something else is there, the
+log goes to `spawnhelm-logs` next to it. A link does not count as an own folder, because the lock does not protect its
+target. If neither folder can be used, `Startup` logs a warning, and the application starts without a log file.
+`LogArchives` lists only the log folder, and in it only names that it creates itself.
+
 Log files with the names from before (`spawnhelm.N.log` in version 1.2.1, and `spawnkeeper.N.log` until 1.2.0) stay
-untouched. They can still be needed to report a problem from before the update, and they do not grow any more.
+untouched. They can still be needed to report a problem from before the update, and they do not grow any more. The same
+applies to log files that a development version before 1.3.0 wrote directly to the data folder.
 
 **Export and import.** `ServerTransfer` exports a stopped server and imports it. `ServerArchive` contains the format: a
 zip file with `spawnhelm-server.json`, always first, and the folder of the server as `server/`.
@@ -399,7 +660,8 @@ survives a power failure still depends on the file system and the disk. Otherwis
 
 `SafeFiles` does not protect against two threads that read, change, and write the same file. `ServerManager` therefore
 saves the servers and the backup schedules only in synchronized methods. The settings and the properties of the servers
-in the list are only changed on the JavaFX thread.
+in the list have only one writer at a time: the settings are only saved on the JavaFX thread, and `PropertiesController`
+does not begin to save a form before the previous saving has ended.
 
 **One copy per data folder.** `AppStorage.lock` locks `spawnhelm.lock` in the data folder before any data is read or
 changed and before a log file is opened. A second copy with the same folder shows a message and exits, without changing
@@ -410,18 +672,34 @@ deleted.
   the lock and start the log before JavaFX, so that a failure of JavaFX is logged too. `SpawnhelmApplication` shows the
   reason if the data cannot be used. Tests create the application without `main`, so it takes the lock itself and
   starts no log.
-- **Release.** If the saved data cannot be read, `Startup.close` closes the log files and then releases the lock, so the
-  user can try again while the message is still open. Otherwise, the end of the process releases both, because servers
-  are still stopped and logged while Java shuts down.
+- **Release.** `Startup.close` closes the log files and then releases the lock. If the saved data cannot be read, this
+  happens at once, so the user can try again while the message is still open. Otherwise, it is the last step of the
+  [shutdown](#start-and-end-of-the-application). Do not do it earlier, because servers are still stopped and logged.
 - **Drives without locks.** Some network drives do not support locks. Refusing to start there would lock users out of
   their servers, so the application starts without this protection. It logs a warning, and the main window shows one.
   Only this case is allowed: a lock file that cannot be created is an error.
 
-**Data of Spawnkeeper.** The application was called Spawnkeeper up to version 1.2.0. `OldData` renames its data folder
-in one step, so nothing is copied and an interruption cannot leave a part of it. This happens in
-`Startup.reserve`, before the lock is taken, because the lock file is in the new folder. If it fails, the window shows
-the error, and nothing may create the new folder, not even the log: the next start would find two folders and stop. The
-file with the technical settings gets its new name only after the lock is taken.
+**Place of the data.** The installed version keeps its data in `~/.config/spawnhelm` on Linux and in
+`AppData/Local/Spawnhelm` on Windows, and creates new servers in `~/Spawnhelm`. On Windows, the application is in
+`AppData/Local/Programs/Spawnhelm`. Up to version 1.2.1, it was in the folder that now has the data; see the
+[release guide](releasing.md#good-to-know) for how the installer protects it.
+
+**Data of older versions.** Version 1.2.1 used `~/.spawnhelm`, and up to version 1.2.0, when the application was called
+Spawnkeeper, it was `~/.spawnkeeper`. `OldData` moves the files in `Startup.reserve`, after the lock is taken and before
+anything is loaded or logged. Losing the list of servers is the worst that can happen, so keep these rules:
+
+- **Order.** Copy, compare the copy, and only then delete the original. The list of servers comes last. An interruption
+  leaves the original or two equal files, and the next start continues.
+- **Errors.** If a file cannot be read, written, or deleted, the application does not start. A file that may exist counts
+  as existing. Never treat a failure as "not there", or the list would be empty.
+- **Conflicts.** Two different lists stop the start before anything has changed. Different settings do not: the current
+  ones count, the old ones stay, and the log says so. A list of Spawnkeeper is ignored if there is a newer one, as in
+  version 1.2.1.
+- **Lock.** Older versions only know the lock in their own folder, so it is held during the move.
+- **Links.** One folder or file can be a link to the other. The same file is never moved, because deleting the original
+  would delete the only one.
+
+In the portable version, only the file with the technical settings gets its new name.
 
 **Portable version.** The launcher of the portable version sets `spawnhelm.portable` to the application folder.
 `AppStorage` then saves data there instead of the home folder, and saves paths inside that folder as relative paths. The
@@ -451,8 +729,25 @@ the start of a line. `LogEvents.clean` removes color codes (ANSI) before a line 
 **Checked settings.** `PropertyRules` contains the allowed ranges for known numbers in `server.properties`. The ranges
 follow the Minecraft server's own code. `PropertiesController` checks only the settings that the user changed.
 
-**Unsaved changes.** Call `UnsavedChanges.canLeave` before an action that loads another server into the forms or closes
-them. The server in the forms is `selected()`, not the selection in the list, which changes before the user has answered.
+**Unsaved changes.** Pass an action that loads another server into the forms or closes them to `UnsavedChanges.leave`. The
+server in the forms is `selected()`, not the selection in the list, which changes before the user has answered.
+
+- **Saving can end later.** The action begins only after it has succeeded. A failure cancels the action, and the user
+  stays in the form. If the user changes something during the saving, the question appears again.
+- **One action waits at a time.** Others are refused with a message, so none runs twice or before the first one. Only an
+  exit offers to end without waiting, because a drive may never answer. The saving then continues until the shutdown
+  interrupts it, which leaves the old or the new file, but never a part of it.
+- **Other actions.** Starting, restarting, and deleting a server do not need the form, but must not overtake its saving.
+  They use `UnsavedChanges.afterSaving`.
+
+**Form for `server.properties`.** `PropertiesController` reads and saves the file through `PropertiesIO` as light work.
+
+- **Reading.** Only one reading runs at a time. Showing another server or replacing the window cancels it, so a late
+  result changes nothing. The file never replaces what the user has typed meanwhile. The dashboard gets the values too,
+  and shows no limit of players until they are known.
+- **Saving.** While changes are being saved, the form already counts them as its original values. Everything that the user
+  types then is a new change. If saving fails, the changes become unsaved again.
+- **Tests.** `PropertiesGate` blocks one reading or saving, or lets it fail.
 
 **List of servers.** `MainController.showServers` switches between the full list and the narrow bar. It sets the
 pseudo-class `collapsed` of the sidebar, which decides the widths in `style.css`, and `ServerCell` shows its other
@@ -586,8 +881,10 @@ required dependencies to the user's selection, and `ModCopy` copies the files. E
   contain a single version. The Minecraft version of NeoForge follows from its
   [version number](https://docs.neoforged.net/docs/gettingstarted/versioning), except for snapshots.
   `NeoForgeVersion` contains this rule.
-- `ModCopy` runs inside `Server.whileStopped`, which reserves the server as during a restore. Use it for any other change
-  to the files of a stopped server.
+- `ModCopy` runs inside `Server.whileStopped`, which reserves the server as during a restore. Use `whileStopped` for any
+  other change to the files of a stopped server.
+- `ModCopy` is in the package `server`, so that other packages can only copy mods with this reservation. Copying into the
+  folder of a new server needs none, and only `ClientImport` in the same package can use it.
 - `ModCopy` gives the files their final names only after all of them are copied, and removes them again if something
   fails. It never replaces a file.
 

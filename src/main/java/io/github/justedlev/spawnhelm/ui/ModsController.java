@@ -35,7 +35,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Future;
-import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
@@ -52,7 +51,6 @@ public class ModsController {
     private Future<?> work;
     private boolean idle = true;
     private boolean changing;
-    private Runnable onCancel;
     private File lastClientFolder;
 
     @FXML
@@ -136,6 +134,9 @@ public class ModsController {
     }
 
     void refreshState() {
+        if (server == null) {
+            return;
+        }
         boolean active = server.process().state().isActive();
         boolean blocked = !idle || overview == null || active || server.isBusy();
         // Without the catalog, an installed mod could be added a second time.
@@ -164,7 +165,10 @@ public class ModsController {
         loaded = true;
         overview = null;
         run(
-                "catalog.loading", () -> context.mods().load(target), this::showOverview, error -> {
+                "catalog.loading",
+                () -> context.mods().load(target),
+                this::showOverview,
+                error -> {
                     modList.getItems().clear();
                     ((Label) modList.getPlaceholder()).setText("");
                     showNotice(texts.describe(error));
@@ -198,16 +202,21 @@ public class ModsController {
 
     private void plan(Callable<InstallPlan> planning) {
         run(
-                "catalog.checking", planning, plan -> {
+                "catalog.checking",
+                planning,
+                plan -> {
                     // The window keeps updating behind the dialog, so the user could select another server only before it.
                     Server target = server;
                     if (context.dialogs().confirm(
-                            texts.get("catalog.confirm.title"), new InstallPlanPane(texts, plan),
-                            texts.get("catalog.confirm.action"), new SimpleBooleanProperty(false)
+                            texts.get("catalog.confirm.title"),
+                            new InstallPlanPane(texts, plan),
+                            texts.get("catalog.confirm.action"),
+                            new SimpleBooleanProperty(false)
                     )) {
                         change("catalog.installing", () -> context.mods().apply(target, plan, this::showProgress));
                     }
-                }, context.dialogs()::error
+                },
+                context.dialogs()::error
         );
     }
 
@@ -221,7 +230,9 @@ public class ModsController {
     @FXML
     void sync() {
         run(
-                "catalog.sync.searching", ClientFolder::suggestions, found -> {
+                "catalog.sync.searching",
+                ClientFolder::suggestions,
+                found -> {
                     if (found.isEmpty()) {
                         chooseClient();
                         return;
@@ -237,16 +248,35 @@ public class ModsController {
                     other.setOnAction(event -> chooseClient());
                     menu.getItems().addAll(new SeparatorMenuItem(), other);
                     menu.show(syncButton, Side.BOTTOM, 0, 4);
-                }, error -> chooseClient()
+                },
+                error -> chooseClient()
         );
     }
 
     private void chooseClient() {
+        if (lastClientFolder == null) {
+            chooseClient(null);
+            return;
+        }
+        Server target = server;
+        InitialFolder.find(
+                context,
+                lastClientFolder.toPath(),
+                folder -> {
+                    if (server == target) {
+                        chooseClient(folder);
+                    }
+                }
+        );
+    }
+
+    /**
+     * @param folder where the dialog opens, or null
+     */
+    private void chooseClient(File folder) {
         DirectoryChooser chooser = new DirectoryChooser();
         chooser.setTitle(texts.get("catalog.sync.choose"));
-        if (lastClientFolder != null && lastClientFolder.isDirectory()) {
-            chooser.setInitialDirectory(lastClientFolder);
-        }
+        chooser.setInitialDirectory(folder);
         File chosen = chooser.showDialog(context.dialogs().owner());
         if (chosen != null) {
             lastClientFolder = chosen;
@@ -258,21 +288,27 @@ public class ModsController {
         Server target = server;
         ClientSync service = context.mods().clientSync();
         run(
-                "catalog.sync.checking", () -> service.plan(target, folder), plan -> {
+                "catalog.sync.checking",
+                () -> service.plan(target, folder),
+                plan -> {
                     SyncPlanPane pane = new SyncPlanPane(texts, plan);
                     if (context.dialogs().confirm(
-                            texts.get("catalog.sync.title"), pane, texts.get("catalog.sync.action"),
+                            texts.get("catalog.sync.title"),
+                            pane,
+                            texts.get("catalog.sync.action"),
                             pane.emptyProperty()
                     )) {
                         List<ClientSync.Item> chosen = pane.chosen();
                         change(
-                                "catalog.sync.running", () -> service.apply(target, plan, chosen, this::showProgress),
+                                "catalog.sync.running",
+                                () -> service.apply(target, plan, chosen, this::showProgress),
                                 kept -> context.dialogs().info(
                                         kept.map(moved -> texts.get("catalog.sync.done.replaced", chosen.size(), moved))
                                                 .orElseGet(() -> texts.get("catalog.sync.done", chosen.size())))
                         );
                     }
-                }, context.dialogs()::error
+                },
+                context.dialogs()::error
         );
     }
 
@@ -282,7 +318,9 @@ public class ModsController {
         String file = mod.entry().fileName();
         String message = dependents.isEmpty() ? texts.get("catalog.remove.confirm", mod.title(), file)
                 : texts.get(
-                "catalog.remove.needed", mod.title(), file,
+                "catalog.remove.needed",
+                mod.title(),
+                file,
                 dependents.stream().map(InstalledMod::title).distinct().collect(Collectors.joining(", "))
         );
         if (context.dialogs().confirm(message, texts.get("catalog.remove"))) {
@@ -299,87 +337,87 @@ public class ModsController {
      */
     private void change(String messageKey, Change change) {
         change(
-                messageKey, () -> {
+                messageKey,
+                () -> {
                     change.run();
                     return null;
-                }, result -> {
+                },
+                result -> {
                 }
         );
     }
 
-    private <T> void change(String messageKey, Callable<T> change, Consumer<T> onSuccess) {
+    <T> void change(String messageKey, Callable<T> change, Consumer<T> onSuccess) {
         Server target = server;
-        boolean[] cancelled = new boolean[1];
-        onCancel = () -> cancelled[0] = true;
-        start(
-                messageKey, change, (result, current) -> {
-                    changed(target, current);
-                    onSuccess.accept(result);
-                }, (error, current) -> {
-                    changed(target, current);
-                    if (!cancelled[0]) {
-                        context.dialogs().error(error);
-                    }
-                }
-        );
+        begin(messageKey);
         changing = true;
-    }
-
-    private void changed(Server target, boolean current) {
-        // After a cancellation, or if another server was shown meanwhile, the task is not the current one.
-        if (current || server == target && idle && loaded) {
-            reload();
-        }
-    }
-
-    /**
-     * Runs a task that only reads. Its result is ignored after a cancellation.
-     */
-    private <T> void run(String messageKey, Callable<T> task, Consumer<T> onSuccess, Consumer<Throwable> onError) {
-        start(
-                messageKey, task, (result, current) -> {
-                    if (current) {
-                        onSuccess.accept(result);
-                    }
-                }, (error, current) -> {
-                    if (current) {
-                        onError.accept(error);
-                    }
-                }
-        );
-    }
-
-    private <T> void start(
-            String messageKey, Callable<T> task, BiConsumer<T, Boolean> onSuccess,
-            BiConsumer<Throwable, Boolean> onError
-    ) {
-        idle = false;
-        status.setText(texts.get(messageKey));
-        progress.setProgress(MFXProgressBar.INDETERMINATE_PROGRESS);
-        progressRow.setVisible(true);
         Future<?>[] started = new Future<?>[1];
-        started[0] = context.background().run(
-                task, result -> end(started[0], result, onSuccess),
-                error -> end(started[0], error, onError)
+        started[0] = context.background().runHeavy(
+                change,
+                waiting -> {
+                    // It has to wait before it is the current one, and can begin after another server was shown.
+                    if (waiting || work == started[0]) {
+                        status.setText(texts.get(waiting ? "work.waiting" : messageKey));
+                    }
+                },
+                result -> {
+                    changed(target, started[0]);
+                    onSuccess.accept(result);
+                },
+                error -> {
+                    changed(target, started[0]);
+                    context.dialogs().error(error);
+                },
+                () -> changed(target, started[0])
         );
         work = started[0];
         refreshState();
     }
 
-    private <T> void end(Future<?> ended, T result, BiConsumer<T, Boolean> handler) {
+    private void changed(Server target, Future<?> ended) {
         boolean current = work == ended;
         if (current) {
             finish();
         }
-        handler.accept(result, current);
+        // After a cancellation, or if another server was shown meanwhile, the task is not the current one.
+        if (current || server == target && idle && loaded) {
+            reload();
+        }
         refreshState();
+    }
+
+    /**
+     * Runs a task that only reads. Nothing follows after a cancellation.
+     */
+    private <T> void run(String messageKey, Callable<T> task, Consumer<T> onSuccess, Consumer<Throwable> onError) {
+        begin(messageKey);
+        work = context.background().run(
+                task,
+                result -> {
+                    finish();
+                    onSuccess.accept(result);
+                    refreshState();
+                },
+                error -> {
+                    finish();
+                    onError.accept(error);
+                    refreshState();
+                }
+        );
+        refreshState();
+    }
+
+    private void begin(String messageKey) {
+        idle = false;
+        status.setText(texts.get(messageKey));
+        progress.setProgress(MFXProgressBar.INDETERMINATE_PROGRESS);
+        progressRow.setVisible(true);
     }
 
     private void finish() {
         work = null;
         idle = true;
         changing = false;
-        onCancel = null;
         status.setText("");
         progressRow.setVisible(false);
     }
@@ -388,15 +426,24 @@ public class ModsController {
     void cancel() {
         if (work != null) {
             work.cancel(true);
-            if (onCancel != null) {
-                onCancel.run();
-            }
             finish();
             loaded = overview != null;
             if (!loaded) {
                 showNotice(texts.get("catalog.cancelled"));
             }
         }
+    }
+
+    /**
+     * Stops reading, and ignores this view from now on. Mods that are being changed go on, and their errors are still
+     * shown.
+     */
+    void dispose() {
+        if (!changing) {
+            cancel();
+        }
+        finish();
+        server = null;
     }
 
     private void showNotice(String text) {

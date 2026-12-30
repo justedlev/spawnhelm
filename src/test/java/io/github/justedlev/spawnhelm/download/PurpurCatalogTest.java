@@ -38,7 +38,8 @@ class PurpurCatalogTest {
         service = new FakeService();
         catalog = new PurpurCatalog(
                 service.uri(),
-                new VersionCatalog(service.uri().resolve("manifest"), Duration.ofSeconds(30)), Duration.ofSeconds(30)
+                new VersionCatalog(service.uri().resolve("manifest"), Duration.ofSeconds(30)),
+                Duration.ofSeconds(30)
         );
         service.serve("/manifest", "{'versions':[{'id':'2.0','type':'release','url':'B/minecraft'}]}");
         service.serve("/minecraft", "{'javaVersion':{'majorVersion':21}}");
@@ -108,8 +109,11 @@ class PurpurCatalogTest {
     @Test
     void acceptsUnknownJavaVersion() throws Exception {
         assertEquals(
-                0, catalog.download(
-                        version("3.0"), directory, value -> {
+                0,
+                catalog.download(
+                        version("3.0"),
+                        directory,
+                        value -> {
                         }
                 ).javaVersion()
         );
@@ -120,10 +124,13 @@ class PurpurCatalogTest {
         service.serve(VERSIONS + "/2.0/latest", build("SUCCESS", "00"));
         Version version = version("2.0");
         assertEquals(
-                "error.download.checksum", assertThrows(
+                "error.download.checksum",
+                assertThrows(
                         UserException.class,
                         () -> catalog.download(
-                                version, directory, value -> {
+                                version,
+                                directory,
+                                value -> {
                                 }
                         )
                 ).key()
@@ -136,8 +143,11 @@ class PurpurCatalogTest {
         service.serve(VERSIONS + "/2.0/latest", "{'build':'7','result':'SUCCESS','md5':null}");
         Version version = version("2.0");
         assertTrue(assertThrows(
-                IOException.class, () -> catalog.download(
-                        version, directory, value -> {
+                IOException.class,
+                () -> catalog.download(
+                        version,
+                        directory,
+                        value -> {
                         }
                 )
         )
@@ -152,10 +162,13 @@ class PurpurCatalogTest {
     void reportsVersionWithoutSuccessfulBuild() throws Exception {
         Version missing = version("1.9");
         assertEquals(
-                "error.download.no-build", assertThrows(
+                "error.download.no-build",
+                assertThrows(
                         UserException.class,
                         () -> catalog.download(
-                                missing, directory, value -> {
+                                missing,
+                                directory,
+                                value -> {
                                 }
                         )
                 ).key()
@@ -163,10 +176,13 @@ class PurpurCatalogTest {
         service.serve(VERSIONS + "/1.10/latest", build("FAILURE", ""));
         Version failed = version("1.10");
         assertEquals(
-                "error.download.no-build", assertThrows(
+                "error.download.no-build",
+                assertThrows(
                         UserException.class,
                         () -> catalog.download(
-                                failed, directory, value -> {
+                                failed,
+                                directory,
+                                value -> {
                                 }
                         )
                 ).key()

@@ -43,7 +43,8 @@ class ReleaseCheckTest {
         address = URI.create("http://" + http.getAddress().getAddress().getHostAddress() + ":"
                 + http.getAddress().getPort() + "/releases");
         http.createContext(
-                "/releases", exchange -> {
+                "/releases",
+                exchange -> {
                     requests.incrementAndGet();
                     received = exchange.getRequestHeaders();
                     byte[] body = answer.replace('\'', '"').getBytes(StandardCharsets.UTF_8);
@@ -157,9 +158,15 @@ class ReleaseCheckTest {
         // The rest belongs to the connection itself.
         assertTrue(
                 List.of(
-                        "Accept", "User-agent", "Host", "Connection", "Content-length", "Upgrade",
+                        "Accept",
+                        "User-agent",
+                        "Host",
+                        "Connection",
+                        "Content-length",
+                        "Upgrade",
                         "Http2-settings"
-                ).containsAll(received.keySet()), () -> received.keySet().toString()
+                ).containsAll(received.keySet()),
+                () -> received.keySet().toString()
         );
     }
 }

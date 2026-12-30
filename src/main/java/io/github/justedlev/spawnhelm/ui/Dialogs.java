@@ -23,6 +23,7 @@ public final class Dialogs {
     private final Window owner;
     private final Texts texts;
     private final Themes themes;
+    @Getter
     private boolean showingError;
 
     public void error(String message) {
@@ -32,10 +33,6 @@ public final class Dialogs {
         } finally {
             showingError = false;
         }
-    }
-
-    public boolean isShowingError() {
-        return showingError;
     }
 
     public void error(Throwable error) {
@@ -145,8 +142,7 @@ public final class Dialogs {
     void style(Dialog<?> dialog) {
         dialog.initOwner(owner);
         TitleBars.extend(dialog);
-        dialog.getDialogPane().getStylesheets().add(
-                Dialogs.class.getResource("/gui/style.css").toExternalForm());
+        dialog.getDialogPane().getStylesheets().add(Dialogs.class.getResource("/gui/style.css").toExternalForm());
         themes.apply((Stage) dialog.getDialogPane().getScene().getWindow());
         dialog.getDialogPane().setMinHeight(Region.USE_PREF_SIZE);
     }

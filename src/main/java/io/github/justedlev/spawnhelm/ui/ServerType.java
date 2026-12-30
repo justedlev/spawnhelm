@@ -27,13 +27,13 @@ enum ServerType {
     ServerSource source(UiContext context) {
         return switch (this) {
             case VANILLA -> context.catalog();
-            case PAPER -> new PaperCatalog(PaperCatalog.Project.PAPER, context.configuration());
-            case FOLIA -> new PaperCatalog(PaperCatalog.Project.FOLIA, context.configuration());
-            case PURPUR -> new PurpurCatalog(context.configuration(), context.catalog());
-            case FABRIC -> new FabricCatalog(context.configuration(), context.catalog());
-            case QUILT -> new QuiltCatalog(context.configuration(), context.catalog());
-            case FORGE -> new ForgeCatalog(context.configuration(), context.catalog());
-            case NEOFORGE -> new NeoForgeCatalog(context.configuration(), context.catalog());
+            case PAPER -> new PaperCatalog(PaperCatalog.Project.PAPER, context.downloads());
+            case FOLIA -> new PaperCatalog(PaperCatalog.Project.FOLIA, context.downloads());
+            case PURPUR -> new PurpurCatalog(context.downloads(), context.catalog());
+            case FABRIC -> new FabricCatalog(context.downloads(), context.catalog());
+            case QUILT -> new QuiltCatalog(context.downloads(), context.catalog());
+            case FORGE -> new ForgeCatalog(context.downloads(), context.catalog());
+            case NEOFORGE -> new NeoForgeCatalog(context.downloads(), context.catalog());
         };
     }
 }

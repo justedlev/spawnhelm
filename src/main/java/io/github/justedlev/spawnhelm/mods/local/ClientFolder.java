@@ -39,8 +39,10 @@ public final class ClientFolder {
      * Folders of launchers that have one folder for each instance of the game.
      */
     private static final List<String> INSTANCES = List.of(
-            "PrismLauncher/instances", "multimc/instances",
-            "ModrinthApp/profiles", "com.modrinth.theseus/profiles"
+            "PrismLauncher/instances",
+            "multimc/instances",
+            "ModrinthApp/profiles",
+            "com.modrinth.theseus/profiles"
     );
 
     private static final int MAX_LOG_SIZE = 256 * 1024;
@@ -81,7 +83,8 @@ public final class ClientFolder {
      */
     private static Stream<Path> clients(Path home, Map<String, String> environment) {
         List<Path> data = Stream.of(
-                        folder(environment.get("APPDATA")), folder(environment.get("XDG_DATA_HOME")),
+                        folder(environment.get("APPDATA")),
+                        folder(environment.get("XDG_DATA_HOME")),
                         Optional.of(home.resolve(".local/share")),
                         Optional.of(home.resolve(".var/app/org.prismlauncher.PrismLauncher/data"))
                 )

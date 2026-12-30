@@ -9,7 +9,6 @@ import javafx.stage.FileChooser;
 
 import java.io.File;
 import java.io.InterruptedIOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -31,7 +30,8 @@ final class ExportDialog extends TransferDialog<Path> {
 
     ExportDialog(UiContext context, Server server) {
         super(
-                context, context.texts().get("export.title", server.profile().name()),
+                context,
+                context.texts().get("export.title", server.profile().name()),
                 context.texts().get("export.button")
         );
         this.server = server;
@@ -45,7 +45,10 @@ final class ExportDialog extends TransferDialog<Path> {
         }
         setDetails(
                 InstallPlanPane.wrapped(texts.get("export.text", server.profile().directory()), "label"),
-                backups, logs, size, InstallPlanPane.wrapped(texts.get("export.private"), "notice")
+                backups,
+                logs,
+                size,
+                InstallPlanPane.wrapped(texts.get("export.private"), "notice")
         );
         setOnHidden(event -> measured = null);
         measure();
@@ -62,12 +65,15 @@ final class ExportDialog extends TransferDialog<Path> {
         Path folder = server.profile().directoryPath();
         context.background().run(
                 () -> ServerArchive.measure(
-                        folder, parts, share -> {
+                        folder,
+                        parts,
+                        share -> {
                             if (measured != parts) {
                                 throw new InterruptedIOException("Another choice is measured");
                             }
                         }
-                ), bytes -> show(parts, texts.get("export.size", new UsageTexts(texts).size(OptionalLong.of(bytes)))),
+                ),
+                bytes -> show(parts, texts.get("export.size", new UsageTexts(texts).size(OptionalLong.of(bytes)))),
                 error -> {
                     if (measured == parts) {
                         show(parts, texts.describe(error));
@@ -90,14 +96,18 @@ final class ExportDialog extends TransferDialog<Path> {
         chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(texts.get("filter.server"), "*.zip"));
         String name = ServerFolder.fileName(server.profile().name());
         chooser.setInitialFileName((name.isEmpty() ? "server" : name) + ".zip");
-        chooser.setInitialDirectory(Optional.of(context.serversDirectory())
-                .filter(Files::isDirectory)
-                .map(Path::toFile)
-                .orElse(null));
-        File file = chooser.showSaveDialog(getDialogPane().getScene().getWindow());
-        if (file != null) {
-            exportTo(file.toPath());
-        }
+        InitialFolder.find(
+                context,
+                context.serversDirectory(),
+                folder -> {
+                    if (!isShowing()) {
+                        return;
+                    }
+                    chooser.setInitialDirectory(folder);
+                    Optional.ofNullable(chooser.showSaveDialog(getDialogPane().getScene().getWindow()))
+                            .ifPresent(file -> exportTo(file.toPath()));
+                }
+        );
     }
 
     void exportTo(Path file) {

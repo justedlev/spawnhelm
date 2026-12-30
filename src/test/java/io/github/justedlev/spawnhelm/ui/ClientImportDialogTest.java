@@ -5,12 +5,14 @@ import io.github.justedlev.spawnhelm.download.FakeInstaller;
 import io.github.justedlev.spawnhelm.download.FakeInstaller.Behavior;
 import io.github.justedlev.spawnhelm.download.FakeService;
 import io.github.justedlev.spawnhelm.download.ServerSource.Version;
+import io.github.justedlev.spawnhelm.download.DownloadSettings;
 import io.github.justedlev.spawnhelm.download.VersionCatalog;
 import io.github.justedlev.spawnhelm.files.AppStorage;
 import io.github.justedlev.spawnhelm.files.PropertiesFile;
 import io.github.justedlev.spawnhelm.model.Theme;
 import io.github.justedlev.spawnhelm.mods.local.TestMods;
 import io.github.justedlev.spawnhelm.server.ServerManager;
+import io.github.justedlev.spawnhelm.server.Workers;
 import io.github.justedlev.spawnhelm.worlds.TestWorlds;
 import io.github.palexdev.materialfx.controls.MFXTextField;
 import io.github.palexdev.materialfx.controls.MFXToggleButton;
@@ -65,17 +67,19 @@ class ClientImportDialogTest {
     @BeforeEach
     void setUp() throws Exception {
         client = Files.createDirectory(temporary.resolve("My client"));
-        manager = new ServerManager(AppStorage.inHome(temporary.resolve("home")), Configuration.defaults());
+        manager = new ServerManager(AppStorage.inHome(temporary.resolve("home")), Configuration.defaults().servers());
         service = new FakeService();
         service.serve(
-                "/manifest", "{'versions':[{'id':'1.21.4','type':'release','url':'B/minecraft'},"
+                "/manifest",
+                "{'versions':[{'id':'1.21.4','type':'release','url':'B/minecraft'},"
                         + "{'id':'24w45a','type':'snapshot','url':'B/minecraft'},"
                         + "{'id':'1.21.1','type':'release','url':'B/minecraft'},"
                         + "{'id':'1.20.1','type':'release','url':'B/minecraft'}]}"
         );
         byte[] server = "minecraft content".getBytes(StandardCharsets.UTF_8);
         service.serve(
-                "/minecraft", "{'javaVersion':{'majorVersion':21},'downloads':{'server':{'url':'B/server.jar','sha1':'"
+                "/minecraft",
+                "{'javaVersion':{'majorVersion':21},'downloads':{'server':{'url':'B/server.jar','sha1':'"
                         + hash("SHA-1", server) + "'}}}"
         );
         service.serve("/server.jar", server);
@@ -88,11 +92,13 @@ class ClientImportDialogTest {
     private void serveQuilt(Behavior behavior) throws Exception {
         byte[] installer = FakeInstaller.jar(behavior, FakeInstaller.QUILT);
         service.serve(
-                "/v3/versions/game", "[{'version':'1.21.4','stable':true},{'version':'1.21.1','stable':true},"
+                "/v3/versions/game",
+                "[{'version':'1.21.4','stable':true},{'version':'1.21.1','stable':true},"
                         + "{'version':'1.20.1','stable':true}]"
         );
         service.serve(
-                "/v3/versions/installer", "[{'version':'0.15.1','url':'B/quilt.jar','hashes':{'sha256':'"
+                "/v3/versions/installer",
+                "[{'version':'0.15.1','url':'B/quilt.jar','hashes':{'sha256':'"
                         + hash("SHA-256", installer) + "'}}]"
         );
         service.serve("/quilt.jar", installer);
@@ -118,28 +124,58 @@ class ClientImportDialogTest {
 
     private void open(Texts texts) throws Exception {
         Configuration defaults = Configuration.defaults();
-        Configuration configuration = new Configuration(
-                service.uri().resolve("manifest"), service.uri(),
-                service.uri(), service.uri(), service.uri(), service.uri(), service.uri().resolve("promotions"),
-                service.uri(), service.uri(), service.uri(), Duration.ofSeconds(30), defaults.releaseCheckTimeout(),
-                defaults.saveTimeout(), defaults.backupRetryDelay(), defaults.automaticRestarts(),
-                defaults.stableUptime(), defaults.consoleLines(), defaults.usageInterval(), defaults.folderTimeout(),
-                defaults.logFileName(), defaults.logFileSize(), defaults.logFiles(), defaults.logLevel()
+        DownloadSettings downloads = new DownloadSettings(
+                service.uri().resolve("manifest"),
+                service.uri(),
+                service.uri(),
+                service.uri(),
+                service.uri(),
+                service.uri(),
+                service.uri().resolve("promotions"),
+                service.uri(),
+                service.uri(),
+                service.uri(),
+                Duration.ofSeconds(30),
+                defaults.downloads().releaseCheckTimeout()
         );
         TestWindow.onInterface(() -> {
             Themes themes = new Themes(
-                    Theme.DARK, new SimpleObjectProperty<>(ColorScheme.DARK), theme -> {
-            }
+                    Theme.DARK,
+                    new SimpleObjectProperty<>(ColorScheme.DARK),
+                    theme -> {
+                    }
             );
             dialog = new ClientImportDialog(new UiContext(
-                    configuration, manager, temporary.resolve("servers"), new VersionCatalog(configuration), null,
-                    new Background(), texts, new Dialogs(null, texts, themes), address -> {
-            }, language -> {
-            }, Map.of(), shortcuts -> {
-            }, true, wrap -> {
-            }, true, show -> {
-            }, true, show -> {
-            }, themes, null, false
+                    downloads,
+                    defaults.servers(),
+                    defaults.folderTimeout(),
+                    manager,
+                    null,
+                    temporary.resolve("servers"),
+                    new VersionCatalog(downloads),
+                    null,
+                    new Background(new Workers()),
+                    texts,
+                    new Dialogs(null, texts, themes),
+                    address -> {
+                    },
+                    language -> {
+                    },
+                    Map.of(),
+                    shortcuts -> {
+                    },
+                    true,
+                    wrap -> {
+                    },
+                    true,
+                    show -> {
+                    },
+                    true,
+                    show -> {
+                    },
+                    themes,
+                    null,
+                    false
             ));
             dialog.show();
             dialog.useClient(client);
@@ -168,14 +204,17 @@ class ClientImportDialogTest {
 
     private void awaitVersion(String id) throws Exception {
         TestWindow.awaitTrue(
-                "The version is not " + id, () -> find("clientVersion", ComboBox.class).getValue()
+                "The version is not " + id,
+                () -> find("clientVersion", ComboBox.class).getValue()
                         instanceof Version version && version.id().equals(id)
         );
     }
 
     private void awaitStatus(String text) throws Exception {
         TestWindow.awaitTrue(
-                "The status is not " + text, () -> find("transferStatus", Label.class).getText().equals(text));
+                "The status is not " + text,
+                () -> find("transferStatus", Label.class).getText().equals(text)
+        );
     }
 
     private List<String> versions() throws Exception {
@@ -296,7 +335,8 @@ class ClientImportDialogTest {
                 List.of(
                         texts.get("mods.missing", "nowhere (both mod)"),
                         texts.get("mods.warning.version.different", "1.21.1", "1.21.4")
-                ), notices()
+                ),
+                notices()
         );
         TestWindow.onInterface(() -> {
             find("clientMods", MFXToggleButton.class).setSelected(false);

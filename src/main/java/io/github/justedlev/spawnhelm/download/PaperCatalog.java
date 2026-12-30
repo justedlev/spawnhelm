@@ -3,8 +3,8 @@ package io.github.justedlev.spawnhelm.download;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import io.github.justedlev.spawnhelm.Configuration;
 import io.github.justedlev.spawnhelm.UserException;
+import lombok.RequiredArgsConstructor;
 
 import java.io.IOException;
 import java.net.URI;
@@ -42,24 +42,20 @@ public final class PaperCatalog implements ServerSource {
     /**
      * A project of PaperMC that provides servers.
      */
+    @RequiredArgsConstructor
     public enum Project {
         PAPER("paper", "Paper"), FOLIA("folia", "Folia");
 
         private final String key;
         private final String title;
-
-        Project(String key, String title) {
-            this.key = key;
-            this.title = title;
-        }
     }
 
     private final Project project;
     private final URI service;
     private final Downloader downloader;
 
-    public PaperCatalog(Project project, Configuration configuration) {
-        this(project, configuration.paper(), configuration.stallTimeout());
+    public PaperCatalog(Project project, DownloadSettings settings) {
+        this(project, settings.paper(), settings.stallTimeout());
     }
 
     PaperCatalog(Project project, URI service, Duration stallTimeout) {
@@ -95,8 +91,12 @@ public final class PaperCatalog implements ServerSource {
         }
         String id = node.path("key").asText();
         return Optional.of(new Version(
-                id, !stable.isMissingNode(), service.resolve(
-                "v3/projects/" + project.key + "/versions/" + Downloader.encode(id) + "/builds/" + build.asInt())
+                id,
+                !stable.isMissingNode(),
+                service.resolve(
+                        "v3/projects/" + project.key + "/versions/" + Downloader.encode(id)
+                                + "/builds/" + build.asInt()
+                )
         ));
     }
 
@@ -110,8 +110,11 @@ public final class PaperCatalog implements ServerSource {
             throw new IOException(project.title + ": no server in " + version.details());
         }
         Path jar = downloader.server(
-                URI.create(server.path("url").asText()), directory, server.path("size").asLong(),
-                Downloader.checksum("SHA-256", server.at("/checksums/sha256").asText()), progress
+                URI.create(server.path("url").asText()),
+                directory,
+                server.path("size").asLong(),
+                Downloader.checksum("SHA-256", server.at("/checksums/sha256").asText()),
+                progress
         );
         return new Download(jar, javaVersion);
     }
