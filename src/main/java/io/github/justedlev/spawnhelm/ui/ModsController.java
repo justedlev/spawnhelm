@@ -366,7 +366,7 @@ public class ModsController {
                 },
                 error -> {
                     changed(target, started[0]);
-                    context.dialogs().error(error);
+                    context.dialogs().error(target, error);
                 },
                 () -> changed(target, started[0])
         );

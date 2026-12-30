@@ -4,16 +4,22 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.justedlev.spawnhelm.Configuration;
 import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
+import io.github.justedlev.spawnhelm.server.LogScope;
 import io.github.justedlev.spawnhelm.ui.Texts;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.RandomAccessFile;
@@ -43,6 +49,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class LogSystemTest {
 
@@ -171,6 +178,105 @@ class LogSystemTest {
                 lines.getFirst().endsWith(": first\\nsecond\\r\\n2026-01-01T00:00:00.000Z  INFO forged[31m"),
                 lines.getFirst()
         );
+    }
+
+    private static ServerProfile server() {
+        String id = "3f2a9c1e-0000-4000-8000-000000000000";
+        return new ServerProfile(id, MARKER, MARKER, "server.jar", 512, 512, "", "", "", false, false, false);
+    }
+
+    @Test
+    void namesServerBeforeMessage() throws IOException {
+        start("");
+        try (var _ = LogScope.of(server()); var _ = MDC.putCloseable("other", MARKER)) {
+            LOG.info("ready, {}", "$1");
+        }
+        LOG.info("Ready");
+        List<String> lines = log().lines().toList();
+        String logger = " i.g.j.s.f.LogSystemTest" + " ".repeat(18);
+        assertTrue(lines.get(0).endsWith(logger + ": Server 3f2a9c1e: ready, $1"), lines.get(0));
+        assertTrue(lines.get(1).endsWith(logger + ": Ready"), lines.get(1));
+        assertFalse(log().contains(MARKER), log());
+    }
+
+    /**
+     * Only {@link LogScope} should set it, but any code can.
+     */
+    @Test
+    void keepsContextInOneLine() throws IOException {
+        start("");
+        try (var _ = MDC.putCloseable("server", "a\r\nb\u001b[31m")) {
+            LOG.info("first");
+        }
+        assertEquals(1, log().lines().count(), log());
+        assertTrue(log().stripTrailing().endsWith(": a\\r\\nb[31m: first"), log());
+    }
+
+    /**
+     * The program {@code script} gives the process a terminal. Only its error stream counts, because the log uses it.
+     */
+    @EnabledOnOs(OS.LINUX)
+    @ParameterizedTest
+    @CsvSource({
+            "TERM=xterm, '', true",
+            "TERM=xterm NO_COLOR=, '', true",
+            "TERM=xterm, > output.txt, true",
+            "TERM=xterm NO_COLOR=1, '', false",
+            "TERM=dumb, '', false",
+            "-u TERM, '', false",
+            "TERM=xterm, 2> errors.txt, false",
+            "TERM=xterm, 2>&1 | cat, false"
+    })
+    void usesColorsOnlyInTerminal(String environment, String redirection, boolean colors) throws Exception {
+        assumeTrue(Files.isExecutable(Path.of("/usr/bin/script")), "The program script is not installed");
+        String command = "env -u NO_COLOR " + environment + " \"$JAVA\" -Xmx128m -cp \"$CLASSES\" '"
+                + ConsoleProcess.class.getName() + "' data " + redirection;
+        ProcessBuilder builder = new ProcessBuilder("/usr/bin/script", "-qec", command, "/dev/null")
+                .directory(directory.toFile())
+                .redirectErrorStream(true)
+                .redirectInput(new File("/dev/null"));
+        builder.environment().put("SHELL", "/bin/sh");
+        builder.environment().put("JAVA", LocalSystem.defaultJava());
+        builder.environment().put("CLASSES", System.getProperty("java.class.path"));
+        Process process = builder.start();
+        String console;
+        try (InputStream input = process.getInputStream()) {
+            console = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+        } finally {
+            process.destroyForcibly().waitFor();
+        }
+        Path errors = directory.resolve("errors.txt");
+        if (Files.exists(errors)) {
+            console += Files.readString(errors);
+        }
+
+        assertTrue(console.contains(": before"), console);
+        assertEquals(colors, console.contains("\u001b"), console);
+        String colored = "\u001b\\[34m INFO\u001b\\[0;39m \\d+ --- \\[           main] "
+                + "\u001b\\[36mi\\.g\\.j\\.s\\.f\\.LogSystemTest {17}\u001b\\[0;39m : Server 3f2a9c1e: after\\[31m";
+        assertEquals(colors, Pattern.compile("(?m)^" + START + colored + "\r?$").matcher(console).find(), console);
+        // The file has the same line without the colors.
+        String log = Files.readString(directory.resolve("data/latest.log"));
+        assertFalse(log.contains("\u001b"), log);
+        assertEquals(
+                log.lines().toList(),
+                console.replaceAll("\u001b\\[[\\d;]*m", "").lines().filter(line -> line.contains(": after")).toList()
+        );
+    }
+
+    /**
+     * Logs like the application: first only to the console, and then also to the file.
+     */
+    static final class ConsoleProcess {
+
+        public static void main(String[] arguments) {
+            LogSystem.startConsole();
+            LOG.info("before");
+            LogSystem.start(Path.of(arguments[0]).toAbsolutePath(), Configuration.defaults().logging());
+            try (var _ = LogScope.of(server())) {
+                LOG.info("after\u001b[31m");
+            }
+        }
     }
 
     @Test
@@ -345,7 +451,9 @@ class LogSystemTest {
     void leavesOutTextFromEditedFiles() throws IOException {
         start("");
         ServerProfile profile = new ObjectMapper().readValue("{\"id\": \"" + MARKER + "\"}", ServerProfile.class);
-        LOG.info(profile.logName() + ": started");
+        try (var _ = LogScope.of(profile)) {
+            LOG.info("started");
+        }
         Path settings = Files.writeString(directory.resolve("edited.properties"), MARKER + " password\n");
         Configuration.load(settings).problems().forEach(LOG::warn);
         assertFalse(log().contains(MARKER), log());
@@ -784,6 +892,7 @@ class LogSystemTest {
         }
         String text = Files.readString(output);
         assertFalse(text.contains(MARKER), text);
+        assertFalse(text.contains("\u001b"), text);
         // The reason stays without the path.
         assertTrue(
                 Pattern.compile(

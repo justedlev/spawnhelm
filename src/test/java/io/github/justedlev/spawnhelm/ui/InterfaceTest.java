@@ -9,6 +9,7 @@ import io.github.justedlev.spawnhelm.files.AppStorage;
 import io.github.justedlev.spawnhelm.files.Backups;
 import io.github.justedlev.spawnhelm.files.DataFolder;
 import io.github.justedlev.spawnhelm.files.Eula;
+import io.github.justedlev.spawnhelm.files.LogFile;
 import io.github.justedlev.spawnhelm.files.PropertiesFile;
 import io.github.justedlev.spawnhelm.files.ServerArchive;
 import io.github.justedlev.spawnhelm.model.BackupSchedule;
@@ -1730,7 +1731,11 @@ class InterfaceTest {
     )
     void showsFailedStartOfServerThatIsNotShown(String language) throws Exception {
         Texts texts = new Texts(language);
-        try (TestWindow window = open(language, "First", "Second")) {
+        try (
+                TestWindow window = open(language, "First", "Second");
+                LogFile log = LogFile.start(servers.resolve("log"))
+        ) {
+            String failed = window.server().profile().logName();
             try (ProcessGate gate = ProcessGate.beforeLaunch(window.server(), 1)) {
                 window.click("startButton");
                 gate.awaitReached();
@@ -1740,6 +1745,7 @@ class InterfaceTest {
                 gate.open();
                 TestWindow.answer(texts.get("error.title"), texts.get("action.close"));
                 window.awaitText("serverName", "Second");
+                assertTrue(log.read().contains(failed + ": The user can solve this problem: "), log.read());
                 window.selectServer("First");
                 window.awaitText("stateLabel", texts.get("state.STOPPED"));
                 window.await("startButton", Node.class, button -> !button.isDisabled());

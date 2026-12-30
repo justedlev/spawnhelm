@@ -1,6 +1,7 @@
 package io.github.justedlev.spawnhelm.ui;
 
 import io.github.justedlev.spawnhelm.server.LocalNetwork;
+import io.github.justedlev.spawnhelm.server.LogScope;
 import io.github.justedlev.spawnhelm.server.PlayerAddress;
 import io.github.justedlev.spawnhelm.server.ResourceUsage;
 import io.github.justedlev.spawnhelm.server.Server;
@@ -238,7 +239,9 @@ public class OverviewController {
                 },
                 error -> {
                     findingAddresses = false;
-                    LOG.error("The addresses of the server were not found", error);
+                    try (var _ = LogScope.of(server.profile())) {
+                        LOG.error("The addresses of the server were not found", error);
+                    }
                 }
         );
     }

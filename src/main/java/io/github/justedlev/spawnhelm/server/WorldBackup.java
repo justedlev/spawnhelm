@@ -41,11 +41,11 @@ public final class WorldBackup {
      */
     public static Path create(Server server) throws IOException, UserException, InterruptedException {
         server.reserve(false);
-        try {
+        try (var _ = LogScope.of(server.profile())) {
             Path backup = server.process().state().isActive()
                     ? createRunning(server, Backups::create)
                     : Backups.create(server.profile().directoryPath());
-            LOG.info(server.profile().logName() + ": created the backup " + Backups.logName(backup));
+            LOG.info("created the backup {}", Backups.logName(backup));
             return backup;
         } catch (Throwable e) {
             logFailure(server, "the backup failed", e);
@@ -69,7 +69,7 @@ public final class WorldBackup {
         }
         AutomaticBackups automatic = server.automaticBackups();
         automatic.setWorking(true);
-        try {
+        try (var _ = LogScope.of(server.profile())) {
             Path created;
             try {
                 created = createRunning(
@@ -83,7 +83,7 @@ public final class WorldBackup {
                 }
                 throw e;
             }
-            LOG.info(server.profile().logName() + ": created the automatic backup " + Backups.logName(created));
+            LOG.info("created the automatic backup {}", Backups.logName(created));
             Throwable error = null;
             // The user may have changed the schedule meanwhile, for example to keep more backups.
             BackupSchedule schedule = automatic.schedule();
@@ -95,10 +95,10 @@ public final class WorldBackup {
                             schedule.keep()
                     );
                     if (deleted > 0) {
-                        LOG.info(server.profile().logName() + ": deleted old automatic backups: " + deleted);
+                        LOG.info("deleted old automatic backups: {}", deleted);
                     }
                 } catch (IOException | UserException e) {
-                    LOG.warn(server.profile().logName() + ": old automatic backups were not deleted", e);
+                    LOG.warn("old automatic backups were not deleted", e);
                     error = e;
                 }
             }
@@ -142,9 +142,9 @@ public final class WorldBackup {
      */
     static void restore(Server server, Path backup, ReplacedFolder folder) throws IOException, UserException {
         server.reserve(true);
-        try {
+        try (var _ = LogScope.of(server.profile())) {
             Backups.restore(folder.find(), backup);
-            LOG.info(server.profile().logName() + ": restored the backup " + Backups.logName(backup));
+            LOG.info("restored the backup {}", Backups.logName(backup));
         } catch (Throwable e) {
             logFailure(server, "the backup was not restored", e);
             throw e;
@@ -161,13 +161,11 @@ public final class WorldBackup {
     static List<Path> restoreAndDeleteCurrent(Server server, Path backup, ReplacedFolder folder)
             throws IOException, UserException {
         server.reserve(true);
-        try {
+        try (var _ = LogScope.of(server.profile())) {
             List<Path> left = Backups.restoreAndDeleteCurrent(folder.find(), backup);
-            LOG.info(server.profile().logName() + ": restored the backup " + Backups.logName(backup)
-                    + " without keeping the replaced world");
+            LOG.info("restored the backup {} without keeping the replaced world", Backups.logName(backup));
             if (!left.isEmpty()) {
-                LOG.warn(server.profile().logName() + ": files of the replaced world that were not deleted: "
-                        + left.size());
+                LOG.warn("files of the replaced world that were not deleted: {}", left.size());
             }
             return left;
         } catch (Throwable e) {
@@ -183,9 +181,9 @@ public final class WorldBackup {
      */
     static void delete(Server server, Path backup) throws IOException, UserException {
         server.reserve(false);
-        try {
+        try (var _ = LogScope.of(server.profile())) {
             Backups.delete(server.profile().directoryPath(), backup);
-            LOG.info(server.profile().logName() + ": deleted the backup " + Backups.logName(backup));
+            LOG.info("deleted the backup {}", Backups.logName(backup));
         } catch (Throwable e) {
             logFailure(server, "the backup was not deleted", e);
             throw e;
@@ -195,9 +193,12 @@ public final class WorldBackup {
     }
 
     /**
-     * Only in one line, because the interface shows the error, which logs its stack trace.
+     * Only in one line, because the interface shows the error, which logs its stack trace. The scope of the work has
+     * already ended when its errors are caught.
      */
     private static void logFailure(Server server, String message, Throwable error) {
-        LOG.warn(server.profile().logName() + ": " + message + ": " + SafeThrowableConverter.describe(error));
+        try (var _ = LogScope.of(server.profile())) {
+            LOG.warn("{}: {}", message, SafeThrowableConverter.describe(error));
+        }
     }
 }

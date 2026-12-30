@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -33,7 +34,7 @@ final class StartSteps {
      */
     private final BiPredicate<String, String> confirm;
     private final BooleanSupplier acceptEula;
-    private final Consumer<Throwable> showError;
+    private final BiConsumer<Server, Throwable> showError;
     /**
      * Shows a changed state in the window.
      */
@@ -106,7 +107,7 @@ final class StartSteps {
         // The user has agreed to exit, so this refusal is no news, and its message would only delay the exit.
         boolean closing = error instanceof UserException problem && problem.key().equals("error.closing");
         if (error != null && !closing) {
-            showError.accept(error);
+            showError.accept(server, error);
         }
     }
 
@@ -132,7 +133,7 @@ final class StartSteps {
                 },
                 error -> {
                     restarting.remove(server);
-                    showError.accept(error);
+                    showError.accept(server, error);
                 }
         );
     }

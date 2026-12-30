@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Sends the messages to the standard error stream. LogSystem loads this file and adds the log file with the same
-     pattern when this copy of the application owns the data folder. -->
+<!-- Sends the messages to the standard error stream. LogSystem loads this file and adds the log file when this
+     copy of the application owns the data folder. -->
 <configuration>
 
     <!-- Do not use %ex, which writes private data. -->
@@ -10,14 +10,22 @@
     <property scope="context" name="thread"
               value="%15.15replace(%thread){'^(?!(main|JavaFX Application Thread|JavaFX-Launcher|background|heavy-work|server-output|server-input|resource-usage|backup-schedule|log-archives|shutdown|shutdown-hook|Thread-\d+)\z)[\s\S]*', 'other'}"/>
 
-    <!-- The message stays in one line, so that no text can look like an entry of its own. -->
-    <property scope="context" name="pattern"
-              value="%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %5level ${pid:-} --- [${thread}] %-40.40logger{1} : %replace(%replace(%replace(%msg){'\r', '\\r'}){'\n', '\\n'}){'[\x00-\x1F\x7F-\x9F\u2028\u2029]', ''}%safeEx%n"/>
+    <!-- LogScope sets the server. It and the message stay in one line, so that no text can look like an entry of its own
+         or control the terminal. -->
+    <property scope="context" name="message"
+              value="%replace(%replace(%replace(%replace(%X{server}){'(?s)^(.+)$', '$1: '}%msg){'\r', '\\r'}){'\n', '\\n'}){'[\x00-\x1F\x7F-\x9F\u2028\u2029]', ''}%safeEx%n"/>
+
+    <!-- They differ only in the colors, which must never reach a file. LogSystem uses the first one for the file. -->
+    <property scope="context" name="plain"
+              value="%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %5level ${pid:-} --- [${thread}] %-40.40logger{1} : ${message}"/>
+    <property scope="context" name="colored"
+              value="%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %highlight(%5level) ${pid:-} --- [${thread}] %cyan(%-40.40logger{1}) : ${message}"/>
 
     <appender name="console" class="ch.qos.logback.core.ConsoleAppender">
         <target>System.err</target>
         <encoder>
-            <pattern>${pattern}</pattern>
+            <!-- LogSystem chooses "colored" if the stream is a terminal that shows colors. -->
+            <pattern>${${console:-plain}}</pattern>
         </encoder>
     </appender>
 

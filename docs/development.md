@@ -580,7 +580,7 @@ meanwhile, as during a backup.
 their technical message.
 
 **Application log.** It is set up as in Spring Boot. Classes with `@Slf4j` get the field `LOG` from Lombok. SLF4J passes
-the messages to [Logback](https://logback.qos.ch/). `logback.xml` contains the pattern of the lines and sends the
+the messages to [Logback](https://logback.qos.ch/). `logback.xml` contains the patterns of the lines and sends the
 messages to the standard error stream. Logback loads it by itself. When the data folder is locked, `LogSystem` adds
 `latest.log` in the log folder, with the values of `spawnhelm.properties`. Before that, another copy may be writing the
 file. `LogSystem` sets the path in Java, because Logback would replace variables such as `${name}` in its own
@@ -604,15 +604,27 @@ such as `spawnhelm-2026-01-15-1.log`, and compresses it in the background into a
   archive stays, because the user has extracted it. Files with a number after the name, such as `latest.log.1` from
   builds between versions 1.2.1 and 1.3.0, also stay, because they could belong to the user.
 
+- **Colors.** The standard error stream and the file have separate patterns, `colored` or `plain` and always `plain`.
+  They differ only in the colors of the level and the logger. `LogSystem` chooses `colored` only if the stream is a
+  terminal, which Linux shows as the target of `/proc/self/fd/2`, if `TERM` is set and not `dumb`, and if `NO_COLOR` is
+  not set. Java cannot tell whether this stream is a terminal, only whether input and output are, so there are no colors
+  on Windows, and none for a file or a pipe.
+- **Servers.** Do not write the server into a message. Open a `LogScope` for the work instead, with
+  `try (var _ = LogScope.of(server.profile()))`. It sets the MDC of SLF4J, and both patterns put `Server 3f2a9c1e: `
+  before every message of this thread. The end of the scope brings back the previous value, because threads are used
+  again. Another thread does not inherit the server, so its work opens its own scope, as the thread `server-output`
+  does. Java closes a scope before the `catch` and `finally` of the same `try`, so messages there need their own. Do not
+  keep a scope open while a dialog waits, because the interface thread does other work meanwhile. `Dialogs.error` with a
+  server takes care of this.
 - **Events.** Log the main events with `info`, and failures that Spawnhelm handles with `warn`. Use `debug` for
   details that only help to find an error. The setting `logging.level` decides what is written.
 - **Errors.** `LogSystem` logs uncaught exceptions, and `Texts.describe` logs every error it describes, so do not log
   the stack trace of an error that you also show. An error that is not shown needs `error`, or `warn` with a message. A
   `UserException` is logged as its text key, without a stack trace.
 - **Private data.** Users attach this file to public reports. Never log passwords, console commands, server output,
-  player names, IP addresses, server names, or paths. Use `ServerProfile.logName` for a server and `Backups.logName` for
-  a backup, and only names from Modrinth for mods. Nothing checks the text of a message, so check each value that you
-  add to one. The same rules apply to the standard error stream, which uses the same pattern.
+  player names, IP addresses, server names, or paths. Use `LogScope` for a server, `ServerProfile.logName` for a message
+  about several, and `Backups.logName` for a backup, and only names from Modrinth for mods. Nothing checks the text of a
+  message or a value in the MDC, so check each one that you add. The same rules apply to the standard error stream.
 - **Threads.** The log contains only the names of threads that `logback.xml` lists, and `other` for the rest. Add the
   name of a new thread there and to `LogSystemTest`.
 - **Messages of exceptions.** `SafeThrowableConverter` leaves them out, also those of causes and suppressed exceptions.

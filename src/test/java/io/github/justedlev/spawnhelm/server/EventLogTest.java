@@ -12,6 +12,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.slf4j.MDC;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -19,11 +20,14 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.function.BooleanSupplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -92,10 +96,14 @@ class EventLogTest {
     }
 
     private void assertLogged(String level, String type, String message) throws IOException {
+        assertLogged(ID, level, type, message);
+    }
+
+    private void assertLogged(String id, String level, String type, String message) throws IOException {
         String text = log.read();
         assertTrue(
                 text.lines().anyMatch(line -> line.contains(" " + level + " ") && line.contains("." + type + " ")
-                        && line.contains(" : Server " + ID + ": " + message)),
+                        && line.contains(" : Server " + id + ": " + message)),
                 () -> message + "\n" + text
         );
     }
@@ -128,6 +136,88 @@ class EventLogTest {
 
         manager.delete(server, manager.inspectFiles(server));
         assertLogged("INFO", "ServerManager", "deleted with its files");
+    }
+
+    /**
+     * Their work shares the only thread of a pool. Each process also has a thread for its output.
+     */
+    @Test
+    void separatesServersThatRunAtTheSameTime() throws Exception {
+        String otherId = "b7d04e52";
+        Path otherFolder = Files.createDirectory(home.resolve("Other folder of Anna"));
+        String jar = FakeServer.createJar(otherFolder).getFileName().toString();
+        Server other = manager.add(new ServerProfile(
+                otherId + "-0000-4000-8000-000000000000",
+                "Other server of Anna",
+                otherFolder.toString(),
+                jar,
+                512,
+                512,
+                "",
+                "",
+                "",
+                false,
+                false,
+                false
+        ));
+        Eula.setAccepted(otherFolder, true);
+        Files.writeString(Files.createDirectory(otherFolder.resolve("world")).resolve("level.dat"), "world");
+        List<Server> both = List.of(server, other);
+        try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
+            for (Server started : both) {
+                pool.submit(() -> {
+                    started.start();
+                    return null;
+                }).get();
+                assertNull(pool.submit(() -> MDC.get("server")).get());
+            }
+            awaitRunning();
+            await(() -> other.process().state() == ServerState.RUNNING);
+            for (Server due : both) {
+                manager.updateBackups(due, new BackupSchedule(1, 1));
+            }
+            BackupScheduler scheduler = new BackupScheduler(Clock.systemDefaultZone(), Duration.ofNanos(1));
+            pool.submit(() -> {
+                scheduler.check(both);
+                return null;
+            }).get();
+            assertNull(pool.submit(() -> MDC.get("server")).get());
+
+            other.process().stop();
+            await(() -> !other.process().state().isActive());
+            Path missing = otherFolder.resolve("backups/missing.zip");
+            pool.submit(() -> assertThrows(
+                    IOException.class,
+                    () -> WorldBackup.restore(other, missing, other.profile()::directoryPath)
+            )).get();
+            // The thread is used again after a failure.
+            assertNull(pool.submit(() -> MDC.get("server")).get());
+        } finally {
+            other.process().kill();
+            await(() -> !other.process().state().isActive());
+        }
+        server.process().send("crash");
+        await(() -> server.process().automaticRestarts() == 1);
+
+        for (String id : List.of(ID, otherId)) {
+            assertLogged(id, "INFO", "ServerProcess", "started, process ");
+            assertLogged(id, "INFO", "ServerProcess", "ready");
+            assertLogged(id, "DEBUG", "ServerProcess", "saved its world");
+            assertLogged(id, "INFO", "WorldBackup", "created the automatic backup auto-");
+        }
+        assertLogged(otherId, "WARN", "WorldBackup", "the backup was not restored: java.nio.file.NoSuchFileException");
+        assertLogged(otherId, "INFO", "ServerProcess", "stopped, exit code 0");
+        assertLogged("WARN", "ServerProcess", "crashed, exit code 3");
+        String text = log.read();
+        assertFalse(text.contains("Server " + otherId + ": crashed"), text);
+        assertFalse(text.contains("Server " + ID + ": stopped"), text);
+        // Every message of these classes belongs to one server, which is named once.
+        assertTrue(
+                text.lines()
+                        .filter(line -> line.matches(".*\\.(ServerProcess|WorldBackup|ServerManager) +: .*"))
+                        .allMatch(line -> line.matches(".* : Server [0-9a-f]{8}: (?!.*Server ).*")),
+                text
+        );
     }
 
     @Test

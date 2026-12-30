@@ -51,8 +51,9 @@ public final class ModCopy {
      */
     public static Result copy(Server server, List<ModFile> mods) throws Exception {
         Result result = server.whileStopped(() -> copy(ServerLayout.mods(server.profile().directoryPath()), mods));
-        LOG.info(server.profile().logName() + ": mods installed from a client: " + result.copied().size()
-                + ", skipped: " + result.skipped().size());
+        try (var _ = LogScope.of(server.profile())) {
+            LOG.info("mods installed from a client: {}, skipped: {}", result.copied().size(), result.skipped().size());
+        }
         return result;
     }
 
