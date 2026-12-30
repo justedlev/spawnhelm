@@ -42,7 +42,12 @@ public record ClientScan(
         }
     }
 
-    record Folder(List<ModFile> mods, List<String> damaged) {
+    /**
+     * The mods in a folder.
+     *
+     * @param damaged names of the files that cannot be read
+     */
+    public record Folder(List<ModFile> mods, List<String> damaged) {
     }
 
     /**
@@ -131,20 +136,23 @@ public record ClientScan(
     /**
      * Both can be the same folder, for example through a link. Then copying would change the client.
      */
-    static void checkSeparate(Path clientMods, Path serverMods) throws UserException, IOException {
+    public static void checkSeparate(Path clientMods, Path serverMods) throws UserException, IOException {
         if (Files.exists(serverMods) && Files.isSameFile(clientMods, serverMods)) {
             throw new UserException("error.mods.same-folder");
         }
     }
 
-    static Optional<ModFile> onServer(ModFile mod, List<ModFile> serverMods) {
+    /**
+     * Finds the mod among those of the server, possibly in another version or file.
+     */
+    public static Optional<ModFile> onServer(ModFile mod, List<ModFile> serverMods) {
         return serverMods.stream().filter(mod::sharesIdWith).findFirst();
     }
 
     /**
      * Reads all mods in a folder. Damaged files do not stop it.
      */
-    static Folder read(Path directory, Loader loader) throws IOException, InterruptedException {
+    public static Folder read(Path directory, Loader loader) throws IOException, InterruptedException {
         List<ModFile> mods = new ArrayList<>();
         List<String> damaged = new ArrayList<>();
         if (!Files.isDirectory(directory)) {

@@ -10,7 +10,6 @@ import io.github.justedlev.spawnhelm.files.StorageUse;
 import io.github.justedlev.spawnhelm.files.TransferProgress;
 import io.github.justedlev.spawnhelm.files.WorldFiles;
 import io.github.justedlev.spawnhelm.mods.local.ClientFolder;
-import io.github.justedlev.spawnhelm.mods.local.ModCopy;
 import io.github.justedlev.spawnhelm.mods.local.ModFile;
 import io.github.justedlev.spawnhelm.worlds.ClientWorld;
 import io.github.justedlev.spawnhelm.worlds.WorldLock;
