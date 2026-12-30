@@ -41,11 +41,11 @@ All packages are inside `io.github.justedlev.spawnhelm`:
 |---|---|
 | The package itself | The start and end of the application with `Startup` and `ServerRuntime`, `Configuration`, and `UserException` |
 | `model` | `ServerProfile`: the saved settings of a server and their validation. `Arguments` splits custom arguments, and `NeoForgeVersion` derives the Minecraft version of NeoForge |
-| `server` | Server processes, the command and the scripts that start them, log parsing, the list of servers, the threads for slow work, backups of running servers, exporting and importing servers, and creating them from a client |
+| `server` | Server processes, the command and the scripts that start them, log parsing, the list of servers, the threads for slow work, backups of running servers, exporting and importing servers, creating them from a client, and copying mods to them |
 | `files` | Reading and writing files: application data, `server.properties`, `eula.txt`, backups, exported servers, and deleting a server. `LocalSystem` tells the operating system and the Java of this application |
 | `download` | Version lists, server downloads, and running the installers of Quilt, Forge, and NeoForge |
 | `mods.catalog` | Finding mods on Modrinth, installing them on a server, and copying them to a client |
-| `mods.local` | Reading mod files of clients and servers, and copying mods to a server |
+| `mods.local` | Reading mod files of clients and servers, and comparing them |
 | `worlds` | Reading single-player worlds of a client |
 | `ui` | JavaFX controllers and dialogs |
 
@@ -58,7 +58,7 @@ and the texts are in `src/main/resources/i18n`.
 run only these checks, use `./mvnw test "-Dtest=Architecture*Test"`. The rules are in `ArchitectureRules`:
 
 1. Only `ui` and `SpawnhelmApplication` use JavaFX and MaterialFX.
-2. Packages have no cycles, except for the known ones in `ArchitectureTest`.
+2. Packages have no cycles. There are no exceptions.
 
 The root package counts as two parts, because its classes have different roles: other packages use `UserException`, and
 all other classes are the start of the application. A new class in the root package belongs to the start.
@@ -67,38 +67,30 @@ In a cycle, the order of the parts decides which dependency is wrong. A part sho
 
 `UserException`, `model`, `files`, `download`, `mods.local`, `worlds`, `server`, `mods.catalog`, `ui`, start
 
-This order needs the fewest exceptions, which is one pair of classes. It is not a rule of its own: a dependency
-against it is only an error if it closes a cycle. The start uses `ui`, and `ui` uses the other packages, so a package
-that uses one of these two closes a cycle. A new package needs a place in `ArchitectureRules.ORDER`.
+The compiled classes follow this order without exceptions. It is not a rule of its own: a dependency against it is only
+an error if it closes a cycle. The start uses `ui`, and `ui` uses the other packages, so a package that uses one of these
+two closes a cycle. A new package needs a place in `ArchitectureRules.ORDER`.
 
-**A failure** lists the dependencies of the new cycle, for example:
+**A failure** lists the dependencies of the cycle, for example:
 
 ```text
-These dependencies are part of a new cycle between packages:
+These dependencies are part of a cycle between packages:
   download -> files
   files.StorageUse -> server.ServerPorts
   mods.local -> files
   server -> download
   server -> files
+  server -> mods.local
+  server -> worlds
   worlds -> download
   worlds -> files
+  worlds -> mods.local
 ```
 
 Here `StorageUse` must not use `ServerPorts`, because `server` already uses `files`. Move the needed code to the lower
 package, or pass the value in from a higher one. The lines with packages, such as `server -> files`, go in the right
-direction. They only lead back to the wrong dependency and disappear with it. Do not add any of these lines to the known
-cycles. Change the order only if the responsibilities of the packages really changed.
-
-**The known cycles** connect `mods.local`, `worlds`, and `server`. The test writes every pair of classes in them to
-`target/package-cycles.txt`. `ArchitectureTest` allows them with two lists:
-
-- `WRONG_DIRECTION` contains single pairs of classes, so another class cannot join them. The only one left is
-  `mods.local.ModCopy -> server.Server`, because `ModCopy` copies mods while the server is stopped.
-- `WAYS_BACK` contains the packages that complete the cycles in the right direction. More classes may use a lower
-  package that is already listed.
-
-**To remove an allowance**, change the code so that the class in `WRONG_DIRECTION` no longer needs the other one, and
-run the test. It also fails if an allowance is not needed anymore, so delete all lines that it reports, from both lists.
+direction. They only lead back to the wrong dependency and disappear with it. The test writes every pair of classes in
+the cycle to `target/package-cycles.txt`. Change the order only if the responsibilities of the packages really changed.
 
 **ArchUnit cannot see everything**, because it reads compiled classes:
 
@@ -876,8 +868,10 @@ required dependencies to the user's selection, and `ModCopy` copies the files. E
   contain a single version. The Minecraft version of NeoForge follows from its
   [version number](https://docs.neoforged.net/docs/gettingstarted/versioning), except for snapshots.
   `NeoForgeVersion` contains this rule.
-- `ModCopy` runs inside `Server.whileStopped`, which reserves the server as during a restore. Use it for any other change
-  to the files of a stopped server.
+- `ModCopy` runs inside `Server.whileStopped`, which reserves the server as during a restore. Use `whileStopped` for any
+  other change to the files of a stopped server.
+- `ModCopy` is in the package `server`, so that other packages can only copy mods with this reservation. Copying into the
+  folder of a new server needs none, and only `ClientImport` in the same package can use it.
 - `ModCopy` gives the files their final names only after all of them are copied, and removes them again if something
   fails. It never replaces a file.
 

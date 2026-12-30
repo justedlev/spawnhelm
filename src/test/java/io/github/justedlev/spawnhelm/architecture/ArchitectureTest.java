@@ -12,8 +12,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Set;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -27,23 +25,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ArchitectureTest {
 
     private static final String ROOT = UserException.class.getPackageName();
-    /**
-     * The known dependencies in the wrong direction. Do not add new ones. See "Dependencies between packages" in
-     * {@code docs/development.md} for how to remove them.
-     */
-    private static final Set<String> WRONG_DIRECTION = Set.of(
-            // Copies mods while the server is stopped.
-            "mods.local.ModCopy -> server.Server"
-    );
-    /**
-     * The packages that lead back to {@link #WRONG_DIRECTION} and so complete the known cycles. These dependencies go
-     * in the right direction. They leave this list when the wrong ones are gone.
-     */
-    private static final Set<String> WAYS_BACK = Set.of(
-            "worlds -> mods.local",
-            "server -> mods.local",
-            "server -> worlds"
-    );
 
     private final ArchitectureRules rules = new ArchitectureRules(ROOT);
     private final JavaClasses classes = new ClassFileImporter()
@@ -67,13 +48,10 @@ class ArchitectureTest {
     }
 
     @Test
-    void packagesHaveNoNewCycles() throws IOException {
+    void packagesHaveNoCycles() throws IOException {
         // For the developer, also if the check fails: all classes that connect the packages of the cycles.
         Path report = Files.createDirectories(Path.of("target")).resolve("package-cycles.txt");
         Files.writeString(report, rules.inventory(classes));
-        rules.checkCycles(
-                classes,
-                Stream.of(WRONG_DIRECTION, WAYS_BACK).flatMap(Set::stream).collect(Collectors.toSet())
-        );
+        rules.checkCycles(classes);
     }
 }

@@ -34,11 +34,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class ArchitectureRulesTest {
 
-    /**
-     * The only cycle of {@link Storage} and {@link Server}.
-     */
-    private static final Set<String> KNOWN = Set.of("files.Storage -> server.Server", "server -> files");
-
     private final ArchitectureRules rules = new ArchitectureRules(SpawnhelmApplication.class.getPackageName());
 
     @Test
@@ -56,20 +51,19 @@ class ArchitectureRulesTest {
 
     @Test
     void allowsWrongDirectionWithoutCycle() {
-        rules.checkCycles(read(Storage.class), Set.of());
-        rules.checkCycles(read(StorageWithoutServer.class, Server.class), Set.of());
-        rules.checkCycles(read(Profile.class, Catalog.class, World.class), Set.of());
+        rules.checkCycles(read(Storage.class));
+        rules.checkCycles(read(StorageWithoutServer.class, Server.class));
+        rules.checkCycles(read(Profile.class, Catalog.class, World.class));
     }
 
     @Test
-    void findsNewCycle() {
-        assertAdded(Set.of(), KNOWN, Storage.class, Server.class);
+    void findsCycle() {
+        assertFindsCycle(Set.of("files.Storage -> server.Server", "server -> files"), Storage.class, Server.class);
     }
 
     @Test
-    void findsNewCycleOfSeveralPackages() {
-        assertAdded(
-                Set.of(),
+    void findsCycleOfSeveralPackages() {
+        assertFindsCycle(
                 Set.of(
                         "model.ProfileWithCatalog -> download.Catalog",
                         "download.Catalog -> worlds.World",
@@ -84,8 +78,7 @@ class ArchitectureRulesTest {
 
     @Test
     void findsInterfaceInCore() {
-        assertAdded(
-                Set.of(),
+        assertFindsCycle(
                 Set.of("files.FileWithWindow -> ui.Window", "ui -> files"),
                 FileWithWindow.class,
                 Window.class
@@ -93,15 +86,9 @@ class ArchitectureRulesTest {
     }
 
     @Test
-    void allowsKnownCycle() {
-        rules.checkCycles(read(Storage.class, Server.class), KNOWN);
-    }
-
-    @Test
-    void findsNewClassInKnownCycle() {
-        assertAdded(
-                KNOWN,
-                Set.of("files.NewStorage -> server.Server"),
+    void findsAllClassesInWrongDirection() {
+        assertFindsCycle(
+                Set.of("files.NewStorage -> server.Server", "files.Storage -> server.Server", "server -> files"),
                 Storage.class,
                 NewStorage.Entry.class,
                 Server.class
@@ -109,13 +96,12 @@ class ArchitectureRulesTest {
     }
 
     /**
-     * The only dependency in the wrong direction is already known, but it now closes a second cycle.
+     * One dependency in the wrong direction can close several cycles.
      */
     @Test
-    void findsNewCycleWithKnownDependency() {
-        assertAdded(
-                KNOWN,
-                Set.of("server -> worlds", "worlds -> files"),
+    void findsAllWaysBack() {
+        assertFindsCycle(
+                Set.of("files.Storage -> server.Server", "server -> files", "server -> worlds", "worlds -> files"),
                 Storage.class,
                 Server.class,
                 ServerWithWorld.class,
@@ -124,16 +110,8 @@ class ArchitectureRulesTest {
     }
 
     @Test
-    void findsUnusedAllowance() {
-        // The dependency is gone.
-        assertUnused(StorageWithoutServer.class, Server.class);
-        // The dependency remains, but the server does not use files anymore.
-        assertUnused(Storage.class);
-    }
-
-    @Test
     void findsPackageWithoutPlaceInOrder() {
-        String message = failure(Set.of(), Profile.class, Tool.class);
+        String message = failure(Profile.class, Tool.class);
         assertTrue(message.contains("ArchitectureRules.ORDER: [unknown]"), message);
     }
 
@@ -159,16 +137,9 @@ class ArchitectureRulesTest {
         assertTrue(message.contains("docs/development.md"), message);
     }
 
-    private void assertAdded(Set<String> allowed, Set<String> expected, Class<?>... types) {
-        assertLines("These dependencies are part of a new cycle", expected, failure(allowed, types));
-    }
-
-    private void assertUnused(Class<?>... types) {
-        assertLines("Remove them from ArchitectureTest", KNOWN, failure(KNOWN, types));
-    }
-
-    private static void assertLines(String problem, Set<String> expected, String message) {
-        assertTrue(message.contains(problem), message);
+    private void assertFindsCycle(Set<String> expected, Class<?>... types) {
+        String message = failure(types);
+        assertTrue(message.contains("These dependencies are part of a cycle"), message);
         assertTrue(message.contains("docs/development.md"), message);
         assertEquals(
                 expected,
@@ -179,8 +150,8 @@ class ArchitectureRulesTest {
         );
     }
 
-    private String failure(Set<String> allowed, Class<?>... types) {
-        return assertThrows(AssertionError.class, () -> rules.checkCycles(read(types), allowed)).getMessage();
+    private String failure(Class<?>... types) {
+        return assertThrows(AssertionError.class, () -> rules.checkCycles(read(types))).getMessage();
     }
 
     private static JavaClasses read(Class<?>... types) {

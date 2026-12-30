@@ -62,34 +62,27 @@ final class ArchitectureRules {
     }
 
     /**
-     * Fails if a cycle contains a dependency that is not allowed, or if an allowance is not needed anymore. ArchUnit
-     * has a rule for cycles too, but it prints all dependencies of each cycle, and does not say which ones go in the
-     * wrong direction.
-     *
-     * @param allowed the known dependencies as {@link Dependency#allowance} writes them
+     * Fails if the parts have a cycle. ArchUnit has a rule for cycles too, but it prints all dependencies of each
+     * cycle, and does not say which ones go in the wrong direction.
      */
-    void checkCycles(JavaClasses classes, Set<String> allowed) {
+    void checkCycles(JavaClasses classes) {
         Set<String> unknown = parts(classes);
         ORDER.forEach(unknown::remove);
         assertTrue(unknown.isEmpty(), () -> "Add these packages to ArchitectureRules.ORDER: " + unknown + ". " + GUIDE);
 
-        Set<String> found = cyclicDependencies(classes).stream()
-                .map(Dependency::allowance)
-                .collect(Collectors.toSet());
-        String added = lines(found, allowed);
+        String found = cyclicDependencies(classes).stream()
+                .map(Dependency::summary)
+                .distinct()
+                .sorted()
+                .map(dependency -> "\n  " + dependency)
+                .collect(Collectors.joining());
         assertTrue(
-                added.isEmpty(),
-                () -> "These dependencies are part of a new cycle between packages:" + added
+                found.isEmpty(),
+                () -> "These dependencies are part of a cycle between packages:" + found
                         + "\nIf a line names classes, the one on the left must not use the one on the right, because "
                         + "its package comes first in " + ORDER + ".\nIf a line names packages, it leads back to a "
                         + "dependency that goes in the wrong direction. target/package-cycles.txt lists the classes.\n"
                         + GUIDE
-        );
-        String unused = lines(allowed, found);
-        assertTrue(
-                unused.isEmpty(),
-                () -> "These dependencies are gone or no longer part of a cycle. "
-                        + "Remove them from ArchitectureTest:" + unused + "\n" + GUIDE
         );
     }
 
@@ -152,20 +145,12 @@ final class ArchitectureRules {
         return found;
     }
 
-    private static String lines(Set<String> dependencies, Set<String> without) {
-        return dependencies.stream()
-                .filter(Predicate.not(without::contains))
-                .sorted()
-                .map(dependency -> "\n  " + dependency)
-                .collect(Collectors.joining());
-    }
-
     private boolean isInside(JavaClass type) {
         return type.getBaseComponentType().getName().startsWith(root + ".");
     }
 
     /**
-     * The name of the class without the root package, for example {@code mods.local.ModCopy}. The class must be inside
+     * The name of the class without the root package, for example {@code mods.local.ModFile}. The class must be inside
      * the root package.
      */
     private String name(JavaClass type) {
@@ -189,10 +174,10 @@ final class ArchitectureRules {
     private record Dependency(String from, String fromPart, String to, String toPart) {
 
         /**
-         * Every cycle contains at least one dependency in the wrong direction. Only these name the classes, so that
-         * other classes can still use a lower package.
+         * Every cycle contains at least one dependency in the wrong direction. Only these name the classes, because
+         * they have to change.
          */
-        String allowance() {
+        String summary() {
             return isWrong() ? classes() : fromPart + " -> " + toPart;
         }
 
