@@ -3,11 +3,11 @@ package io.github.justedlev.spawnhelm;
 import io.github.justedlev.spawnhelm.files.AppStorage;
 import io.github.justedlev.spawnhelm.files.DataFolder;
 import io.github.justedlev.spawnhelm.files.Eula;
+import io.github.justedlev.spawnhelm.files.LocalSystem;
 import io.github.justedlev.spawnhelm.files.LogFile;
 import io.github.justedlev.spawnhelm.files.UnlockableDrive;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
 import io.github.justedlev.spawnhelm.server.FakeServer;
-import io.github.justedlev.spawnhelm.server.LaunchCommand;
 import io.github.justedlev.spawnhelm.ui.Texts;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -230,7 +230,7 @@ class SpawnhelmApplicationTest {
 
     private void start(boolean portable, String... options) throws IOException {
         List<String> command = new ArrayList<>(List.of(
-                LaunchCommand.defaultJava(),
+                LocalSystem.defaultJava(),
                 "-Xmx256m",
                 "-Dstdout.encoding=UTF-8",
                 "-Duser.language=en",

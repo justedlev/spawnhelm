@@ -41,8 +41,8 @@ All packages are inside `io.github.justedlev.spawnhelm`:
 |---|---|
 | The package itself | The start and end of the application with `Startup` and `ServerRuntime`, `Configuration`, and `UserException` |
 | `model` | `ServerProfile`: the saved settings of a server and their validation. `Arguments` splits custom arguments, and `NeoForgeVersion` derives the Minecraft version of NeoForge |
-| `server` | Server processes, log parsing, the list of servers, the threads for slow work, backups of running servers, exporting and importing servers, and creating them from a client |
-| `files` | Reading and writing files: application data, `server.properties`, `eula.txt`, scripts, backups, exported servers, and deleting a server |
+| `server` | Server processes, the command and the scripts that start them, log parsing, the list of servers, the threads for slow work, backups of running servers, exporting and importing servers, and creating them from a client |
+| `files` | Reading and writing files: application data, `server.properties`, `eula.txt`, backups, exported servers, and deleting a server. `LocalSystem` tells the operating system and the Java of this application |
 | `download` | Version lists, server downloads, and running the installers of Quilt, Forge, and NeoForge |
 | `mods.catalog` | Finding mods on Modrinth, installing them on a server, and copying them to a client |
 | `mods.local` | Reading mod files of clients and servers, and copying mods to a server |
@@ -67,7 +67,7 @@ In a cycle, the order of the parts decides which dependency is wrong. A part sho
 
 `UserException`, `model`, `files`, `download`, `mods.local`, `worlds`, `server`, `mods.catalog`, `ui`, start
 
-This order needs the fewest exceptions, which are five pairs of classes. It is not a rule of its own: a dependency
+This order needs the fewest exceptions, which is one pair of classes. It is not a rule of its own: a dependency
 against it is only an error if it closes a cycle. The start uses `ui`, and `ui` uses the other packages, so a package
 that uses one of these two closes a cycle. A new package needs a place in `ArchitectureRules.ORDER`.
 
@@ -75,20 +75,25 @@ that uses one of these two closes a cycle. A new package needs a place in `Archi
 
 ```text
 These dependencies are part of a new cycle between packages:
+  download -> files
   files.StorageUse -> server.ServerPorts
+  mods.local -> files
+  server -> download
+  server -> files
+  worlds -> download
+  worlds -> files
 ```
 
 Here `StorageUse` must not use `ServerPorts`, because `server` already uses `files`. Move the needed code to the lower
-package, or pass the value in from a higher one. A line with packages, such as `worlds -> files`, goes in the right
-direction, but leads back to a known dependency in the wrong one, here `files.StartScript -> server.LaunchCommand`, and
-so closes another cycle. Remove that dependency first, or avoid the new one. Do not add either to the known cycles.
-Change the order only if the responsibilities of the packages really changed.
+package, or pass the value in from a higher one. The lines with packages, such as `server -> files`, go in the right
+direction. They only lead back to the wrong dependency and disappear with it. Do not add any of these lines to the known
+cycles. Change the order only if the responsibilities of the packages really changed.
 
-**The known cycles** connect `files`, `download`, `mods.local`, `worlds`, and `server`. The test writes every pair of
-classes in them to `target/package-cycles.txt`. `ArchitectureTest` allows them with two lists:
+**The known cycles** connect `mods.local`, `worlds`, and `server`. The test writes every pair of classes in them to
+`target/package-cycles.txt`. `ArchitectureTest` allows them with two lists:
 
-- `WRONG_DIRECTION` contains single pairs of classes, so another class cannot join them. `LaunchCommand` is the target
-  of four of the five, and three of these only ask for the operating system or the Java of this application.
+- `WRONG_DIRECTION` contains single pairs of classes, so another class cannot join them. The only one left is
+  `mods.local.ModCopy -> server.Server`, because `ModCopy` copies mods while the server is stopped.
 - `WAYS_BACK` contains the packages that complete the cycles in the right direction. More classes may use a lower
   package that is already listed.
 

@@ -1,4 +1,4 @@
-package io.github.justedlev.spawnhelm.files;
+package io.github.justedlev.spawnhelm.server;
 
 import java.io.IOException;
 import java.io.OutputStream;

@@ -2,7 +2,7 @@ package io.github.justedlev.spawnhelm.download;
 
 import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.files.ForgeFiles;
-import io.github.justedlev.spawnhelm.server.LaunchCommand;
+import io.github.justedlev.spawnhelm.files.LocalSystem;
 import org.w3c.dom.Document;
 import org.w3c.dom.NodeList;
 import org.xml.sax.SAXException;
@@ -107,7 +107,7 @@ final class MavenInstallers {
                     progress.installing();
                     return installation.run(
                             List.of("--installServer"),
-                            () -> ForgeFiles.installedServer(directory, LaunchCommand.isWindows())
+                            () -> ForgeFiles.installedServer(directory, LocalSystem.isWindows())
                     );
                 }
         );

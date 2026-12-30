@@ -32,12 +32,6 @@ class ArchitectureTest {
      * {@code docs/development.md} for how to remove them.
      */
     private static final Set<String> WRONG_DIRECTION = Set.of(
-            // Writes the command that starts the server into a script.
-            "files.StartScript -> server.LaunchCommand",
-            // Only ask for the operating system or the Java of this application.
-            "download.Installation -> server.LaunchCommand",
-            "download.MavenInstallers -> server.LaunchCommand",
-            "worlds.WorldLock -> server.LaunchCommand",
             // Copies mods while the server is stopped.
             "mods.local.ModCopy -> server.Server"
     );
@@ -46,12 +40,7 @@ class ArchitectureTest {
      * in the right direction. They leave this list when the wrong ones are gone.
      */
     private static final Set<String> WAYS_BACK = Set.of(
-            "download -> files",
-            "mods.local -> files",
-            "worlds -> download",
             "worlds -> mods.local",
-            "server -> files",
-            "server -> download",
             "server -> mods.local",
             "server -> worlds"
     );

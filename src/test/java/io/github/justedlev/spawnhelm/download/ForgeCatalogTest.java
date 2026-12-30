@@ -3,6 +3,7 @@ package io.github.justedlev.spawnhelm.download;
 import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.download.FakeInstaller.Behavior;
 import io.github.justedlev.spawnhelm.download.ServerSource.Version;
+import io.github.justedlev.spawnhelm.files.LocalSystem;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
 import io.github.justedlev.spawnhelm.server.LaunchCommand;
 import org.junit.jupiter.api.AfterEach;
@@ -157,7 +158,7 @@ class ForgeCatalogTest {
         serveInstaller(Behavior.SUCCEED);
         Steps steps = new Steps();
         var download = catalog.download(version("1.20.1"), directory, steps);
-        String script = LaunchCommand.isWindows() ? "run.bat" : "run.sh";
+        String script = LocalSystem.isWindows() ? "run.bat" : "run.sh";
         assertEquals(directory.resolve(script), download.jar());
         assertEquals(17, download.javaVersion());
         assertTrue(steps.installing);

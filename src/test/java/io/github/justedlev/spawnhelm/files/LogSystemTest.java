@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.justedlev.spawnhelm.Configuration;
 import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
-import io.github.justedlev.spawnhelm.server.LaunchCommand;
 import io.github.justedlev.spawnhelm.ui.Texts;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -674,7 +673,7 @@ class LogSystemTest {
         Path errors = directory.resolve("errors.txt");
         Path data = directory.resolve("data");
         Process process = new ProcessBuilder(
-                LaunchCommand.defaultJava(),
+                LocalSystem.defaultJava(),
                 "-Xmx128m",
                 "-cp",
                 System.getProperty("java.class.path"),
@@ -771,7 +770,7 @@ class LogSystemTest {
         }
         Path output = directory.resolve("output.txt");
         Process process = new ProcessBuilder(
-                LaunchCommand.defaultJava(),
+                LocalSystem.defaultJava(),
                 "-Xmx128m",
                 "-cp",
                 System.getProperty("java.class.path"),
