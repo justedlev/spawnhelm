@@ -84,7 +84,7 @@ class TransferDialogTest {
         );
         Configuration defaults = Configuration.defaults();
         return new UiContext(
-                defaults.downloads(), defaults.servers(), defaults.folderTimeout(), manager,
+                defaults.downloads(), defaults.servers(), defaults.folderTimeout(), manager, null,
                 temporary.resolve("servers"), null, null,
                 background, texts,
                 new Dialogs(null, texts, themes), address -> {

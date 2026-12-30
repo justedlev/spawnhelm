@@ -139,7 +139,8 @@ public class SpawnhelmApplication extends Application {
         Configuration configuration = runtime.configuration();
         UiContext context = new UiContext(
                 configuration.downloads(), configuration.servers(), configuration.folderTimeout(),
-                runtime.manager(), runtime.storage().serversDirectory(), runtime.catalog(), runtime.mods(),
+                runtime.manager(), runtime.backups(), runtime.storage().serversDirectory(), runtime.catalog(),
+                runtime.mods(),
                 background, texts, new Dialogs(stage, texts, themes),
                 uri -> getHostServices().showDocument(uri), this::changeLanguage, settings.shortcuts(),
                 shortcuts -> saveOrShowError(settings.withShortcuts(shortcuts)), settings.wrapLines(),
