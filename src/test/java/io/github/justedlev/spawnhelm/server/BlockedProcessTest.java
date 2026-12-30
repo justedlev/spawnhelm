@@ -364,14 +364,15 @@ class BlockedProcessTest {
         assertEquals(ServerState.STOPPING, quickly(process::state));
         run(process::kill);
         awaitState(ServerState.STOPPED);
-        // In the order in which they were given. The first one was already being written. The others have a reason if
-        // the thread that writes has noticed the end first.
+        // The first one was already being written. The others have a reason if the thread that writes has noticed the
+        // end first. Then their order can differ, because the thread that reads the output reports the rest meanwhile.
         await(() -> log().stream().filter(line -> line.startsWith("[Spawnhelm] Not delivered: ")).count() == 3);
         assertEquals(
                 List.of("[Spawnhelm] Not delivered: later", "[Spawnhelm] Not delivered: stop"),
                 log().stream()
                         .filter(line -> line.startsWith("[Spawnhelm] Not delivered: ") && line.length() < 100)
                         .map(line -> line.replaceFirst(" \\(.*", ""))
+                        .sorted()
                         .toList()
         );
         await(() -> Thread.getAllStackTraces().keySet().stream()
