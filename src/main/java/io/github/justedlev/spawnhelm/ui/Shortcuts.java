@@ -115,7 +115,9 @@ final class Shortcuts {
     }
 
     private static void put(
-            Map<String, KeyCombination> result, Set<KeyCombination> taken, String id,
+            Map<String, KeyCombination> result,
+            Set<KeyCombination> taken,
+            String id,
             KeyCombination combination
     ) {
         if (combination != null && taken.add(combination)) {

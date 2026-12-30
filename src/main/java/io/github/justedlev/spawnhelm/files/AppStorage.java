@@ -202,11 +202,17 @@ public class AppStorage {
     public List<Path> protectedFolders() {
         Path home = home();
         return List.of(
-                directory, serversDirectory, portableRoot == null ? home : portableRoot, home,
+                directory,
+                serversDirectory,
+                portableRoot == null ? home : portableRoot,
+                home,
                 // Servers that were created with Spawnkeeper stay there.
                 home.resolve(OldData.SERVERS_DIRECTORY),
-                home.resolve(OldData.DIRECTORY), home.resolve(OldData.SPAWNKEEPER_DIRECTORY),
-                home.resolve("Desktop"), home.resolve("Documents"), home.resolve("Downloads")
+                home.resolve(OldData.DIRECTORY),
+                home.resolve(OldData.SPAWNKEEPER_DIRECTORY),
+                home.resolve("Desktop"),
+                home.resolve("Documents"),
+                home.resolve("Downloads")
         );
     }
 
@@ -308,7 +314,8 @@ public class AppStorage {
             return List.of();
         }
         List<ServerProfile> servers = MAPPER.readValue(
-                file.toFile(), new TypeReference<>() {
+                file.toFile(),
+                new TypeReference<>() {
                 }
         );
         return portableRoot == null ? servers : servers.stream()
@@ -318,7 +325,8 @@ public class AppStorage {
 
     public void saveServers(List<ServerProfile> servers) throws IOException {
         write(
-                SERVERS, portableRoot == null ? servers : servers.stream()
+                SERVERS,
+                portableRoot == null ? servers : servers.stream()
                         .map(server -> withPaths(server, this::toPortable))
                         .toList()
         );
@@ -330,7 +338,8 @@ public class AppStorage {
     public Map<String, BackupSchedule> loadBackupSchedules() throws IOException {
         Path file = directory.resolve(BACKUPS);
         return exists(file) ? MAPPER.readValue(
-                file.toFile(), new TypeReference<>() {
+                file.toFile(),
+                new TypeReference<>() {
                 }
         ) : Map.of();
     }

@@ -43,7 +43,10 @@ final class ServerRuntime implements AutoCloseable {
     record Limits(Duration files, Duration servers, Duration writes, Duration reads) {
 
         static final Limits DEFAULT = new Limits(
-                Duration.ofMinutes(4), Duration.ofMinutes(5), Duration.ofSeconds(1), Duration.ofSeconds(5)
+                Duration.ofMinutes(4),
+                Duration.ofMinutes(5),
+                Duration.ofSeconds(1),
+                Duration.ofSeconds(5)
         );
 
         Duration total() {
@@ -217,7 +220,8 @@ final class ServerRuntime implements AutoCloseable {
         }
         manager.beginClosing();
         await(
-                limits.files(), () -> {
+                limits.files(),
+                () -> {
                     // Again each time, because a server can only stop after its backup.
                     manager.stopIdle();
                     return !manager.hasBusyServers();

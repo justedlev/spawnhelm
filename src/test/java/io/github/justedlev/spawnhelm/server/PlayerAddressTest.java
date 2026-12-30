@@ -119,7 +119,8 @@ class PlayerAddressTest {
         assertEquals("[fd00:0:0:0:0:0:0:5]:25566", texts("", 25566, "fd00::5").getFirst());
         InetAddress scoped = Inet6Address.getByAddress(null, ip("fd00::5").getAddress(), 3);
         assertEquals(
-                "fd00:0:0:0:0:0:0:5", PlayerAddress.of(
+                "fd00:0:0:0:0:0:0:5",
+                PlayerAddress.of(
                         new ServerAddress("", 25565),
                         List.of(new Address("LAN", scoped))
                 ).getFirst().text()
@@ -148,9 +149,12 @@ class PlayerAddressTest {
     @Test
     void prefersRealAdaptersToVpnThatIsTheDefaultConnection() {
         assertEquals(
-                List.of("192.168.1.5", "10.8.0.2", "172.17.0.1"), sorted(
+                List.of("192.168.1.5", "10.8.0.2", "172.17.0.1"),
+                sorted(
                         "10.8.0.2",
-                        virtual("docker0", "172.17.0.1"), virtual("tun0", "10.8.0.2"), adapter("wlan0", "192.168.1.5")
+                        virtual("docker0", "172.17.0.1"),
+                        virtual("tun0", "10.8.0.2"),
+                        adapter("wlan0", "192.168.1.5")
                 )
         );
     }
@@ -177,9 +181,11 @@ class PlayerAddressTest {
     @Test
     void usesIpv6OnlyWithoutIpv4() {
         assertEquals(
-                List.of("10.0.0.7", "fd00:0:0:0:0:0:0:5"), sorted(
+                List.of("10.0.0.7", "fd00:0:0:0:0:0:0:5"),
+                sorted(
                         null,
-                        adapter("eth0", "fe80::5", "fd00::5", "fd00::6"), adapter("eth1", "fd00::7", "10.0.0.7")
+                        adapter("eth0", "fe80::5", "fd00::5", "fd00::6"),
+                        adapter("eth1", "fd00::7", "10.0.0.7")
                 )
         );
     }
@@ -243,7 +249,8 @@ class PlayerAddressTest {
             }
         }
         assertEquals(
-                List.of("localhost:25580"), PlayerAddress.of(ServerAddress.of(directory), List.of()).stream()
+                List.of("localhost:25580"),
+                PlayerAddress.of(ServerAddress.of(directory), List.of()).stream()
                         .map(PlayerAddress::text)
                         .toList()
         );

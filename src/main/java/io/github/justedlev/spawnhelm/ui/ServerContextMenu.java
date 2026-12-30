@@ -55,7 +55,9 @@ final class ServerContextMenu {
      *                  current one
      */
     ServerContextMenu(
-            ListView<Server> list, BiPredicate<MenuItem, Server> available, BiConsumer<Server, Runnable> show
+            ListView<Server> list,
+            BiPredicate<MenuItem, Server> available,
+            BiConsumer<Server, Runnable> show
     ) {
         this.list = list;
         this.available = available;
@@ -63,7 +65,8 @@ final class ServerContextMenu {
         menu.setOnHidden(event -> setServer(null));
         // Selecting could ask about unsaved changes, and that question would appear together with the menu.
         list.addEventFilter(
-                MouseEvent.MOUSE_PRESSED, event -> {
+                MouseEvent.MOUSE_PRESSED,
+                event -> {
                     if (event.getButton() == MouseButton.SECONDARY) {
                         event.consume();
                     }
@@ -131,7 +134,8 @@ final class ServerContextMenu {
             return;
         }
         show.accept(
-                target, () -> {
+                target,
+                () -> {
                     // The state can change while the user decides about unsaved changes and while they are saved.
                     if (available.test(item, target)) {
                         item.fire();

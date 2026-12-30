@@ -51,7 +51,10 @@ public final class BackupScheduler {
      */
     public void start(Supplier<List<Server>> servers, Duration interval) {
         timer.scheduleWithFixedDelay(
-                () -> tick(servers), interval.toNanos(), interval.toNanos(), TimeUnit.NANOSECONDS
+                () -> tick(servers),
+                interval.toNanos(),
+                interval.toNanos(),
+                TimeUnit.NANOSECONDS
         );
     }
 

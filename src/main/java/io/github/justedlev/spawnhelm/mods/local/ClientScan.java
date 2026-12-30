@@ -84,8 +84,13 @@ public record ClientScan(
             );
         }
         return new ClientScan(
-                client, server, missing, existing, found.damaged(),
-                GameSetup.compare(client, server), serverMods
+                client,
+                server,
+                missing,
+                existing,
+                found.damaged(),
+                GameSetup.compare(client, server),
+                serverMods
         );
     }
 

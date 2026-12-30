@@ -138,8 +138,12 @@ class AppStorageLockTest {
 
     private Process start(String version, Path folder) throws IOException {
         Process copy = new ProcessBuilder(
-                LaunchCommand.defaultJava(), "-cp", System.getProperty("java.class.path"),
-                Copy.class.getName(), version, folder.toString()
+                LaunchCommand.defaultJava(),
+                "-cp",
+                System.getProperty("java.class.path"),
+                Copy.class.getName(),
+                version,
+                folder.toString()
         )
                 .redirectError(ProcessBuilder.Redirect.INHERIT)
                 .start();

@@ -75,15 +75,20 @@ class ArchitectureRulesTest {
                         "download.Catalog -> worlds.World",
                         "worlds -> model"
                 ),
-                Profile.class, ProfileWithCatalog.class, Catalog.class, World.class
+                Profile.class,
+                ProfileWithCatalog.class,
+                Catalog.class,
+                World.class
         );
     }
 
     @Test
     void findsInterfaceInCore() {
         assertAdded(
-                Set.of(), Set.of("files.FileWithWindow -> ui.Window", "ui -> files"),
-                FileWithWindow.class, Window.class
+                Set.of(),
+                Set.of("files.FileWithWindow -> ui.Window", "ui -> files"),
+                FileWithWindow.class,
+                Window.class
         );
     }
 
@@ -95,8 +100,11 @@ class ArchitectureRulesTest {
     @Test
     void findsNewClassInKnownCycle() {
         assertAdded(
-                KNOWN, Set.of("files.NewStorage -> server.Server"),
-                Storage.class, NewStorage.Entry.class, Server.class
+                KNOWN,
+                Set.of("files.NewStorage -> server.Server"),
+                Storage.class,
+                NewStorage.Entry.class,
+                Server.class
         );
     }
 
@@ -106,8 +114,12 @@ class ArchitectureRulesTest {
     @Test
     void findsNewCycleWithKnownDependency() {
         assertAdded(
-                KNOWN, Set.of("server -> worlds", "worlds -> files"),
-                Storage.class, Server.class, ServerWithWorld.class, WorldWithFiles.class
+                KNOWN,
+                Set.of("server -> worlds", "worlds -> files"),
+                Storage.class,
+                Server.class,
+                ServerWithWorld.class,
+                WorldWithFiles.class
         );
     }
 
@@ -127,13 +139,16 @@ class ArchitectureRulesTest {
 
     @Test
     void listsAllClassesOfCycles() {
-        assertEquals("""
-                files -> server (wrong direction)
-                  files.NewStorage -> server.Server
-                  files.Storage -> server.Server
-                server -> files
-                  server.Server -> files.StorageWithoutServer
-                """, rules.inventory(read(Storage.class, NewStorage.Entry.class, Server.class, World.class)));
+        assertEquals(
+                """
+                        files -> server (wrong direction)
+                          files.NewStorage -> server.Server
+                          files.Storage -> server.Server
+                        server -> files
+                          server.Server -> files.StorageWithoutServer
+                        """,
+                rules.inventory(read(Storage.class, NewStorage.Entry.class, Server.class, World.class))
+        );
     }
 
     private void assertFindsJavaFx(Class<?> origin, String target) {
@@ -155,10 +170,13 @@ class ArchitectureRulesTest {
     private static void assertLines(String problem, Set<String> expected, String message) {
         assertTrue(message.contains(problem), message);
         assertTrue(message.contains("docs/development.md"), message);
-        assertEquals(expected, Set.copyOf(message.lines()
-                .filter(line -> line.startsWith("  "))
-                .map(String::strip)
-                .toList()));
+        assertEquals(
+                expected,
+                Set.copyOf(message.lines()
+                        .filter(line -> line.startsWith("  "))
+                        .map(String::strip)
+                        .toList())
+        );
     }
 
     private String failure(Set<String> allowed, Class<?>... types) {

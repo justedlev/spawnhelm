@@ -253,7 +253,9 @@ class ServerDeletionTest {
         link(temporary.resolve("alias"), temporary.resolve("real"));
         // The list can only contain both if an older version has saved it.
         storage.saveServers(List.of(
-                server.profile(), ServerProfile.create("Alias", temporary.resolve("alias/a/server.jar"))));
+                server.profile(),
+                ServerProfile.create("Alias", temporary.resolve("alias/a/server.jar"))
+        ));
         manager = new ServerManager(storage, Configuration.defaults().servers());
         for (Server shared : manager.servers()) {
             assertRefused("error.delete.shared", shared);
@@ -396,8 +398,14 @@ class ServerDeletionTest {
     private Path createFiles(String name) throws IOException {
         Path folder = temporary.resolve(name).normalize();
         for (String file : List.of(
-                "server.jar", "server.properties", "eula.txt", "ops.json", "world/level.dat",
-                "world_nether/DIM-1/region/r.0.0.mca", "backups/world.zip", "logs/latest.log"
+                "server.jar",
+                "server.properties",
+                "eula.txt",
+                "ops.json",
+                "world/level.dat",
+                "world_nether/DIM-1/region/r.0.0.mca",
+                "backups/world.zip",
+                "logs/latest.log"
         )) {
             write(folder.resolve(file));
         }

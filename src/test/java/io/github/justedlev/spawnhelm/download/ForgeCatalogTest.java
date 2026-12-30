@@ -69,7 +69,8 @@ class ForgeCatalogTest {
         VersionCatalog minecraft = new VersionCatalog(service.uri().resolve("manifest"), TIMEOUT);
         catalog = new ForgeCatalog(service.uri(), service.uri().resolve("promotions"), minecraft, TIMEOUT);
         service.serve(
-                REPOSITORY + "maven-metadata.xml", metadata(
+                REPOSITORY + "maven-metadata.xml",
+                metadata(
                         "1.20.1-47.4.0",
                         "1.9-12.16.1.1938-1.9.0",
                         "1.20.1-47.4.10",
@@ -84,7 +85,8 @@ class ForgeCatalogTest {
                 )
         );
         service.serve(
-                "/promotions", "{'promos':{'1.20.1-recommended':'47.4.0','1.20.1-latest':'47.4.10',"
+                "/promotions",
+                "{'promos':{'1.20.1-recommended':'47.4.0','1.20.1-latest':'47.4.10',"
                         + "'1.17.1-recommended':'37.1.1','1.18.2-recommended':'40.9.9','1.16.5-recommended':'36.2.42'}}"
         );
         serveMinecraft(17);
@@ -110,7 +112,8 @@ class ForgeCatalogTest {
         byte[] jar = FakeInstaller.jar(behavior, FakeInstaller.FORGE);
         service.serve(INSTALLER, jar);
         service.serve(
-                INSTALLER + ".sha256", HexFormat.of()
+                INSTALLER + ".sha256",
+                HexFormat.of()
                         .formatHex(MessageDigest.getInstance("SHA-256").digest(jar)).getBytes(StandardCharsets.UTF_8)
         );
     }
@@ -141,7 +144,8 @@ class ForgeCatalogTest {
     @Test
     void rejectsMetadataWithDocumentType() {
         service.serve(
-                REPOSITORY + "maven-metadata.xml", ("<!DOCTYPE m [<!ENTITY e SYSTEM \"" + service.uri()
+                REPOSITORY + "maven-metadata.xml",
+                ("<!DOCTYPE m [<!ENTITY e SYSTEM \"" + service.uri()
                         + "secret\">]><metadata><version>&e;</version></metadata>").getBytes(StandardCharsets.UTF_8)
         );
         assertThrows(IOException.class, catalog::versions);

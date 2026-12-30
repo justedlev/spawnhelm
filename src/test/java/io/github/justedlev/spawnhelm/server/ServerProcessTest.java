@@ -52,8 +52,18 @@ class ServerProcessTest {
     private ServerProfile profile(boolean autoRestart) throws Exception {
         ServerProfile created = ServerProfile.create("Test", FakeServer.createJar(directory));
         return new ServerProfile(
-                created.id(), created.name(), created.directory(), created.jarName(),
-                512, 512, "", "", "", false, false, autoRestart
+                created.id(),
+                created.name(),
+                created.directory(),
+                created.jarName(),
+                512,
+                512,
+                "",
+                "",
+                "",
+                false,
+                false,
+                autoRestart
         );
     }
 
@@ -141,14 +151,26 @@ class ServerProcessTest {
         ServerProfile created = ServerProfile.create("Forge", directory.resolve("run.sh"));
         server = new Server(
                 new ServerProfile(
-                        created.id(), created.name(), created.directory(), created.jarName(),
-                        512, 512, "", "", "", false, false, false
-                ), Configuration.defaults().servers()
+                        created.id(),
+                        created.name(),
+                        created.directory(),
+                        created.jarName(),
+                        512,
+                        512,
+                        "",
+                        "",
+                        "",
+                        false,
+                        false,
+                        false
+                ),
+                Configuration.defaults().servers()
         );
         server.start();
         awaitState(ServerState.RUNNING);
         assertEquals(
-                1, ProcessHandle.current().children()
+                1,
+                ProcessHandle.current().children()
                         .filter(child -> child.info().command().orElse("").contains("java"))
                         .count()
         );

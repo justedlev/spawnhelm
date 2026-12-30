@@ -49,26 +49,76 @@ class NbtReaderTest {
     @Test
     void readsWantedValuesAndSkipsEverythingElse() throws Exception {
         Map<String, Object> data = new HashMap<>(Map.of(
-                "byte", (byte) -1, "short", (short) 300, "int", -70_000, "long", 1L << 40, "text", "Мир",
-                "texts", List.of("vanilla", "fabric"), "id", new int[]{1, 2, 3, 4}
+                "byte",
+                (byte) -1,
+                "short",
+                (short) 300,
+                "int",
+                -70_000,
+                "long",
+                1L << 40,
+                "text",
+                "Мир",
+                "texts",
+                List.of("vanilla", "fabric"),
+                "id",
+                new int[]{1, 2, 3, 4}
         ));
         data.putAll(Map.of(
-                "float", 1f, "double", 2.0, "bytes", new byte[5], "ints", new int[7], "longs", new long[3],
-                "compounds", List.of(Map.of("a", List.of(List.of(1, 2)))), "empty", List.of(),
-                "inner", Map.of("text", "deep", "other", Map.of("text", "deeper"))
+                "float",
+                1f,
+                "double",
+                2.0,
+                "bytes",
+                new byte[5],
+                "ints",
+                new int[7],
+                "longs",
+                new long[3],
+                "compounds",
+                List.of(Map.of("a", List.of(List.of(1, 2)))),
+                "empty",
+                List.of(),
+                "inner",
+                Map.of("text", "deep", "other", Map.of("text", "deeper"))
         ));
         Map<String, Object> values = read(
-                TestWorlds.file(Map.of("Data", data, "text", "outside")), "Data.byte", "Data.short", "Data.int",
-                "Data.long", "Data.text", "Data.texts", "Data.id", "Data.inner", "Data.inner.text", "Data.missing",
-                "Data.ints", "Data.float", "Data.empty"
+                TestWorlds.file(Map.of("Data", data, "text", "outside")),
+                "Data.byte",
+                "Data.short",
+                "Data.int",
+                "Data.long",
+                "Data.text",
+                "Data.texts",
+                "Data.id",
+                "Data.inner",
+                "Data.inner.text",
+                "Data.missing",
+                "Data.ints",
+                "Data.float",
+                "Data.empty"
         );
         assertArrayEquals(new int[]{1, 2, 3, 4}, (int[]) values.remove("Data.id"));
         assertEquals(
                 Map.of(
-                        "Data.byte", -1L, "Data.short", 300L, "Data.int", -70_000L, "Data.long", 1L << 40,
-                        "Data.text", "Мир", "Data.texts", List.of("vanilla", "fabric"), "Data.inner", true,
-                        "Data.inner.text", "deep"
-                ), values
+                        "Data.byte",
+                        -1L,
+                        "Data.short",
+                        300L,
+                        "Data.int",
+                        -70_000L,
+                        "Data.long",
+                        1L << 40,
+                        "Data.text",
+                        "Мир",
+                        "Data.texts",
+                        List.of("vanilla", "fabric"),
+                        "Data.inner",
+                        true,
+                        "Data.inner.text",
+                        "deep"
+                ),
+                values
         );
     }
 
@@ -91,23 +141,41 @@ class NbtReaderTest {
         }
         assertThrows(IOException.class, () -> read("no gzip".getBytes(), "a"));
         // A type that does not exist, a negative length, and items without a size.
-        assertThrows(IOException.class, () -> read(raw(output -> {
-            output.writeByte(99);
-            output.writeUTF("a");
-        }), "b"));
+        assertThrows(
+                IOException.class,
+                () -> read(
+                        raw(output -> {
+                            output.writeByte(99);
+                            output.writeUTF("a");
+                        }),
+                        "b"
+                )
+        );
         for (int type : List.of(7, 11, 12)) {
-            assertThrows(IOException.class, () -> read(raw(output -> {
-                output.writeByte(type);
-                output.writeUTF("a");
-                output.writeInt(-1);
-            }), "b"));
+            assertThrows(
+                    IOException.class,
+                    () -> read(
+                            raw(output -> {
+                                output.writeByte(type);
+                                output.writeUTF("a");
+                                output.writeInt(-1);
+                            }),
+                            "b"
+                    )
+            );
         }
-        assertThrows(IOException.class, () -> read(raw(output -> {
-            output.writeByte(9);
-            output.writeUTF("a");
-            output.writeByte(0);
-            output.writeInt(Integer.MAX_VALUE);
-        }), "b"));
+        assertThrows(
+                IOException.class,
+                () -> read(
+                        raw(output -> {
+                            output.writeByte(9);
+                            output.writeUTF("a");
+                            output.writeByte(0);
+                            output.writeInt(Integer.MAX_VALUE);
+                        }),
+                        "b"
+                )
+        );
     }
 
     @Test

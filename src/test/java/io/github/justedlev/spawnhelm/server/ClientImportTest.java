@@ -183,9 +183,18 @@ class ClientImportTest {
         assertEquals(21, result.javaVersion());
         assertEquals(
                 Map.of(
-                        "level-name", "world", "level-seed", "-42", "gamemode", "creative", "difficulty", "hard",
-                        "hardcore", "false"
-                ), properties()
+                        "level-name",
+                        "world",
+                        "level-seed",
+                        "-42",
+                        "gamemode",
+                        "creative",
+                        "difficulty",
+                        "hard",
+                        "hardcore",
+                        "false"
+                ),
+                properties()
         );
         assertEquals("blocks", Files.readString(target.resolve("world/region/r.0.0.mca")));
         assertFalse(Files.exists(target.resolve("world/session.lock")));
@@ -240,7 +249,9 @@ class ClientImportTest {
         ClientImport work = work("1.21.4", world());
         try (
                 FileChannel channel = FileChannel.open(
-                        client.resolve("saves/World/session.lock"), StandardOpenOption.WRITE);
+                        client.resolve("saves/World/session.lock"),
+                        StandardOpenOption.WRITE
+                );
                 FileLock lock = channel.lock()
         ) {
             assertEquals("error.world.open", refusal(work));
@@ -254,7 +265,9 @@ class ClientImportTest {
     void refusesWorldThatWasOpenedDuringDownload() throws Exception {
         try (
                 FileChannel channel = FileChannel.open(
-                        client.resolve("saves/World/session.lock"), StandardOpenOption.WRITE)
+                        client.resolve("saves/World/session.lock"),
+                        StandardOpenOption.WRITE
+                )
         ) {
             source.action = channel::lock;
             assertEquals("error.world.open", refusal(work("1.21.4", world())));
@@ -275,7 +288,9 @@ class ClientImportTest {
             }
         };
         UserException error = assertThrows(
-                UserException.class, () -> work.create(manager, "Survival", target, steps));
+                UserException.class,
+                () -> work.create(manager, "Survival", target, steps)
+        );
         assertEquals("error.world.changed", error.key());
         assertNothingCreated();
     }

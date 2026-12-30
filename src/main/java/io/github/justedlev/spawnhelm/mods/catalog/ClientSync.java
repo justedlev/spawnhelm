@@ -166,7 +166,9 @@ public final class ClientSync {
      * Adds mods that are needed only in the game, so the server does not have them.
      */
     private void addDependencies(
-            Map<String, Draft> drafts, Set<String> settled, ModTarget target,
+            Map<String, Draft> drafts,
+            Set<String> settled,
+            ModTarget target,
             ModLookup lookup
     )
             throws IOException, InterruptedException, UserException {
@@ -238,13 +240,21 @@ public final class ClientSync {
                 .toList();
         State state = present ? State.PRESENT : replaced.isEmpty() ? State.NEW : State.CONFLICT;
         return new Item(
-                key, draft.title, draft.source, draft.version, draft.need, state, replaced,
+                key,
+                draft.title,
+                draft.source,
+                draft.version,
+                draft.need,
+                state,
+                replaced,
                 Set.copyOf(draft.requires)
         );
     }
 
     private static void addWarnings(
-            List<Item> items, List<InstalledMod> clientMods, ModTarget target,
+            List<Item> items,
+            List<InstalledMod> clientMods,
+            ModTarget target,
             ModLookup lookup
     ) {
         Set<InstalledMod> replaced = items.stream()

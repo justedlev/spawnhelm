@@ -53,7 +53,9 @@ class ModCatalogTest {
         modrinth.stalled = "/files/";
         Path target = directory.resolve("0.jar");
         assertStalls(() -> catalog.download(
-                file, target, count -> {
+                file,
+                target,
+                count -> {
                 }
         ));
         assertFalse(Files.exists(target));
@@ -68,7 +70,8 @@ class ModCatalogTest {
 
     private static void assertStalls(Executable action) {
         assertTimeoutPreemptively(
-                Duration.ofSeconds(30), () -> assertEquals(
+                Duration.ofSeconds(30),
+                () -> assertEquals(
                         "error.download.timeout",
                         assertThrows(UserException.class, action).key()
                 )
@@ -82,10 +85,13 @@ class ModCatalogTest {
         ModVersion.File file = catalog.versions("B", TARGET).get(0).file();
         Path target = directory.resolve("0.jar");
         assertEquals(
-                "error.download.checksum", assertThrows(
+                "error.download.checksum",
+                assertThrows(
                         UserException.class,
                         () -> catalog.download(
-                                file, target, count -> {
+                                file,
+                                target,
+                                count -> {
                                 }
                         )
                 ).key()
@@ -123,7 +129,8 @@ class ModCatalogTest {
         // An interrupt can also arrive while the received data is written.
         assertTrue(
                 error.get() instanceof InterruptedException
-                        || error.get() instanceof ClosedByInterruptException, () -> "Unexpected: " + error.get()
+                        || error.get() instanceof ClosedByInterruptException,
+                () -> "Unexpected: " + error.get()
         );
         assertFalse(Files.exists(target));
     }

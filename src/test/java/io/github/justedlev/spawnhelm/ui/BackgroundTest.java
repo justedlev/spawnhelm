@@ -62,7 +62,8 @@ class BackgroundTest {
         for (Throwable failure : new Throwable[]{
                 new IOException(), new IllegalStateException(), new OutOfMemoryError(), new NoClassDefFoundError()}) {
             assertSame(
-                    failure, outcome(() -> {
+                    failure,
+                    outcome(() -> {
                         if (failure instanceof Error error) {
                             throw error;
                         }
@@ -133,8 +134,10 @@ class BackgroundTest {
                         begun.countDown();
                         finish.await();
                         return null;
-                    }, result -> {
-                    }, error -> reports.add(((UserException) error).key())
+                    },
+                    result -> {
+                    },
+                    error -> reports.add(((UserException) error).key())
             );
         }
         begun.await();
@@ -237,13 +240,16 @@ class BackgroundTest {
     void keepsInterruptStatus() throws InterruptedException {
         BlockingQueue<Boolean> interrupted = new LinkedBlockingQueue<>();
         Background observed = new Background(
-                workers, action -> interrupted.add(Thread.currentThread().isInterrupted())
+                workers,
+                action -> interrupted.add(Thread.currentThread().isInterrupted())
         );
         observed.run(
                 () -> {
                     throw new InterruptedException();
-                }, result -> {
-                }, error -> {
+                },
+                result -> {
+                },
+                error -> {
                 }
         );
         assertEquals(true, interrupted.poll(10, TimeUnit.SECONDS));
@@ -259,7 +265,9 @@ class BackgroundTest {
                 () -> {
                     begun.countDown();
                     return new CountDownLatch(1).await(1, TimeUnit.MINUTES);
-                }, result -> fail(), error -> fail()
+                },
+                result -> fail(),
+                error -> fail()
         );
         begun.await();
         workers.shutdownNow();
@@ -302,8 +310,10 @@ class BackgroundTest {
                         begun.countDown();
                         finish.await();
                         return null;
-                    }, result -> {
-                    }, error -> {
+                    },
+                    result -> {
+                    },
+                    error -> {
                     }
             );
         }
@@ -313,8 +323,10 @@ class BackgroundTest {
                 () -> {
                     saved.set(true);
                     return null;
-                }, result -> {
-                }, error -> {
+                },
+                result -> {
+                },
+                error -> {
                 }
         );
         workers.shutdown();
@@ -332,8 +344,10 @@ class BackgroundTest {
                     () -> {
                         begun.countDown();
                         return new CountDownLatch(1).await(1, TimeUnit.MINUTES);
-                    }, result -> {
-                    }, error -> {
+                    },
+                    result -> {
+                    },
+                    error -> {
                     }
             ));
         }
@@ -360,7 +374,10 @@ class BackgroundTest {
 
     private Background.Task<?> heavy(Callable<Object> work) {
         return background.runHeavy(
-                work, waiting -> reports.add(waiting ? "waiting" : "begun"), reports::add, reports::add,
+                work,
+                waiting -> reports.add(waiting ? "waiting" : "begun"),
+                reports::add,
+                reports::add,
                 () -> reports.add("canceled")
         );
     }

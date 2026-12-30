@@ -31,7 +31,8 @@ public final class ServerStart {
     public static ServerStart prepare(Server server, List<Server> all) throws UserException, IOException {
         server.checkFolder();
         return new ServerStart(
-                server, ServerPorts.findConflict(server, all).orElse(null),
+                server,
+                ServerPorts.findConflict(server, all).orElse(null),
                 Eula.isAccepted(server.profile().directoryPath())
         );
     }

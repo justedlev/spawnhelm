@@ -39,7 +39,8 @@ final class InstallPlanPane extends VBox {
                 texts.get(
                         "catalog.confirm.hint",
                         String.format("%.1f", plan.size() / (1024.0 * 1024.0))
-                ), "muted"
+                ),
+                "muted"
         ));
     }
 

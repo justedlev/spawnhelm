@@ -49,7 +49,8 @@ final class ImportDialog extends TransferDialog<Server> {
             field.setMaxWidth(Double.MAX_VALUE);
         }
         setDetails(
-                InstallPlanPane.wrapped(texts.get("import-file.trust"), "notice"), content(),
+                InstallPlanPane.wrapped(texts.get("import-file.trust"), "notice"),
+                content(),
                 InstallPlanPane.wrapped(texts.get("import-file.hint"), "muted")
         );
     }
@@ -70,7 +71,8 @@ final class ImportDialog extends TransferDialog<Server> {
         grid.addRow(3, label("settings.ram"), value("importMemory", memory(settings)));
         grid.addRow(4, label("settings.arguments.java"), arguments("importJavaArguments", settings.javaArguments()));
         grid.addRow(
-                5, label("settings.arguments.server"),
+                5,
+                label("settings.arguments.server"),
                 arguments("importServerArguments", settings.serverArguments())
         );
         return grid;
@@ -141,8 +143,15 @@ final class ImportDialog extends TransferDialog<Server> {
             return;
         }
         run(
-                texts.get("import-file.running"), progress -> ServerTransfer.importFrom(
-                        archive, context.manager(), serverName, directory, ramLimitMb, progress)
+                texts.get("import-file.running"),
+                progress -> ServerTransfer.importFrom(
+                        archive,
+                        context.manager(),
+                        serverName,
+                        directory,
+                        ramLimitMb,
+                        progress
+                )
         );
     }
 }

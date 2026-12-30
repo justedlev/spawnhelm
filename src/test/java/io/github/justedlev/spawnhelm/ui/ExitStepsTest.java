@@ -56,14 +56,19 @@ class ExitStepsTest {
         server = manager.add(ServerProfile.create("First", jar));
         exit = TestWindow.onInterface(() ->
                 new ExitSteps(
-                        manager, new Dialogs(
-                        new Stage(), texts,
-                        new Themes(
-                                Theme.DARK, new SimpleObjectProperty<>(ColorScheme.DARK), theme -> {
-                        }
-                        )
-                ),
-                        texts, ends::incrementAndGet
+                        manager,
+                        new Dialogs(
+                                new Stage(),
+                                texts,
+                                new Themes(
+                                        Theme.DARK,
+                                        new SimpleObjectProperty<>(ColorScheme.DARK),
+                                        theme -> {
+                                        }
+                                )
+                        ),
+                        texts,
+                        ends::incrementAndGet
                 ));
     }
 
@@ -99,7 +104,8 @@ class ExitStepsTest {
         assertEquals("error.closing", assertThrows(UserException.class, () -> WorldBackup.create(server)).key());
 
         TestWindow.awaitTrue(
-                "The application did not end", () -> {
+                "The application did not end",
+                () -> {
                     boolean ended = exit.proceed();
                     assertEquals(ended ? 1 : 0, ends.get());
                     assertFalse(ended && server.process().state().isActive());

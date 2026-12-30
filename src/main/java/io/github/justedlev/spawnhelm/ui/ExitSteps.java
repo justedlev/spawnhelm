@@ -43,7 +43,8 @@ final class ExitSteps {
         } else if (!active) {
             dialogs.info(texts.get("exit.backup.waiting"));
         } else if (dialogs.confirm(
-                texts.get("exit.waiting"), texts.get("exit.force"),
+                texts.get("exit.waiting"),
+                texts.get("exit.force"),
                 texts.get("exit.keep-waiting")
         )) {
             manager.killAll();

@@ -38,7 +38,8 @@ class PaperCatalogTest {
         service = new FakeService();
         catalog = new PaperCatalog(PaperCatalog.Project.PAPER, service.uri(), Duration.ofSeconds(30));
         service.serve(
-                "/graphql", "{'data':{'project':{'versions':{'nodes':["
+                "/graphql",
+                "{'data':{'project':{'versions':{'nodes':["
                         + "{'key':'3.0','stable':{'nodes':[]},'latest':{'nodes':[{'number':9}]}},"
                         + "{'key':'2.0','stable':{'nodes':[{'number':7}]},'latest':{'nodes':[{'number':8}]}},"
                         + "{'key':'1.0','stable':{'nodes':[]},'latest':{'nodes':[]}}]}}}}"
@@ -89,7 +90,9 @@ class PaperCatalogTest {
         service.serve("/v3/projects/folia/versions/2.0/builds/7", build(sha256));
         catalog = new PaperCatalog(PaperCatalog.Project.FOLIA, service.uri(), Duration.ofSeconds(30));
         var download = catalog.download(
-                catalog.versions().get(1), directory, value -> {
+                catalog.versions().get(1),
+                directory,
+                value -> {
                 }
         );
         assertTrue(service.received("/graphql").endsWith("\"variables\":{\"project\":\"folia\"}}"));
@@ -101,10 +104,13 @@ class PaperCatalogTest {
     void rejectsDamagedDownload() throws Exception {
         Version version = catalog.versions().get(0);
         assertEquals(
-                "error.download.checksum", assertThrows(
+                "error.download.checksum",
+                assertThrows(
                         UserException.class,
                         () -> catalog.download(
-                                version, directory, value -> {
+                                version,
+                                directory,
+                                value -> {
                                 }
                         )
                 ).key()

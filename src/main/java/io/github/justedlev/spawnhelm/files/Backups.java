@@ -256,7 +256,8 @@ public final class Backups {
         }
         try {
             return new AutomaticBackup(
-                    file, LocalDateTime.parse(matcher.group(1), TIMESTAMP),
+                    file,
+                    LocalDateTime.parse(matcher.group(1), TIMESTAMP),
                     matcher.group(2) == null ? 1 : Integer.parseInt(matcher.group(2))
             );
         } catch (DateTimeParseException e) {
@@ -274,8 +275,14 @@ public final class Backups {
         deleteLeftovers(directory);
         // Check first, so that a link to a large folder around the world does not fill the disk before it is noticed.
         for (Path world : worlds) {
-            ZipFolders.check(world, directory, path -> false, "error.backup", bytes -> {
-            });
+            ZipFolders.check(
+                    world,
+                    directory,
+                    path -> false,
+                    "error.backup",
+                    bytes -> {
+                    }
+            );
         }
         Path target = unused(directory, prefix + time.format(TIMESTAMP), ".zip");
         Path temporary = target.resolveSibling(target.getFileName() + ".tmp");
@@ -284,7 +291,12 @@ public final class Backups {
                 int files = 0;
                 for (Path world : worlds) {
                     files += ZipFolders.add(
-                            zip, serverDirectory, world, "", path -> false, bytes -> {
+                            zip,
+                            serverDirectory,
+                            world,
+                            "",
+                            path -> false,
+                            bytes -> {
                             }
                     );
                 }
@@ -445,7 +457,8 @@ public final class Backups {
             if (size > usableSpace) {
                 throw new UserException(
                         "error.backup.space",
-                        Math.ceilDiv(size, MEGABYTE), Math.floorDiv(usableSpace, MEGABYTE)
+                        Math.ceilDiv(size, MEGABYTE),
+                        Math.floorDiv(usableSpace, MEGABYTE)
                 );
             }
             return Optional.of(new Listing(zip.size(), size));
@@ -558,7 +571,10 @@ public final class Backups {
         long[] used = new long[1];
         try (InputStream input = Files.newInputStream(archive); ZipInputStream zip = new ZipInputStream(input)) {
             return ZipFolders.extract(
-                    zip, target, "", bytes -> {
+                    zip,
+                    target,
+                    "",
+                    bytes -> {
                         used[0] += bytes == 0 ? ServerArchive.ENTRY_SIZE : bytes;
                         if (used[0] > limit) {
                             throw new UserException("error.backup.reserve", Math.floorDiv(free, MEGABYTE));

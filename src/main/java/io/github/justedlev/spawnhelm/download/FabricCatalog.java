@@ -49,8 +49,10 @@ public final class FabricCatalog implements ServerSource {
         return downloader.json(service.resolve("v2/versions/game")).valueStream().map(node -> {
             String id = node.path("version").asText();
             return new Version(
-                    id, node.path("stable").asBoolean(), service.resolve("v2/versions/loader/"
-                    + Downloader.encode(id) + "/" + loader + "/" + launcher + "/server/jar")
+                    id,
+                    node.path("stable").asBoolean(),
+                    service.resolve("v2/versions/loader/"
+                            + Downloader.encode(id) + "/" + loader + "/" + launcher + "/server/jar")
             );
         }).toList();
     }

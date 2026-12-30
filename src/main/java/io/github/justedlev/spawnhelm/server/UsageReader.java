@@ -46,8 +46,11 @@ final class UsageReader {
             }
         }
         return new UsageSample(
-                nanos, cpu, LongStream.of(memory).filter(bytes -> bytes > 0).findFirst(),
-                traffic.received(), traffic.sent()
+                nanos,
+                cpu,
+                LongStream.of(memory).filter(bytes -> bytes > 0).findFirst(),
+                traffic.received(),
+                traffic.sent()
         );
     }
 

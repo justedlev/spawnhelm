@@ -58,8 +58,10 @@ public class PropertiesController {
     }
 
     private static final Map<String, List<String>> CHOICES = Map.of(
-            "gamemode", List.of("survival", "creative", "adventure", "spectator"),
-            "difficulty", List.of("peaceful", "easy", "normal", "hard")
+            "gamemode",
+            List.of("survival", "creative", "adventure", "spectator"),
+            "difficulty",
+            List.of("peaceful", "easy", "normal", "hard")
     );
 
     private final UiContext context;
@@ -312,7 +314,10 @@ public class PropertiesController {
         // It could return the values from before.
         stopReading();
         Saving started = new Saving(
-                server, Map.copyOf(changes), Map.copyOf(originals), new ArrayList<>(List.of(onEnd))
+                server,
+                Map.copyOf(changes),
+                Map.copyOf(originals),
+                new ArrayList<>(List.of(onEnd))
         );
         saving = started;
         originals.putAll(changes);
@@ -323,7 +328,9 @@ public class PropertiesController {
                 () -> {
                     io.save(file, checked);
                     return null;
-                }, done -> finishSaving(started), error -> undoSaving(started, error)
+                },
+                done -> finishSaving(started),
+                error -> undoSaving(started, error)
         );
         if (task.isCancelled()) {
             undoSaving(started, new UserException("error.closing"));

@@ -36,8 +36,12 @@ public final class Server {
      * Creates a server that is not in a list, so no other one can have its folder.
      */
     Server(ServerProfile profile, ServerSettings settings) {
-        this(profile, settings, server -> {
-        });
+        this(
+                profile,
+                settings,
+                server -> {
+                }
+        );
     }
 
     Server(ServerProfile profile, ServerSettings settings, FolderCheck folderCheck) {

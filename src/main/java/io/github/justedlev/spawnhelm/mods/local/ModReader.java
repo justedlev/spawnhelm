@@ -32,8 +32,10 @@ final class ModReader {
     private static final long MAX_UNPACKED = 128L * 1024 * 1024;
     private static final int MAX_DEPTH = 3;
     private static final List<String> DESCRIPTIONS = List.of(
-            ModMetadata.FABRIC_FILE, ModMetadata.QUILT_FILE,
-            ModMetadata.FORGE_FILE, ModMetadata.NEOFORGE_FILE
+            ModMetadata.FABRIC_FILE,
+            ModMetadata.QUILT_FILE,
+            ModMetadata.FORGE_FILE,
+            ModMetadata.NEOFORGE_FILE
     );
     /**
      * Where Forge and NeoForge keep the libraries packed inside a mod.
@@ -66,7 +68,9 @@ final class ModReader {
     }
 
     private static ModFile describe(
-            Path file, Map<Loader, ModMetadata> descriptions, Set<ModMetadata> bundled,
+            Path file,
+            Map<Loader, ModMetadata> descriptions,
+            Set<ModMetadata> bundled,
             Loader loader
     ) {
         Set<String> provided = bundled.stream()
@@ -84,8 +88,14 @@ final class ModReader {
         Set<String> dependencies = new LinkedHashSet<>(chosen.dependencies());
         dependencies.removeAll(provided);
         return new ModFile(
-                file, chosen.name().isEmpty() ? fileName : chosen.name(), chosen.version(),
-                Set.copyOf(descriptions.keySet()), chosen.side(), chosen.ids(), provided, dependencies
+                file,
+                chosen.name().isEmpty() ? fileName : chosen.name(),
+                chosen.version(),
+                Set.copyOf(descriptions.keySet()),
+                chosen.side(),
+                chosen.ids(),
+                provided,
+                dependencies
         );
     }
 

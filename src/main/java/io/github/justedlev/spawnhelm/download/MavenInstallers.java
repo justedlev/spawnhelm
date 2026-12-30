@@ -91,7 +91,8 @@ final class MavenInstallers {
             throw new UserException("error.install.java", javaVersion, current);
         }
         return Installation.create(
-                directory, installation -> {
+                directory,
+                installation -> {
                     String checksum = new String(
                             downloader.content(URI.create(installer + ".sha256")),
                             StandardCharsets.UTF_8

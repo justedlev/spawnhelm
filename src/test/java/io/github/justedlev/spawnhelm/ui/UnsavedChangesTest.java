@@ -25,7 +25,10 @@ class UnsavedChangesTest {
             names -> {
                 questions.add(names);
                 return answer;
-            }, () -> events.add("refused"), rules.form("rules"), launch.form("launch")
+            },
+            () -> events.add("refused"),
+            rules.form("rules"),
+            launch.form("launch")
     );
 
     @Test

@@ -50,8 +50,16 @@ record ModMetadata(
      * Parts of the game and the loaders, which are not separate mod files.
      */
     private static final Set<String> BUILT_IN = Set.of(
-            "minecraft", "java", "fabricloader", "fabric-loader",
-            "quilt_loader", "mixinextras", "forge", "neoforge", "fml", "mcp"
+            "minecraft",
+            "java",
+            "fabricloader",
+            "fabric-loader",
+            "quilt_loader",
+            "mixinextras",
+            "forge",
+            "neoforge",
+            "fml",
+            "mcp"
     );
     private static final Set<String> BUILT_IN_LANGUAGES = Set.of("javafml", "lowcodefml", "minecraft");
     private static final Set<String> PLATFORM = Set.of("minecraft", "forge", "neoforge");
@@ -70,8 +78,13 @@ record ModMetadata(
                 .map(jar -> jar.path("file").asText())
                 .collect(Collectors.toSet());
         return new ModMetadata(
-                Loader.FABRIC, clean(mod.path("name").asText()), clean(mod.path("version").asText()),
-                environment(mod.path("environment")), ids, dependencies, bundled
+                Loader.FABRIC,
+                clean(mod.path("name").asText()),
+                clean(mod.path("version").asText()),
+                environment(mod.path("environment")),
+                ids,
+                dependencies,
+                bundled
         );
     }
 
@@ -96,8 +109,13 @@ record ModMetadata(
             default -> Side.UNKNOWN;
         };
         return new ModMetadata(
-                Loader.QUILT, clean(loader.path("metadata").path("name").asText()),
-                clean(loader.path("version").asText()), side, ids, dependencies, bundled
+                Loader.QUILT,
+                clean(loader.path("metadata").path("name").asText()),
+                clean(loader.path("version").asText()),
+                side,
+                ids,
+                dependencies,
+                bundled
         );
     }
 
@@ -168,7 +186,12 @@ record ModMetadata(
         // The first versions of NeoForge used the same file name as Forge.
         Loader loader = needsNeoForge && !needsForge ? Loader.NEOFORGE : Loader.FORGE;
         return new ModMetadata(
-                neoForgeFile ? Loader.NEOFORGE : loader, name, version, side, ids, dependencies,
+                neoForgeFile ? Loader.NEOFORGE : loader,
+                name,
+                version,
+                side,
+                ids,
+                dependencies,
                 Set.of()
         );
     }

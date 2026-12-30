@@ -217,8 +217,8 @@ public record CopyPlan(
 ```
 
 **Layout.** The code is formatted with IntelliJ IDEA. Lines have up to 120 characters. If the arguments of a call, the
-parameters of a method, or the resources of a `try` do not fit, they start on a new line, and the closing parenthesis
-has its own line:
+parameters of a method, or the resources of a `try` do not fit, each of them has its own line, and so does the closing
+parenthesis:
 
 ```java
 return new Loaded(
@@ -226,6 +226,9 @@ return new Loaded(
         List.of(FILE + " cannot be read, so the defaults are used: " + e.getClass().getSimpleName())
 );
 ```
+
+IntelliJ IDEA does this only for lines that are too long. If a list is already wrapped, it keeps several arguments on
+one line, so split them yourself.
 
 Javadoc comments always have several lines, also for a single sentence. Imports never use wildcards. Their order is all
 others, then `java` and `javax`, then static ones, with a blank line between these groups.

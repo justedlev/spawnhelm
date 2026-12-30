@@ -62,11 +62,23 @@ class ServerTransferTest {
         Files.writeString(folder.resolve("server.properties"), "motd=Hi\nserver-port=25570\n");
         ServerProfile profile = ServerProfile.create("First", FakeServer.createJar(folder));
         original = manager.add(new ServerProfile(
-                profile.id(), "First", profile.directory(), profile.jarName(), 1024, 2048,
-                ProcessHandle.current().info().command().orElse(""), "-Da=b", "--x", false, true, true
+                profile.id(),
+                "First",
+                profile.directory(),
+                profile.jarName(),
+                1024,
+                2048,
+                ProcessHandle.current().info().command().orElse(""),
+                "-Da=b",
+                "--x",
+                false,
+                true,
+                true
         ));
         manager.updateBackups(
-                original, BackupSchedule.daily(LocalTime.of(3, 30), 4, Instant.parse("2024-01-01T00:00:00Z")));
+                original,
+                BackupSchedule.daily(LocalTime.of(3, 30), 4, Instant.parse("2024-01-01T00:00:00Z"))
+        );
         file = temporary.resolve("First.zip");
         target = temporary.resolve("new/Second");
     }
@@ -85,7 +97,13 @@ class ServerTransferTest {
 
     private Server importServer(int ramLimit, TransferProgress progress) throws Exception {
         return ServerTransfer.importFrom(
-                ServerArchive.read(file), manager, "Second", target, ramLimit, progress);
+                ServerArchive.read(file),
+                manager,
+                "Second",
+                target,
+                ramLimit,
+                progress
+        );
     }
 
     private Map<String, String> properties() throws IOException {
@@ -103,9 +121,20 @@ class ServerTransferTest {
         assertNotEquals(old.id(), profile.id());
         assertEquals(
                 new ServerProfile(
-                        profile.id(), "Second", target.toString(), old.jarName(), 1024, 2048, "", "-Da=b", "--x",
-                        false, true, true
-                ), profile
+                        profile.id(),
+                        "Second",
+                        target.toString(),
+                        old.jarName(),
+                        1024,
+                        2048,
+                        "",
+                        "-Da=b",
+                        "--x",
+                        false,
+                        true,
+                        true
+                ),
+                profile
         );
         BackupSchedule schedule = server.automaticBackups().schedule();
         assertEquals(LocalTime.of(3, 30), schedule.time());
@@ -156,7 +185,9 @@ class ServerTransferTest {
 
     private void setProperty(String key, String value) throws IOException {
         PropertiesFile.update(
-                original.profile().directoryPath().resolve("server.properties"), Map.of(key, value));
+                original.profile().directoryPath().resolve("server.properties"),
+                Map.of(key, value)
+        );
     }
 
     @Test
@@ -172,8 +203,10 @@ class ServerTransferTest {
     void canceledImportLeavesNothing(double cancelAt) throws Exception {
         export();
         assertThrows(
-                InterruptedIOException.class, () -> importServer(
-                        RAM_LIMIT, share -> {
+                InterruptedIOException.class,
+                () -> importServer(
+                        RAM_LIMIT,
+                        share -> {
                             if (share >= cancelAt) {
                                 throw new InterruptedIOException();
                             }
@@ -231,8 +264,10 @@ class ServerTransferTest {
         // An empty folder of the user stays after a failure.
         Files.delete(target.resolve("mine.txt"));
         assertThrows(
-                InterruptedIOException.class, () -> importServer(
-                        RAM_LIMIT, share -> {
+                InterruptedIOException.class,
+                () -> importServer(
+                        RAM_LIMIT,
+                        share -> {
                             throw new InterruptedIOException();
                         }
                 )
@@ -254,7 +289,11 @@ class ServerTransferTest {
             Thread.sleep(20);
         }
         ServerTransfer.exportTo(
-                original, new ServerArchive.Parts(true, true), file, share -> assertTrue(original.isBusy()));
+                original,
+                new ServerArchive.Parts(true, true),
+                file,
+                share -> assertTrue(original.isBusy())
+        );
         assertFalse(original.isBusy());
     }
 }

@@ -23,7 +23,8 @@ public final class LogFileName {
      * Windows opens a device instead of a file with such a name, whatever the extension is.
      */
     private static final Pattern DEVICE = Pattern.compile(
-            "(con|prn|aux|nul|conin\\$|conout\\$|(com|lpt)[0-9\u00B9\u00B2\u00B3]) *(\\..*)?", Pattern.CASE_INSENSITIVE
+            "(con|prn|aux|nul|conin\\$|conout\\$|(com|lpt)[0-9\u00B9\u00B2\u00B3]) *(\\..*)?",
+            Pattern.CASE_INSENSITIVE
     );
 
     /**

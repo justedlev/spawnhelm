@@ -68,7 +68,8 @@ final class NewServerDialog extends Dialog<ServerProfile> {
         createButton = (Button) getDialogPane().lookupButton(createType);
         createButton.getStyleClass().add("primary");
         createButton.addEventFilter(
-                ActionEvent.ACTION, event -> {
+                ActionEvent.ACTION,
+                event -> {
                     // The dialog stays open until the download finishes.
                     event.consume();
                     create();
@@ -136,11 +137,13 @@ final class NewServerDialog extends Dialog<ServerProfile> {
         snapshots.setText(texts.get(type.getValue().key("create.unstable")));
         setBusy(true, texts.get("create.loading"));
         work = context.background().run(
-                source()::versions, loaded -> {
+                source()::versions,
+                loaded -> {
                     versions = loaded;
                     showVersions();
                     setBusy(false, "");
-                }, this::fail
+                },
+                this::fail
         );
     }
 

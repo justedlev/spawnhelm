@@ -47,7 +47,8 @@ public final class Texts {
         this.language = closest(language);
         // Without this control, English would fall back to the language of the operating system.
         bundle = ResourceBundle.getBundle(
-                "i18n.messages", Locale.forLanguageTag(this.language),
+                "i18n.messages",
+                Locale.forLanguageTag(this.language),
                 ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES)
         );
     }

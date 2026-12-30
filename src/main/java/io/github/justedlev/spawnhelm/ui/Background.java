@@ -41,8 +41,12 @@ public final class Background {
      */
     public <T> Future<?> run(Callable<T> work, Consumer<T> onSuccess, Consumer<Throwable> onError) {
         Task<T> task = new Task<>(
-                work, null, onSuccess, onError, () -> {
-        }
+                work,
+                null,
+                onSuccess,
+                onError,
+                () -> {
+                }
         );
         start(task, workers::run);
         return task;
@@ -58,7 +62,10 @@ public final class Background {
      *                   canceled after its end, but before its result has arrived, counts as canceled too.
      */
     public <T> Task<?> runHeavy(
-            Callable<T> work, Consumer<Boolean> onWaiting, Consumer<T> onSuccess, Consumer<Throwable> onError,
+            Callable<T> work,
+            Consumer<Boolean> onWaiting,
+            Consumer<T> onSuccess,
+            Consumer<Throwable> onError,
             Runnable onCanceled
     ) {
         Task<T> task = new Task<>(work, onWaiting, onSuccess, onError, onCanceled);
@@ -112,7 +119,10 @@ public final class Background {
         private volatile boolean canceled;
 
         private Task(
-                Callable<T> work, Consumer<Boolean> onWaiting, Consumer<T> onSuccess, Consumer<Throwable> onError,
+                Callable<T> work,
+                Consumer<Boolean> onWaiting,
+                Consumer<T> onSuccess,
+                Consumer<Throwable> onError,
                 Runnable onCanceled
         ) {
             super(() -> {

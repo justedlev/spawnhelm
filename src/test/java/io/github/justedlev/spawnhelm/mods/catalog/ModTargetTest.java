@@ -121,7 +121,8 @@ class ModTargetTest {
 
     static Path launcher(Path directory, String gameVersion) throws IOException {
         return jar(
-                directory.resolve("fabric.jar"), LAUNCHER,
+                directory.resolve("fabric.jar"),
+                LAUNCHER,
                 Map.of("install.properties", "fabric-loader-version=0.16.14\ngame-version=" + gameVersion)
         );
     }
@@ -131,12 +132,14 @@ class ModTargetTest {
      */
     static Path quilt(Path directory, String gameVersion) throws IOException {
         jar(
-                directory.resolve("server.jar"), "net.minecraft.bundler.Main",
+                directory.resolve("server.jar"),
+                "net.minecraft.bundler.Main",
                 Map.of("version.json", "{\"id\":\"" + gameVersion + "\"}")
         );
         return jar(
                 directory.resolve("quilt-server-launch.jar"),
-                "org.quiltmc.loader.impl.launch.server.QuiltServerLauncher", Map.of()
+                "org.quiltmc.loader.impl.launch.server.QuiltServerLauncher",
+                Map.of()
         );
     }
 

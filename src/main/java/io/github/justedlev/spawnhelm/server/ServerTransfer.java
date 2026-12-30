@@ -24,7 +24,10 @@ public final class ServerTransfer {
      * Exports a stopped server. Meanwhile it is busy, so its files belong together.
      */
     public static Path exportTo(
-            Server server, ServerArchive.Parts parts, Path target, TransferProgress progress
+            Server server,
+            ServerArchive.Parts parts,
+            Path target,
+            TransferProgress progress
     ) throws Exception {
         return server.whileStopped(() -> {
             ServerArchive.write(server.profile(), server.automaticBackups().schedule(), parts, target, progress);
@@ -40,11 +43,16 @@ public final class ServerTransfer {
      * @param ramLimitMb the most memory that the server may get on this computer
      */
     public static Server importFrom(
-            ServerArchive archive, ServerManager manager, String name, Path directory, int ramLimitMb,
+            ServerArchive archive,
+            ServerManager manager,
+            String name,
+            Path directory,
+            int ramLimitMb,
             TransferProgress progress
     ) throws IOException, InterruptedException, UserException {
         return NewFolder.fill(
-                directory, () -> {
+                directory,
+                () -> {
                     archive.unpack(directory, progress);
                     if (Eula.isAccepted(directory)) {
                         // Whoever exported the server has agreed, which does not count for anybody else.
@@ -54,7 +62,9 @@ public final class ServerTransfer {
                     ServerArchive.Settings settings = archive.settings().withMemoryUpTo(ramLimitMb);
                     // Backups that were due before the import have not been missed.
                     Server server = manager.add(
-                            settings.profile(name, directory), settings.backups().withSince(Instant.now()));
+                            settings.profile(name, directory),
+                            settings.backups().withSince(Instant.now())
+                    );
                     LOG.info(server.profile().logName() + ": imported from a file");
                     return server;
                 }

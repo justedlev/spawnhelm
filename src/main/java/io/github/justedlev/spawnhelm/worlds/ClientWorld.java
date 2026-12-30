@@ -76,8 +76,23 @@ public record ClientWorld(
     private static final String OLD_SEED = "Data.WorldGenSettings.seed";
     private static final String OLDEST_SEED = "Data.RandomSeed";
     private static final Set<String> VALUES = Set.of(
-            NAME, LAST_PLAYED, GAME_MODE, BRANDS, VERSION, SERIES, HARDCORE, DIFFICULTY, OWNER, OLD_HARDCORE,
-            OLD_DIFFICULTY, OLD_PLAYER, OLD_OWNER, OLDEST_OWNER_FIRST, OLDEST_OWNER_SECOND, OLD_SEED, OLDEST_SEED
+            NAME,
+            LAST_PLAYED,
+            GAME_MODE,
+            BRANDS,
+            VERSION,
+            SERIES,
+            HARDCORE,
+            DIFFICULTY,
+            OWNER,
+            OLD_HARDCORE,
+            OLD_DIFFICULTY,
+            OLD_PLAYER,
+            OLD_OWNER,
+            OLDEST_OWNER_FIRST,
+            OLDEST_OWNER_SECOND,
+            OLD_SEED,
+            OLDEST_SEED
     );
     private static final String SEED = "data.seed";
 
@@ -256,7 +271,9 @@ public record ClientWorld(
 
         private Optional<UUID> id(String key) {
             return value(key, int[].class).map(parts -> new UUID(
-                    (long) parts[0] << 32 | parts[1] & 0xFFFFFFFFL, (long) parts[2] << 32 | parts[3] & 0xFFFFFFFFL));
+                    (long) parts[0] << 32 | parts[1] & 0xFFFFFFFFL,
+                    (long) parts[2] << 32 | parts[3] & 0xFFFFFFFFL
+            ));
         }
     }
 }

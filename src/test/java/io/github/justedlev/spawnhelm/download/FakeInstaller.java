@@ -75,7 +75,10 @@ public class FakeInstaller {
             case "WAIT" -> waitForever();
             case "WAIT_IN_PROGRAM" -> new ProcessBuilder(
                     Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                    "-cp", System.getProperty("java.class.path"), FakeInstaller.class.getName(), WAIT_ARGUMENT
+                    "-cp",
+                    System.getProperty("java.class.path"),
+                    FakeInstaller.class.getName(),
+                    WAIT_ARGUMENT
             ).inheritIO().start().waitFor();
             default -> {
             }

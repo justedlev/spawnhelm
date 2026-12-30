@@ -81,7 +81,8 @@ public final class WorldBackup {
             if (schedule.enabled()) {
                 try {
                     int deleted = Backups.deleteOldAutomatic(
-                            server.profile().directoryPath(), created,
+                            server.profile().directoryPath(),
+                            created,
                             schedule.keep()
                     );
                     if (deleted > 0) {

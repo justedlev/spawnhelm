@@ -60,7 +60,8 @@ class ForgeFilesTest {
         install(directory, FORGE);
         install(directory, NEOFORGE);
         Files.writeString(
-                directory.resolve("run.sh"), "#java @libraries/" + FORGE + "/unix_args.txt\n"
+                directory.resolve("run.sh"),
+                "#java @libraries/" + FORGE + "/unix_args.txt\n"
                         + "/opt/java -Xmx9G @\"libraries/" + NEOFORGE + "/unix_args.txt\" nogui # caf\u00E9\n"
         );
         assertEquals(
@@ -68,7 +69,8 @@ class ForgeFilesTest {
                 ForgeFiles.argumentFile(directory, "run.sh", false)
         );
         Files.writeString(
-                directory.resolve("run.bat"), "@REM java @libraries/" + FORGE + "/win_args.txt\r\n"
+                directory.resolve("run.bat"),
+                "@REM java @libraries/" + FORGE + "/win_args.txt\r\n"
                         + "java @libraries\\" + NEOFORGE.replace('/', '\\') + "\\win_args.txt %*\r\n"
         );
         assertEquals("libraries/" + NEOFORGE + "/win_args.txt", ForgeFiles.argumentFile(directory, "run.bat", true));
@@ -149,17 +151,18 @@ class ForgeFilesTest {
 
     @ParameterizedTest
     @CsvSource(
-            delimiter = '|', value = {
-            "''                                        | 1024 | 2048",
-            "# -Xmx4G                                  | 1024 | 2048",
-            "-Xmx4G                                    | 1024 | 4096",
-            "-Xms3g                                    | 3072 | 3072",
-            "-Xms2500M -XX:+UseG1GC -Xmx6G # -Xmx9G    | 2500 | 6144",
-            "-Xmx2G -Xmx8388608k                       | 1024 | 8192",
-            "\"-Xmx1073741824\" -Xms1G                 | 1024 | 1024",
-            "-XX:InitialHeapSize=1g -XX:MaxHeapSize=3g | 1024 | 3072",
-            "-Xmx100M                                  | 512  | 512",
-            "-Xmx999999999999999T                      | 1024 | 2147483647"}
+            delimiter = '|',
+            value = {
+                    "''                                        | 1024 | 2048",
+                    "# -Xmx4G                                  | 1024 | 2048",
+                    "-Xmx4G                                    | 1024 | 4096",
+                    "-Xms3g                                    | 3072 | 3072",
+                    "-Xms2500M -XX:+UseG1GC -Xmx6G # -Xmx9G    | 2500 | 6144",
+                    "-Xmx2G -Xmx8388608k                       | 1024 | 8192",
+                    "\"-Xmx1073741824\" -Xms1G                 | 1024 | 1024",
+                    "-XX:InitialHeapSize=1g -XX:MaxHeapSize=3g | 1024 | 3072",
+                    "-Xmx100M                                  | 512  | 512",
+                    "-Xmx999999999999999T                      | 1024 | 2147483647"}
     )
     void takesOverMemory(String options, int min, int max) throws Exception {
         install(directory, FORGE);
@@ -191,8 +194,18 @@ class ForgeFilesTest {
         Files.writeString(server.resolve("user_jvm_args.txt"), "# -Dprinted=no\n-Dprinted=file\n-Xmx1T\n");
         ServerProfile created = ServerProfile.create("A", server.resolve("run.sh"));
         ServerProfile profile = new ServerProfile(
-                "id", "A", created.directory(), created.jarName(), 512, 512, "",
-                "", "--port 1", false, false, false
+                "id",
+                "A",
+                created.directory(),
+                created.jarName(),
+                512,
+                512,
+                "",
+                "",
+                "--port 1",
+                false,
+                false,
+                false
         );
 
         boolean windows = System.getProperty("os.name").startsWith("Windows");
@@ -215,8 +228,18 @@ class ForgeFilesTest {
 
     private ServerProfile profile(String file, String javaArguments, String serverArguments) {
         return new ServerProfile(
-                "id", "A", directory.toString(), file, 512, 600, "", javaArguments, serverArguments,
-                false, false, false
+                "id",
+                "A",
+                directory.toString(),
+                file,
+                512,
+                600,
+                "",
+                javaArguments,
+                serverArguments,
+                false,
+                false,
+                false
         );
     }
 
@@ -228,14 +251,16 @@ class ForgeFilesTest {
         Files.writeString(files.resolve("unix_args.txt"), "-DlibraryDirectory=libraries\n");
         Files.writeString(files.resolve("win_args.txt"), "-DlibraryDirectory=libraries\n");
         Files.writeString(
-                directory.resolve("run.sh"), """
+                directory.resolve("run.sh"),
+                """
                         #!/usr/bin/env sh
                         # Add custom JVM arguments to the user_jvm_args.txt
                         java @user_jvm_args.txt @libraries/%s/unix_args.txt "$@"
                         """.formatted(version)
         );
         Files.writeString(
-                directory.resolve("run.bat"), """
+                directory.resolve("run.bat"),
+                """
                         @echo off
                         REM Add custom JVM arguments to the user_jvm_args.txt
                         java @user_jvm_args.txt @libraries/%s/win_args.txt %%*

@@ -40,12 +40,14 @@ class FabricCatalogTest {
         VersionCatalog minecraft = new VersionCatalog(service.uri().resolve("manifest"), TIMEOUT);
         catalog = new FabricCatalog(service.uri(), minecraft, TIMEOUT);
         service.serve(
-                "/v2/versions/loader", "[{'version':'0.9','stable':false},{'version':'0.8','stable':true},"
+                "/v2/versions/loader",
+                "[{'version':'0.9','stable':false},{'version':'0.8','stable':true},"
                         + "{'version':'0.7','stable':true}]"
         );
         service.serve("/v2/versions/installer", "[{'version':'2.0','stable':true}]");
         service.serve(
-                "/v2/versions/game", "[{'version':'3.0 Pre 1','stable':false},{'version':'2.0','stable':true},"
+                "/v2/versions/game",
+                "[{'version':'3.0 Pre 1','stable':false},{'version':'2.0','stable':true},"
                         + "{'version':'special','stable':false}]"
         );
         service.serve("/manifest", "{'versions':[{'id':'2.0','type':'release','url':'B/minecraft'}]}");
@@ -87,10 +89,13 @@ class FabricCatalogTest {
         serveLauncher("2.0", content);
         Version version = catalog.versions().get(1);
         assertEquals(
-                "error.download.checksum", assertThrows(
+                "error.download.checksum",
+                assertThrows(
                         UserException.class,
                         () -> catalog.download(
-                                version, directory, value -> {
+                                version,
+                                directory,
+                                value -> {
                                 }
                         )
                 ).key()
@@ -107,7 +112,9 @@ class FabricCatalogTest {
         List<Version> versions = catalog.versions();
         assertEquals(List.of(false, true, false), versions.stream().map(Version::stable).toList());
         var download = catalog.download(
-                versions.get(1), directory, value -> {
+                versions.get(1),
+                directory,
+                value -> {
                 }
         );
         assertEquals(directory.resolve("server.jar"), download.jar());
@@ -119,8 +126,11 @@ class FabricCatalogTest {
     void downloadsVersionsThatMojangDoesNotList() throws Exception {
         serveLauncher("3.0%20Pre%201", launcher("3.0 Pre 1"));
         assertEquals(
-                0, catalog.download(
-                        catalog.versions().get(0), directory, value -> {
+                0,
+                catalog.download(
+                        catalog.versions().get(0),
+                        directory,
+                        value -> {
                         }
                 ).javaVersion()
         );

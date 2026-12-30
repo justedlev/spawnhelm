@@ -92,14 +92,16 @@ class ServerRuntimeTest {
         byte[] details = ("{\"downloads\": {\"server\": {\"url\": \"" + address + "server.jar\"}}}")
                 .getBytes(StandardCharsets.UTF_8);
         http.createContext(
-                "/details.json", exchange -> {
+                "/details.json",
+                exchange -> {
                     exchange.sendResponseHeaders(200, details.length);
                     exchange.getResponseBody().write(details);
                     exchange.close();
                 }
         );
         http.createContext(
-                "/server.jar", exchange -> {
+                "/server.jar",
+                exchange -> {
                     // The rest never arrives.
                     exchange.sendResponseHeaders(200, 1000);
                     exchange.getResponseBody().write(1);
@@ -111,7 +113,8 @@ class ServerRuntimeTest {
             start(new ServerRuntime.Limits(LONG, LONG, SHORT, LONG));
             Path folder = directory.resolve("new server");
             Future<?> download = work(() -> runtime.catalog().download(
-                    new ServerSource.Version("test", true, address.resolve("details.json")), folder,
+                    new ServerSource.Version("test", true, address.resolve("details.json")),
+                    folder,
                     share -> received.countDown()
             ));
             assertTrue(received.await(15, TimeUnit.SECONDS), () -> "No download: " + download.state());
@@ -430,25 +433,28 @@ class ServerRuntimeTest {
     @Test
     void waitsOnlyShortlyForBlockedCheck() throws Exception {
         CountDownLatch begun = new CountDownLatch(1);
-        create(new ServerRuntime.Limits(LONG, LONG, SHORT, SHORT), new Clock() {
+        create(
+                new ServerRuntime.Limits(LONG, LONG, SHORT, SHORT),
+                new Clock() {
 
-            @Override
-            public Instant instant() {
-                begun.countDown();
-                awaitFinish();
-                return CLOCK.instant();
-            }
+                    @Override
+                    public Instant instant() {
+                        begun.countDown();
+                        awaitFinish();
+                        return CLOCK.instant();
+                    }
 
-            @Override
-            public ZoneId getZone() {
-                return CLOCK.getZone();
-            }
+                    @Override
+                    public ZoneId getZone() {
+                        return CLOCK.getZone();
+                    }
 
-            @Override
-            public Clock withZone(ZoneId zone) {
-                throw new UnsupportedOperationException();
-            }
-        });
+                    @Override
+                    public Clock withZone(ZoneId zone) {
+                        throw new UnsupportedOperationException();
+                    }
+                }
+        );
         runtime.start();
         runtime.manager().updateBackups(add("server"), new BackupSchedule(1, 3));
         begun.await();

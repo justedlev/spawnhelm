@@ -71,7 +71,8 @@ class LogFolderTest {
             Files.writeString(Files.createDirectory(home.resolve(name)).resolve("file"), "");
         }
         IOException problem = assertThrows(
-                DirectoryNotEmptyException.class, () -> LogFolder.prepare(home.resolve("logs"))
+                DirectoryNotEmptyException.class,
+                () -> LogFolder.prepare(home.resolve("logs"))
         );
         assertEquals(1, problem.getSuppressed().length);
     }

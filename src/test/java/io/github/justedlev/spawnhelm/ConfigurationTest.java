@@ -66,60 +66,101 @@ class ConfigurationTest {
             address("modrinth", "/api", "/", DownloadSettings::modrinth),
             address("releases", "/releases?per_page=5", "", DownloadSettings::releases),
             new Setting(
-                    "download.stall-timeout-seconds", "31", Duration.ofSeconds(31), range(1, 3600),
+                    "download.stall-timeout-seconds",
+                    "31",
+                    Duration.ofSeconds(31),
+                    range(1, 3600),
                     configuration -> configuration.downloads().stallTimeout()
             ),
             new Setting(
-                    "release-check.timeout-seconds", "16", Duration.ofSeconds(16), range(1, 3600),
+                    "release-check.timeout-seconds",
+                    "16",
+                    Duration.ofSeconds(16),
+                    range(1, 3600),
                     configuration -> configuration.downloads().releaseCheckTimeout()
             ),
             new Setting(
-                    "backup.save-timeout-seconds", "61", Duration.ofSeconds(61), range(1, 3600),
+                    "backup.save-timeout-seconds",
+                    "61",
+                    Duration.ofSeconds(61),
+                    range(1, 3600),
                     configuration -> configuration.servers().saveTimeout()
             ),
             new Setting(
-                    "backup.retry-delay-minutes", "62", Duration.ofMinutes(62), range(1, 1440),
+                    "backup.retry-delay-minutes",
+                    "62",
+                    Duration.ofMinutes(62),
+                    range(1, 1440),
                     configuration -> configuration.servers().backupRetryDelay()
             ),
             new Setting(
-                    "server.automatic-restarts", "4", 4, range(0, 100),
+                    "server.automatic-restarts",
+                    "4",
+                    4,
+                    range(0, 100),
                     configuration -> configuration.servers().automaticRestarts()
             ),
             new Setting(
-                    "server.stable-uptime-minutes", "11", Duration.ofMinutes(11), range(1, 1440),
+                    "server.stable-uptime-minutes",
+                    "11",
+                    Duration.ofMinutes(11),
+                    range(1, 1440),
                     configuration -> configuration.servers().stableUptime()
             ),
             new Setting(
-                    "console.lines", "5001", 5001, range(100, 100_000),
+                    "console.lines",
+                    "5001",
+                    5001,
+                    range(100, 100_000),
                     configuration -> configuration.servers().consoleLines()
             ),
             new Setting(
-                    "usage.interval-millis", "1001", Duration.ofMillis(1001), range(250, 60_000),
+                    "usage.interval-millis",
+                    "1001",
+                    Duration.ofMillis(1001),
+                    range(250, 60_000),
                     configuration -> configuration.servers().usageInterval()
             ),
             new Setting(
-                    "folder.open-timeout-seconds", "12", Duration.ofSeconds(12), range(1, 60),
+                    "folder.open-timeout-seconds",
+                    "12",
+                    Duration.ofSeconds(12),
+                    range(1, 60),
                     Configuration::folderTimeout
             ),
             new Setting(
-                    "logging.file-name", "other.log", "other.log",
+                    "logging.file-name",
+                    "other.log",
+                    "other.log",
                     "a plain file name for Windows and Linux that Spawnhelm does not use for another file",
                     configuration -> configuration.logging().fileName()
             ),
             new Setting(
-                    "logging.file-size-kb", "1025", 1025 * 1024, range(64, 102_400),
+                    "logging.file-size-kb",
+                    "1025",
+                    1025 * 1024,
+                    range(64, 102_400),
                     configuration -> configuration.logging().fileSize()
             ),
             new Setting(
-                    "logging.history-days", "32", 32, range(1, 365),
+                    "logging.history-days",
+                    "32",
+                    32,
+                    range(1, 365),
                     configuration -> configuration.logging().historyDays()
             ),
             new Setting(
-                    "logging.total-size-mb", "21", 21L * 1024 * 1024, range(10, 10_000),
+                    "logging.total-size-mb",
+                    "21",
+                    21L * 1024 * 1024,
+                    range(10, 10_000),
                     configuration -> configuration.logging().totalSize()
             ),
             new Setting(
-                    "logging.level", "WARN", LogSettings.Level.WARN, "ERROR, WARN, INFO, or DEBUG",
+                    "logging.level",
+                    "WARN",
+                    LogSettings.Level.WARN,
+                    "ERROR, WARN, INFO, or DEBUG",
                     configuration -> configuration.logging().level()
             )
     );
@@ -133,7 +174,10 @@ class ConfigurationTest {
     private static Setting address(String service, String path, String added, Function<DownloadSettings, URI> reader) {
         String address = "https://" + service + ".example.org" + path;
         return new Setting(
-                "service." + service + ".url", address, URI.create(address + added), ADDRESS,
+                "service." + service + ".url",
+                address,
+                URI.create(address + added),
+                ADDRESS,
                 configuration -> reader.apply(configuration.downloads())
         );
     }
@@ -162,7 +206,8 @@ class ConfigurationTest {
             defaults.load(input);
         }
         assertEquals(
-                defaults.stringPropertyNames(), SETTINGS.stream().map(Setting::key).collect(Collectors.toSet())
+                defaults.stringPropertyNames(),
+                SETTINGS.stream().map(Setting::key).collect(Collectors.toSet())
         );
         assertEquals(SETTINGS.size(), SETTINGS.stream().map(Setting::result).distinct().count());
     }
@@ -179,7 +224,8 @@ class ConfigurationTest {
             Object before = setting.reader().apply(Configuration.defaults());
             assertNotEquals(setting.result(), before, setting.key());
             assertEquals(
-                    setting == changed ? setting.result() : before, setting.reader().apply(loaded.configuration()),
+                    setting == changed ? setting.result() : before,
+                    setting.reader().apply(loaded.configuration()),
                     setting.key()
             );
         }
@@ -262,8 +308,10 @@ class ConfigurationTest {
                                 "spawnhelm.properties: logging.files has no effect anymore, "
                                         + "use logging.history-days and logging.total-size-mb",
                                 "spawnhelm.properties: 1 unknown setting"
-                        ), SETTINGS.stream().map(ConfigurationTest::problem)
-                ).toList(), loaded.problems()
+                        ),
+                        SETTINGS.stream().map(ConfigurationTest::problem)
+                ).toList(),
+                loaded.problems()
         );
         assertEquals(Configuration.defaults(), loaded.configuration());
     }
@@ -287,15 +335,21 @@ class ConfigurationTest {
                                 URI.create("https://maven.neoforged.net/releases/"),
                                 URI.create("https://api.modrinth.com/v2/"),
                                 URI.create("https://api.github.com/repos/justedlev/spawnhelm/releases?per_page=20"),
-                                Duration.ofSeconds(30), Duration.ofSeconds(15)
+                                Duration.ofSeconds(30),
+                                Duration.ofSeconds(15)
                         ),
                         new ServerSettings(
-                                Duration.ofSeconds(60), Duration.ofHours(1), 3, Duration.ofMinutes(10), 5000,
+                                Duration.ofSeconds(60),
+                                Duration.ofHours(1),
+                                3,
+                                Duration.ofMinutes(10),
+                                5000,
                                 Duration.ofSeconds(1)
                         ),
                         Duration.ofSeconds(10),
                         new LogSettings("latest.log", 1024 * 1024, 30, 20L * 1024 * 1024, LogSettings.Level.INFO)
-                ), Configuration.defaults()
+                ),
+                Configuration.defaults()
         );
     }
 
@@ -311,7 +365,10 @@ class ConfigurationTest {
         Configuration.Loaded loaded = Configuration.parse("# Slow disk\r\nbackup.save-timeout-seconds = 300 \r\n");
         assertEquals(List.of(), loaded.problems());
         assertEquals(Duration.ofMinutes(5), loaded.configuration().servers().saveTimeout());
-        assertEquals(Configuration.defaults().downloads().stallTimeout(), loaded.configuration().downloads().stallTimeout());
+        assertEquals(
+                Configuration.defaults().downloads().stallTimeout(),
+                loaded.configuration().downloads().stallTimeout()
+        );
     }
 
     @Test
@@ -341,8 +398,14 @@ class ConfigurationTest {
         // The log can become public.
         assertFalse(problem.contains("secret"), problem);
         assertEquals(64 * 1024, loaded.configuration().logging().fileSize());
-        assertEquals(Configuration.defaults().servers().consoleLines(), loaded.configuration().servers().consoleLines());
-        assertEquals(Configuration.defaults().servers().automaticRestarts(), loaded.configuration().servers().automaticRestarts());
+        assertEquals(
+                Configuration.defaults().servers().consoleLines(),
+                loaded.configuration().servers().consoleLines()
+        );
+        assertEquals(
+                Configuration.defaults().servers().automaticRestarts(),
+                loaded.configuration().servers().automaticRestarts()
+        );
         assertEquals(Configuration.defaults().downloads().paper(), loaded.configuration().downloads().paper());
     }
 
@@ -360,7 +423,8 @@ class ConfigurationTest {
         Configuration.Loaded loaded = Configuration.parse("logging.level=" + value + "\n");
         assertEquals(
                 List.of("spawnhelm.properties: logging.level must be ERROR, WARN, INFO, or DEBUG, "
-                        + "so the default is used"), loaded.problems()
+                        + "so the default is used"),
+                loaded.problems()
         );
         assertEquals(LogSettings.Level.INFO, loaded.configuration().logging().level());
     }
@@ -409,7 +473,8 @@ class ConfigurationTest {
         Configuration.Loaded loaded = Configuration.parse("logging.file-name=" + value + "\n");
         assertEquals(
                 List.of("spawnhelm.properties: logging.file-name must be a plain file name for Windows and Linux "
-                        + "that Spawnhelm does not use for another file, so the default is used"), loaded.problems()
+                        + "that Spawnhelm does not use for another file, so the default is used"),
+                loaded.problems()
         );
         assertEquals("latest.log", loaded.configuration().logging().fileName());
     }
@@ -437,7 +502,8 @@ class ConfigurationTest {
         Configuration.Loaded loaded = Configuration.parse(name + "=5\nlogging.level=DEBUG");
         assertEquals(
                 List.of("spawnhelm.properties: logging.files has no effect anymore, "
-                        + "use logging.history-days and logging.total-size-mb"), loaded.problems()
+                        + "use logging.history-days and logging.total-size-mb"),
+                loaded.problems()
         );
         assertEquals(LogSettings.Level.DEBUG, loaded.configuration().logging().level());
     }

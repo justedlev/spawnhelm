@@ -56,13 +56,16 @@ public final class QuiltCatalog implements ServerSource {
                 .orElseThrow(() -> new UserException("error.download.no-server", version.id()));
         JsonNode installer = newest(downloader.json(version.details()));
         return Installation.create(
-                directory, installation -> {
+                directory,
+                installation -> {
                     // The installer could download Minecraft too, but it would not notice a damaged file.
                     Download server = minecraft.download(game, directory, progress);
                     downloader.file(
-                            URI.create(installer.path("url").asText()), installation.installer(),
+                            URI.create(installer.path("url").asText()),
+                            installation.installer(),
                             installer.path("file_size").asLong(),
-                            Downloader.checksum("SHA-256", installer.path("hashes").path("sha256").asText()), progress
+                            Downloader.checksum("SHA-256", installer.path("hashes").path("sha256").asText()),
+                            progress
                     );
                     progress.installing();
                     // The exit code is 0 even after a failure. The launcher is created last, when all libraries are there.

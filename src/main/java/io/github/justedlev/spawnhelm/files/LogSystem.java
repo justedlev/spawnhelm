@@ -62,7 +62,10 @@ public final class LogSystem {
         encoder.start();
 
         LogArchives archives = new LogArchives(
-                directory, maxFileSize, settings.historyDays(), settings.totalSize()
+                directory,
+                maxFileSize,
+                settings.historyDays(),
+                settings.totalSize()
         );
         RollingFileAppender<ILoggingEvent> file = new RollingFileAppender<>();
         file.setContext(context);

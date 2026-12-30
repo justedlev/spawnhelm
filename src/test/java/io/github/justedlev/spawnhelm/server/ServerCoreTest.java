@@ -197,7 +197,8 @@ class ServerCoreTest {
         );
         // NeoForge ends the color of a line at the start of the next one.
         assertEquals(
-                "[12:00:00.123] [main/INFO] [Launcher/MODLAUNCHER]: Hi", LogEvents.clean(
+                "[12:00:00.123] [main/INFO] [Launcher/MODLAUNCHER]: Hi",
+                LogEvents.clean(
                         "\u001B[m\u001B[32m[12:00:00.123] [main/INFO] [Launcher/MODLAUNCHER]: Hi")
         );
         // Links, titles, and short codes
@@ -264,7 +265,8 @@ class ServerCoreTest {
     void loadsServersSavedWithoutArguments(@TempDir Path directory) throws Exception {
         Path file = Files.createDirectories(DataFolder.of(directory)).resolve("servers.json");
         Files.writeString(
-                file, """
+                file,
+                """
                         [ {
                           "id" : "1", "name" : "Old", "directory" : "dir", "jarName" : "a.jar",
                           "minRamMb" : 1024, "maxRamMb" : 2048, "javaPath" : "",
@@ -274,9 +276,20 @@ class ServerCoreTest {
         );
         assertEquals(
                 List.of(new ServerProfile(
-                        "1", "Old", "dir", "a.jar", 1024, 2048, "", "", "",
-                        false, true, true
-                )), AppStorage.inHome(directory).loadServers()
+                        "1",
+                        "Old",
+                        "dir",
+                        "a.jar",
+                        1024,
+                        2048,
+                        "",
+                        "",
+                        "",
+                        false,
+                        true,
+                        true
+                )),
+                AppStorage.inHome(directory).loadServers()
         );
     }
 
@@ -414,8 +427,18 @@ class ServerCoreTest {
 
     private static void assertInvalid(String key, String name, int min, int max, String java) {
         ServerProfile profile = new ServerProfile(
-                "id", name, "dir", "a.jar", min, max, java, "", "",
-                false, false, false
+                "id",
+                name,
+                "dir",
+                "a.jar",
+                min,
+                max,
+                java,
+                "",
+                "",
+                false,
+                false,
+                false
         );
         assertEquals(key, assertThrows(UserException.class, profile::validate).key());
     }

@@ -50,13 +50,15 @@ class QuiltCatalogTest {
         serveMinecraft(21, hash("SHA-1", MINECRAFT));
         service.serve("/server.jar", MINECRAFT);
         service.serve(
-                "/v3/versions/game", "[{'version':'26.4-pre-1','stable':false},"
+                "/v3/versions/game",
+                "[{'version':'26.4-pre-1','stable':false},"
                         + "{'version':'1.21.1','stable':true}]"
         );
         serveInstaller(Behavior.SUCCEED);
         catalog = new QuiltCatalog(
                 service.uri(),
-                new VersionCatalog(service.uri().resolve("manifest"), TIMEOUT), TIMEOUT
+                new VersionCatalog(service.uri().resolve("manifest"), TIMEOUT),
+                TIMEOUT
         );
     }
 
@@ -71,7 +73,8 @@ class QuiltCatalogTest {
 
     private void serveMinecraft(int javaVersion, String sha1) {
         service.serve(
-                "/minecraft", "{'javaVersion':{'majorVersion':" + javaVersion + "},'downloads':{'server':"
+                "/minecraft",
+                "{'javaVersion':{'majorVersion':" + javaVersion + "},'downloads':{'server':"
                         + "{'url':'B/server.jar','size':" + MINECRAFT.length + ",'sha1':'" + sha1 + "'}}}"
         );
     }
@@ -84,7 +87,8 @@ class QuiltCatalogTest {
 
     private void serveInstallers(String sha256) {
         service.serve(
-                "/v3/versions/installer", "[{'version':'0.16.0-beta.1','url':'B/beta.jar'},"
+                "/v3/versions/installer",
+                "[{'version':'0.16.0-beta.1','url':'B/beta.jar'},"
                         + "{'version':'0.15.1','url':'B/installer.jar','hashes':{'sha256':'" + sha256 + "'}},"
                         + "{'version':'0.15.0','url':'B/old.jar'}]"
         );
@@ -97,8 +101,11 @@ class QuiltCatalogTest {
     private UserException failure(String id) throws Exception {
         Version version = version(id);
         return assertThrows(
-                UserException.class, () -> catalog.download(
-                        version, directory, share -> {
+                UserException.class,
+                () -> catalog.download(
+                        version,
+                        directory,
+                        share -> {
                         }
                 )
         );
@@ -114,7 +121,9 @@ class QuiltCatalogTest {
     @Test
     void installsServerThatCanBeStarted() throws Exception {
         var download = catalog.download(
-                version("1.21.1"), directory, share -> {
+                version("1.21.1"),
+                directory,
+                share -> {
                 }
         );
         assertEquals(directory.resolve("quilt-server-launch.jar"), download.jar());
@@ -138,8 +147,11 @@ class QuiltCatalogTest {
     void installsServerThatNeedsNewerJava() throws Exception {
         serveMinecraft(99, hash("SHA-1", MINECRAFT));
         assertEquals(
-                99, catalog.download(
-                        version("1.21.1"), directory, share -> {
+                99,
+                catalog.download(
+                        version("1.21.1"),
+                        directory,
+                        share -> {
                         }
                 ).javaVersion()
         );
@@ -156,7 +168,9 @@ class QuiltCatalogTest {
         // The user can try again with the same name.
         serveInstaller(Behavior.SUCCEED);
         assertTrue(Files.exists(catalog.download(
-                version("1.21.1"), directory, share -> {
+                version("1.21.1"),
+                directory,
+                share -> {
                 }
         ).jar()));
     }
@@ -198,7 +212,9 @@ class QuiltCatalogTest {
         Thread work = new Thread(() -> {
             try {
                 catalog.download(
-                        version, directory, share -> {
+                        version,
+                        directory,
+                        share -> {
                         }
                 );
                 result.complete(null);

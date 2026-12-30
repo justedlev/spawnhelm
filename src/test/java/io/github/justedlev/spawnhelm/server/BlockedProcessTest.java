@@ -56,9 +56,20 @@ class BlockedProcessTest {
         ServerProfile created = ServerProfile.create("Test", FakeServer.createJar(directory));
         server = new Server(
                 new ServerProfile(
-                        created.id(), created.name(), created.directory(), created.jarName(),
-                        512, 512, "", "", "", false, false, autoRestart
-                ), settings
+                        created.id(),
+                        created.name(),
+                        created.directory(),
+                        created.jarName(),
+                        512,
+                        512,
+                        "",
+                        "",
+                        "",
+                        false,
+                        false,
+                        autoRestart
+                ),
+                settings
         );
         process = server.process();
     }
@@ -141,10 +152,13 @@ class BlockedProcessTest {
     }
 
     private void assertNothingElseBegins() {
-        assertEquals("error.server.running", refused(() -> {
-            server.start();
-            return null;
-        }));
+        assertEquals(
+                "error.server.running",
+                refused(() -> {
+                    server.start();
+                    return null;
+                })
+        );
         assertEquals("error.server.running", refused(() -> server.whileStopped(() -> null)));
         assertEquals("error.server.busy", refused(() -> WorldBackup.create(server)));
         assertFalse(process.isReserved());
@@ -253,7 +267,8 @@ class BlockedProcessTest {
             Eula.setAccepted(directory, false);
             gate.open();
             UserException error = assertInstanceOf(
-                    UserException.class, assertThrows(ExecutionException.class, start::get).getCause()
+                    UserException.class,
+                    assertThrows(ExecutionException.class, start::get).getCause()
             );
             assertEquals("error.eula", error.key());
             assertEquals(ServerState.STOPPED, process.state());
@@ -273,12 +288,15 @@ class BlockedProcessTest {
      */
     @Test
     void unexpectedErrorLeavesServerAsBefore() throws Exception {
-        ProcessGate.install(server, new ProcessIO() {
-            @Override
-            Process start(ServerProfile profile, List<String> command) {
-                throw new IllegalStateException("for this test");
-            }
-        });
+        ProcessGate.install(
+                server,
+                new ProcessIO() {
+                    @Override
+                    Process start(ServerProfile profile, List<String> command) {
+                        throw new IllegalStateException("for this test");
+                    }
+                }
+        );
         assertThrows(IllegalStateException.class, server::start);
         assertEquals(ServerState.STOPPED, process.state());
         ProcessGate.install(server, new ProcessIO());
@@ -372,10 +390,13 @@ class BlockedProcessTest {
                 send("number " + i);
                 sent.add("number " + i);
             }
-            assertEquals("error.server.input", refused(() -> {
-                process.send("too much");
-                return null;
-            }));
+            assertEquals(
+                    "error.server.input",
+                    refused(() -> {
+                        process.send("too much");
+                        return null;
+                    })
+            );
             assertFalse(log().contains("> too much"));
             // A backup needs the queue too.
             assertThrows(UserException.class, () -> quickly(() -> WorldBackup.create(server)));
@@ -384,7 +405,8 @@ class BlockedProcessTest {
             gate.open();
             awaitState(ServerState.STOPPED);
             assertEquals(
-                    sent, log().stream()
+                    sent,
+                    log().stream()
                             .filter(line -> line.contains("]: number "))
                             .map(line -> line.substring(line.indexOf("number ")))
                             .toList()
@@ -422,7 +444,8 @@ class BlockedProcessTest {
     @Test
     void failedCommandIsReportedAndLaterOnesKeepTheirOrder() throws Exception {
         ProcessGate.install(
-                server, new ProcessIO() {
+                server,
+                new ProcessIO() {
                     @Override
                     void write(Process target, String line) throws IOException {
                         if (line.equals("bad")) {
@@ -441,7 +464,8 @@ class BlockedProcessTest {
         awaitState(ServerState.STOPPED);
         assertTrue(log().contains("[Spawnhelm] Not delivered: bad (Broken pipe)"), log()::toString);
         assertEquals(
-                List.of("before", "after"), log().stream()
+                List.of("before", "after"),
+                log().stream()
                         .filter(line -> line.endsWith("]: before") || line.endsWith("]: after"))
                         .map(line -> line.substring(line.lastIndexOf(' ') + 1))
                         .toList()
@@ -492,7 +516,8 @@ class BlockedProcessTest {
             CompletableFuture<Path> backup = inBackground(() -> WorldBackup.create(server));
             await(process::isReserved);
             UserException error = assertInstanceOf(
-                    UserException.class, assertThrows(ExecutionException.class, backup::get).getCause()
+                    UserException.class,
+                    assertThrows(ExecutionException.class, backup::get).getCause()
             );
             assertEquals("error.backup.save", error.key());
             assertFalse(process.isReserved());

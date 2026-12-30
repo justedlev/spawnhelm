@@ -44,7 +44,9 @@ final class SyncPlanPane extends VBox {
             }
         }
         addNames(
-                rows, "catalog.sync.present", plan.items().stream()
+                rows,
+                "catalog.sync.present",
+                plan.items().stream()
                         .filter(item -> item.state() == State.PRESENT)
                         .map(Item::title)
                         .toList()
@@ -63,9 +65,11 @@ final class SyncPlanPane extends VBox {
         }
         getChildren().add(InstallPlanPane.wrapped(
                 texts.get(
-                        "catalog.sync.hint", plan.target().loader().title(),
+                        "catalog.sync.hint",
+                        plan.target().loader().title(),
                         plan.target().gameVersion()
-                ), "muted"
+                ),
+                "muted"
         ));
     }
 
@@ -98,7 +102,8 @@ final class SyncPlanPane extends VBox {
                         "catalog.sync.conflict",
                         item.replaced().stream().map(SyncPlanPane::describe).collect(Collectors.joining(", "))
                 )
-                        : texts.get(item.source() == null ? "catalog.sync.download" : "catalog.sync.copy"), "caption"
+                        : texts.get(item.source() == null ? "catalog.sync.download" : "catalog.sync.copy"),
+                "caption"
         );
         if (item.state() == State.CONFLICT) {
             details.getStyleClass().add("starting");

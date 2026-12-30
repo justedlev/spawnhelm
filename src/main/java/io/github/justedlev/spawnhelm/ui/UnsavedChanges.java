@@ -71,7 +71,8 @@ final class UnsavedChanges {
 
     void leave(Runnable next) {
         leave(
-                next, () -> {
+                next,
+                () -> {
                 }
         );
     }

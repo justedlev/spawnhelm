@@ -64,7 +64,8 @@ abstract class TransferDialog<T> extends Dialog<T> {
         actionButton = (Button) getDialogPane().lookupButton(actionType);
         actionButton.getStyleClass().add("primary");
         actionButton.addEventFilter(
-                ActionEvent.ACTION, event -> {
+                ActionEvent.ACTION,
+                event -> {
                     // The dialog stays open until the work has ended.
                     event.consume();
                     begin();
@@ -100,12 +101,15 @@ abstract class TransferDialog<T> extends Dialog<T> {
         showStatus(message);
         TransferProgress reporter = new Reporter();
         task = context.background().runHeavy(
-                () -> work.run(reporter), waiting -> showWaiting(waiting, message), result -> {
+                () -> work.run(reporter),
+                waiting -> showWaiting(waiting, message),
+                result -> {
                     working = false;
                     // Also if it was canceled too late: the work is done and nothing was undone.
                     setResult(result);
                     close();
-                }, error -> {
+                },
+                error -> {
                     working = false;
                     if (canceled) {
                         close();
@@ -113,7 +117,8 @@ abstract class TransferDialog<T> extends Dialog<T> {
                         setBusy(false);
                         showStatus(texts.describe(error));
                     }
-                }, () -> {
+                },
+                () -> {
                     // Only possible before the beginning, and the dialog is already closed.
                 }
         );

@@ -113,7 +113,8 @@ class SpawnhelmApplicationTest {
             List<String> last = lines.subList(3 * count - 3, 3 * count);
             assertTrue(
                     last.get(0).contains(": Spawnhelm (development version) started, Java "
-                            + System.getProperty("java.version")), last.get(0)
+                            + System.getProperty("java.version")),
+                    last.get(0)
             );
             assertTrue(last.get(1).contains(" WARN ") && last.get(1).contains("logging.level must be"), last.get(1));
             assertTrue(last.get(2).endsWith(": Spawnhelm closes"), last.get(2));
@@ -220,7 +221,8 @@ class SpawnhelmApplicationTest {
         Path data = Files.createDirectories(storage.configurationFile().getParent());
         // The tests must not use the internet, for example to look for new releases.
         Files.writeString(
-                data.resolve("settings.json"), "{\"language\": \"" + language + "\", \"checkReleases\": false}"
+                data.resolve("settings.json"),
+                "{\"language\": \"" + language + "\", \"checkReleases\": false}"
         );
         Files.writeString(storage.configurationFile(), configuration);
         return data;
@@ -228,8 +230,12 @@ class SpawnhelmApplicationTest {
 
     private void start(boolean portable, String... options) throws IOException {
         List<String> command = new ArrayList<>(List.of(
-                LaunchCommand.defaultJava(), "-Xmx256m", "-Dstdout.encoding=UTF-8", "-Duser.language=en",
-                "-Dglass.platform=Headless", "-Dprism.order=sw",
+                LaunchCommand.defaultJava(),
+                "-Xmx256m",
+                "-Dstdout.encoding=UTF-8",
+                "-Duser.language=en",
+                "-Dglass.platform=Headless",
+                "-Dprism.order=sw",
                 "-Djavafx.cachedir=" + System.getProperty("javafx.cachedir"),
                 "-Djava.io.tmpdir=" + System.getProperty("java.io.tmpdir"),
                 // Also for the portable version, so that a mistake cannot reach the real data.
@@ -343,7 +349,10 @@ class SpawnhelmApplicationTest {
     void leavesOlderLogFilesInDataFolder() throws Exception {
         Path data = Files.createDirectories(DataFolder.of(home));
         List<String> names = List.of(
-                "latest.log", "spawnhelm-2020-01-01-1.log", "spawnhelm-2020-01-01-2.log.gz", "spawnhelm.0.log"
+                "latest.log",
+                "spawnhelm-2020-01-01-1.log",
+                "spawnhelm-2020-01-01-2.log.gz",
+                "spawnhelm.0.log"
         );
         for (String name : names) {
             Files.writeString(data.resolve(name), name);

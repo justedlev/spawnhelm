@@ -93,12 +93,14 @@ class LogSystemTest {
         List<String> lines = log().lines().toList();
         assertTrue(
                 lines.get(0).matches(START + " INFO " + process + " --- \\[           main] "
-                        + "i\\.g\\.j\\.s\\.f\\.LogSystemTest {18}: Ready"), lines.get(0)
+                        + "i\\.g\\.j\\.s\\.f\\.LogSystemTest {18}: Ready"),
+                lines.get(0)
         );
         // Names of threads that are too long lose their beginning.
         assertTrue(
                 lines.get(1).matches(START + " WARN " + process + " --- \\[lication Thread] "
-                        + "i\\.g\\.j\\.s\\.f\\.LogSystemTest {18}: Careful"), lines.get(1)
+                        + "i\\.g\\.j\\.s\\.f\\.LogSystemTest {18}: Careful"),
+                lines.get(1)
         );
         assertEquals(2, lines.size());
     }
@@ -110,8 +112,18 @@ class LogSystemTest {
     void writesOnlyKnownThreadNames() throws Exception {
         start("");
         List<String> known = List.of(
-                "main", "JavaFX-Launcher", "background", "heavy-work", "server-output", "server-input",
-                "resource-usage", "backup-schedule", "log-archives", "shutdown", "shutdown-hook", "Thread-12"
+                "main",
+                "JavaFX-Launcher",
+                "background",
+                "heavy-work",
+                "server-output",
+                "server-input",
+                "resource-usage",
+                "backup-schedule",
+                "log-archives",
+                "shutdown",
+                "shutdown-hook",
+                "Thread-12"
         );
         for (String name : known) {
             onThread(name, () -> LOG.info("known"));
@@ -255,12 +267,20 @@ class LogSystemTest {
     @Test
     void leavesOutMessagesOfAllTypes() {
         for (Throwable error : List.of(
-                new NullPointerException(MARKER), new IndexOutOfBoundsException(MARKER), new ClassCastException(MARKER),
-                new MissingResourceException(MARKER, MARKER, MARKER), new NoClassDefFoundError(MARKER),
-                new OutOfMemoryError(MARKER), new IllegalArgumentException(MARKER),
-                new FileSystemException("a", "b", MARKER), new FileSystemException("HTTP 503"),
-                new IOException("HTTP 5030"), new IOException("HTTP 503" + MARKER), new IOException("error=123456"),
-                new IOException("Broken pipe " + MARKER), new IOException(MARKER + " HTTP 503")
+                new NullPointerException(MARKER),
+                new IndexOutOfBoundsException(MARKER),
+                new ClassCastException(MARKER),
+                new MissingResourceException(MARKER, MARKER, MARKER),
+                new NoClassDefFoundError(MARKER),
+                new OutOfMemoryError(MARKER),
+                new IllegalArgumentException(MARKER),
+                new FileSystemException("a", "b", MARKER),
+                new FileSystemException("HTTP 503"),
+                new IOException("HTTP 5030"),
+                new IOException("HTTP 503" + MARKER),
+                new IOException("error=123456"),
+                new IOException("Broken pipe " + MARKER),
+                new IOException(MARKER + " HTTP 503")
         )) {
             assertEquals(error.getClass().getName() + " (message left out)", SafeThrowableConverter.describe(error));
         }
@@ -281,9 +301,13 @@ class LogSystemTest {
     void leavesPrivateDataOutOfNestedErrors() throws IOException {
         start("");
         IOException error = new IOException("HTTP 503: " + MARKER, new NullPointerException(MARKER));
-        error.addSuppressed(new IOException("CreateProcess error=2, " + MARKER, new UncheckedIOException(
-                MARKER, new NoSuchFileException(MARKER, MARKER, MARKER)
-        )));
+        error.addSuppressed(new IOException(
+                "CreateProcess error=2, " + MARKER,
+                new UncheckedIOException(
+                        MARKER,
+                        new NoSuchFileException(MARKER, MARKER, MARKER)
+                )
+        ));
         error.addSuppressed(new UserException("error.java.missing", MARKER));
         error.getCause().addSuppressed(error);
         LOG.error("Failed", error);
@@ -308,7 +332,8 @@ class LogSystemTest {
         start("");
         Texts texts = new Texts(language);
         assertEquals(
-                texts.get("error.java.missing", MARKER), texts.describe(new UserException("error.java.missing", MARKER))
+                texts.get("error.java.missing", MARKER),
+                texts.describe(new UserException("error.java.missing", MARKER))
         );
         assertEquals(
                 texts.get("error.unexpected", "NullPointerException: " + MARKER),
@@ -345,7 +370,8 @@ class LogSystemTest {
     void logsUncaughtExceptions() throws Exception {
         start("");
         onThread(
-                "background", () -> {
+                "background",
+                () -> {
                     throw new StackOverflowError();
                 }
         );
@@ -528,7 +554,8 @@ class LogSystemTest {
         startSmall(directory, "logging.total-size-mb=10");
         stop();
         assertEquals(
-                Set.of(archive(1, 10), archive(1, 9), "latest.log", "test.properties"), names(directory)
+                Set.of(archive(1, 10), archive(1, 9), "latest.log", "test.properties"),
+                names(directory)
         );
     }
 
@@ -554,12 +581,26 @@ class LogSystemTest {
     void leavesOtherFilesAlone() throws IOException {
         String old = full(40, 1).replace(".log", "");
         Set<String> others = Set.of(
-                "spawnhelm.0.log", "spawnhelm.1.log", "spawnkeeper.0.log", "spawnkeeper.1.log",
-                "latest.log.1", "latest.log.9", "latest.log.1.gz", "x" + old + ".log.gz",
-                old.replace("spawnhelm-", "") + ".log.gz", old.replace("spawnhelm", "other") + ".log.gz",
-                "spawnhelm-1.log.gz", old.replaceFirst("-1$", "") + ".log.gz", old.replaceFirst("1$", "01") + ".log.gz",
-                "spawnhelm-2020-02-30-1.log.gz", "spawnhelm-2020-02-20-9999999999.log.gz", old + " (2).log.gz",
-                old + " - Copy.log.gz", old + ".log.gz.bak", old + ".log.txt", old + ".zip"
+                "spawnhelm.0.log",
+                "spawnhelm.1.log",
+                "spawnkeeper.0.log",
+                "spawnkeeper.1.log",
+                "latest.log.1",
+                "latest.log.9",
+                "latest.log.1.gz",
+                "x" + old + ".log.gz",
+                old.replace("spawnhelm-", "") + ".log.gz",
+                old.replace("spawnhelm", "other") + ".log.gz",
+                "spawnhelm-1.log.gz",
+                old.replaceFirst("-1$", "") + ".log.gz",
+                old.replaceFirst("1$", "01") + ".log.gz",
+                "spawnhelm-2020-02-30-1.log.gz",
+                "spawnhelm-2020-02-20-9999999999.log.gz",
+                old + " (2).log.gz",
+                old + " - Copy.log.gz",
+                old + ".log.gz.bak",
+                old + ".log.txt",
+                old + ".zip"
         );
         for (String other : others) {
             write(other, "user");
@@ -639,8 +680,13 @@ class LogSystemTest {
         Path errors = directory.resolve("errors.txt");
         Path data = directory.resolve("data");
         Process process = new ProcessBuilder(
-                LaunchCommand.defaultJava(), "-Xmx128m", "-cp", System.getProperty("java.class.path"),
-                EndingProcess.class.getName(), data.toString(), end
+                LaunchCommand.defaultJava(),
+                "-Xmx128m",
+                "-cp",
+                System.getProperty("java.class.path"),
+                EndingProcess.class.getName(),
+                data.toString(),
+                end
         ).redirectError(errors.toFile()).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
         try {
             assertTrue(process.waitFor(60, TimeUnit.SECONDS));
@@ -731,8 +777,12 @@ class LogSystemTest {
         }
         Path output = directory.resolve("output.txt");
         Process process = new ProcessBuilder(
-                LaunchCommand.defaultJava(), "-Xmx128m", "-cp", System.getProperty("java.class.path"),
-                BlockedProcess.class.getName(), data.toString()
+                LaunchCommand.defaultJava(),
+                "-Xmx128m",
+                "-cp",
+                System.getProperty("java.class.path"),
+                BlockedProcess.class.getName(),
+                data.toString()
         ).redirectErrorStream(true).redirectOutput(output.toFile()).start();
         try {
             assertTrue(process.waitFor(60, TimeUnit.SECONDS));
@@ -745,7 +795,8 @@ class LogSystemTest {
         assertTrue(
                 Pattern.compile(
                         " WARN .*: The log file cannot be written\\R[\\w.]+Exception \\(message left out\\)\\R\\tat "
-                ).matcher(text).find(), text
+                ).matcher(text).find(),
+                text
         );
         assertTrue(text.contains("java.io.IOException: HTTP 503"), text);
         assertTrue(text.contains("[          other] "), text);
@@ -771,7 +822,8 @@ class LogSystemTest {
         LogSystem.startConsole();
         LOG.error("before");
         onThread(
-                "worker", () -> {
+                "worker",
+                () -> {
                     throw new IllegalStateException();
                 }
         );

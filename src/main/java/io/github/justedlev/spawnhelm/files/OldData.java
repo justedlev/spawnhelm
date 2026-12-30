@@ -41,7 +41,8 @@ final class OldData {
      * Until version 1.2.1, the log files had these names, first with the old name of the application.
      */
     private static final Pattern LOG_FILE = Pattern.compile(
-            "spawn(keeper|helm)\\.\\d+\\.log", Pattern.CASE_INSENSITIVE
+            "spawn(keeper|helm)\\.\\d+\\.log",
+            Pattern.CASE_INSENSITIVE
     );
 
     private final Path home;

@@ -31,7 +31,8 @@ public final class VersionCatalog implements ServerSource {
     public List<Version> versions() throws IOException, InterruptedException, UserException {
         return downloader.json(manifest).path("versions").valueStream()
                 .map(node -> new Version(
-                        node.path("id").asText(), node.path("type").asText().equals("release"),
+                        node.path("id").asText(),
+                        node.path("type").asText().equals("release"),
                         URI.create(node.path("url").asText())
                 ))
                 .toList();
@@ -47,8 +48,11 @@ public final class VersionCatalog implements ServerSource {
         }
         // SHA-1 is the only checksum the manifest provides.
         Path jar = downloader.server(
-                URI.create(server.path("url").asText()), directory, server.path("size").asLong(),
-                Downloader.checksum("SHA-1", server.path("sha1").asText()), progress
+                URI.create(server.path("url").asText()),
+                directory,
+                server.path("size").asLong(),
+                Downloader.checksum("SHA-1", server.path("sha1").asText()),
+                progress
         );
         return new Download(jar, javaVersion(details));
     }

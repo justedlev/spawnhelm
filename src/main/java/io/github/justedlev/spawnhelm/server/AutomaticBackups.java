@@ -65,7 +65,9 @@ public final class AutomaticBackups {
      */
     static Map<String, BackupSchedule> schedules(List<Server> servers) {
         return servers.stream().collect(Collectors.toMap(
-                server -> server.profile().id(), server -> server.automaticBackups().schedule()));
+                server -> server.profile().id(),
+                server -> server.automaticBackups().schedule()
+        ));
     }
 
     /**

@@ -14,7 +14,9 @@ class UsageSampleTest {
     private static final long SECOND = 1_000_000_000;
 
     private static UsageSample sample(
-            long nanos, Map<Long, Long> cpu, Map<String, Long> received,
+            long nanos,
+            Map<Long, Long> cpu,
+            Map<String, Long> received,
             Map<String, Long> sent
     ) {
         return new UsageSample(nanos, cpu, OptionalLong.of(1000), received, sent);
@@ -46,8 +48,10 @@ class UsageSampleTest {
     void firstSampleOnlyHasMemory() {
         UsageSample first = sample(0, Map.of(1L, 5000L), Map.of("a", 100L), Map.of("a", 100L));
         ResourceUsage expected = new ResourceUsage(
-                OptionalDouble.empty(), OptionalLong.of(1000),
-                OptionalDouble.empty(), OptionalDouble.empty()
+                OptionalDouble.empty(),
+                OptionalLong.of(1000),
+                OptionalDouble.empty(),
+                OptionalDouble.empty()
         );
         assertEquals(expected, first.since(null, 4));
         assertEquals(expected, first.since(first, 4));

@@ -52,13 +52,26 @@ class NeoForgeCatalogTest {
         service.serve("/minecraft", "{'javaVersion':{'majorVersion':21}}");
         catalog = new NeoForgeCatalog(
                 service.uri(),
-                new VersionCatalog(service.uri().resolve("manifest"), TIMEOUT), TIMEOUT
+                new VersionCatalog(service.uri().resolve("manifest"), TIMEOUT),
+                TIMEOUT
         );
         // In no particular order, like in the real repository.
         serveVersions(
-                "26.1.0.0-alpha.1+snapshot-1", "26.1.0.0-alpha.15+pre-3", "0.25w14craftmine.3-beta",
-                "21.1.99", "21.1.268", "21.1.300-beta", "21.1.100", "21.0.167", "20.3.8-beta", "20.3.10-beta",
-                "26.1.2.130", "26.1.0.19-beta", "26.4.1.5-beta", "21.11.48", "21.10.64"
+                "26.1.0.0-alpha.1+snapshot-1",
+                "26.1.0.0-alpha.15+pre-3",
+                "0.25w14craftmine.3-beta",
+                "21.1.99",
+                "21.1.268",
+                "21.1.300-beta",
+                "21.1.100",
+                "21.0.167",
+                "20.3.8-beta",
+                "20.3.10-beta",
+                "26.1.2.130",
+                "26.1.0.19-beta",
+                "26.4.1.5-beta",
+                "21.11.48",
+                "21.10.64"
         );
     }
 
@@ -69,7 +82,8 @@ class NeoForgeCatalogTest {
 
     private void serveVersions(String... versions) {
         service.serve(
-                REPOSITORY + "maven-metadata.xml", ("<metadata><versioning><versions><version>"
+                REPOSITORY + "maven-metadata.xml",
+                ("<metadata><versioning><versions><version>"
                         + String.join("</version>\n<version>", versions)
                         + "</version></versions></versioning></metadata>").getBytes(StandardCharsets.UTF_8)
         );
@@ -79,7 +93,8 @@ class NeoForgeCatalogTest {
         byte[] jar = FakeInstaller.jar(Behavior.SUCCEED, FakeInstaller.NEOFORGE);
         service.serve(INSTALLER, jar);
         service.serve(
-                INSTALLER + ".sha256", HexFormat.of()
+                INSTALLER + ".sha256",
+                HexFormat.of()
                         .formatHex(MessageDigest.getInstance("SHA-256").digest(jar)).getBytes(StandardCharsets.UTF_8)
         );
     }
@@ -112,7 +127,9 @@ class NeoForgeCatalogTest {
     void installsServerThatIsRecognized() throws Exception {
         serveInstaller();
         var download = catalog.download(
-                version("1.21.1"), directory, share -> {
+                version("1.21.1"),
+                directory,
+                share -> {
                 }
         );
         assertEquals(directory.resolve(LaunchCommand.isWindows() ? "run.bat" : "run.sh"), download.jar());
@@ -131,7 +148,9 @@ class NeoForgeCatalogTest {
         UserException failure = assertThrows(
                 UserException.class,
                 () -> catalog.download(
-                        version, directory, share -> {
+                        version,
+                        directory,
+                        share -> {
                         }
                 )
         );

@@ -39,7 +39,8 @@ class LatestValueTest {
      */
     private final BlockingQueue<Runnable> interfaceThread = new LinkedBlockingQueue<>();
     private final Background background = new Background(
-            new Workers(), interfaceThread::add
+            new Workers(),
+            interfaceThread::add
     );
     private final AtomicInteger readings = new AtomicInteger();
     private Server first;
@@ -95,18 +96,20 @@ class LatestValueTest {
         CountDownLatch started = new CountDownLatch(1);
         CountDownLatch interrupted = new CountDownLatch(1);
         LatestValue<String> value = new LatestValue<>(
-                background, LONG, server -> {
-            if (server == second) {
-                return "second";
-            }
-            started.countDown();
-            try {
-                new CountDownLatch(1).await();
-            } catch (InterruptedException e) {
-                interrupted.countDown();
-            }
-            return "first";
-        }
+                background,
+                LONG,
+                server -> {
+                    if (server == second) {
+                        return "second";
+                    }
+                    started.countDown();
+                    try {
+                        new CountDownLatch(1).await();
+                    } catch (InterruptedException e) {
+                        interrupted.countDown();
+                    }
+                    return "first";
+                }
         );
         value.refresh(first, true);
         started.await();
@@ -124,12 +127,14 @@ class LatestValueTest {
     @Test
     void forgetsValueAfterFailure() throws Exception {
         LatestValue<Integer> value = new LatestValue<>(
-                background, Duration.ZERO, server -> {
-            if (readings.incrementAndGet() == 2) {
-                throw new IOException();
-            }
-            return readings.get();
-        }
+                background,
+                Duration.ZERO,
+                server -> {
+                    if (readings.incrementAndGet() == 2) {
+                        throw new IOException();
+                    }
+                    return readings.get();
+                }
         );
         for (Optional<Integer> expected : List.of(Optional.of(1), Optional.<Integer>empty(), Optional.of(3))) {
             value.refresh(first, true);

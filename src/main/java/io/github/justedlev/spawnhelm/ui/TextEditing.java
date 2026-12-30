@@ -25,7 +25,8 @@ final class TextEditing {
         this.menu = menu;
         // The mouse press arrives before the focus moves, so the selection still exists here.
         menu.addEventFilter(
-                MouseEvent.MOUSE_PRESSED, event -> {
+                MouseEvent.MOUSE_PRESSED,
+                event -> {
                     Node owner = menu.getScene().getFocusOwner();
                     if (owner != menu) {
                         remember(owner);
