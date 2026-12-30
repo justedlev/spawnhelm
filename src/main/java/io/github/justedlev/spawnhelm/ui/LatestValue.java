@@ -1,5 +1,6 @@
 package io.github.justedlev.spawnhelm.ui;
 
+import io.github.justedlev.spawnhelm.server.LogScope;
 import io.github.justedlev.spawnhelm.server.Server;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -95,7 +96,9 @@ final class LatestValue<T> {
                 result -> finish(started, result),
                 error -> {
                     if (reading == started) {
-                        LOG.error("The value of the server was not read", error);
+                        try (var _ = LogScope.of(target.profile())) {
+                            LOG.error("The value of the server was not read", error);
+                        }
                     }
                     finish(started, null);
                 }

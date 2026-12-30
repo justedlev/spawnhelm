@@ -100,17 +100,23 @@ public final class BackupScheduler {
                 if (timer.isShutdown()) {
                     return;
                 }
-                try {
-                    check(server);
-                } catch (InterruptedException e) {
-                    throw e;
-                } catch (Throwable e) {
-                    // The other servers still need their backups.
-                    LOG.error(server.profile().logName() + ": the automatic backups could not be checked", e);
+                try (var _ = LogScope.of(server.profile())) {
+                    checkOne(server);
                 }
             }
         } finally {
             checking.set(false);
+        }
+    }
+
+    private void checkOne(Server server) throws InterruptedException {
+        try {
+            check(server);
+        } catch (InterruptedException e) {
+            throw e;
+        } catch (Throwable e) {
+            // The other servers still need their backups.
+            LOG.error("the automatic backups could not be checked", e);
         }
     }
 
@@ -151,7 +157,7 @@ public final class BackupScheduler {
             // Also errors such as OutOfMemoryError: without a record, the next check would try again at once.
             automatic.setLastAttempt(new Attempt(now, retryDelay));
             automatic.setResult(new AutomaticBackups.Result(now, null, e));
-            LOG.warn(server.profile().logName() + ": the automatic backup failed", e);
+            LOG.warn("the automatic backup failed", e);
         }
     }
 

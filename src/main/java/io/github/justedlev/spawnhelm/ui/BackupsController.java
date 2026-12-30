@@ -5,6 +5,7 @@ import io.github.justedlev.spawnhelm.files.Backups.Kind;
 import io.github.justedlev.spawnhelm.model.BackupSchedule;
 import io.github.justedlev.spawnhelm.model.BackupSchedule.Mode;
 import io.github.justedlev.spawnhelm.server.AutomaticBackups;
+import io.github.justedlev.spawnhelm.server.LogScope;
 import io.github.justedlev.spawnhelm.server.Server;
 import io.github.justedlev.spawnhelm.server.ServerBackups;
 import io.github.justedlev.spawnhelm.server.ServerState;
@@ -248,7 +249,11 @@ public class BackupsController {
                         refreshState();
                     }
                 },
-                error -> LOG.error("The backups were not read", error)
+                error -> {
+                    try (var _ = LogScope.of(target.profile())) {
+                        LOG.error("The backups were not read", error);
+                    }
+                }
         );
         background.run(
                 () -> service.list(target),
@@ -491,7 +496,7 @@ public class BackupsController {
                 },
                 error -> {
                     finish(target, "");
-                    dialogs.error(error);
+                    dialogs.error(target, error);
                 },
                 () -> {
                     // Never canceled, because an interruption could damage a world.

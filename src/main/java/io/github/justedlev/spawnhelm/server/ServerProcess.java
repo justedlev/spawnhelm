@@ -141,7 +141,9 @@ public final class ServerProcess {
             restarts.reset();
             attempt = beginLaunch(newProfile, session.next());
         }
-        launch(attempt);
+        try (var _ = LogScope.of(newProfile)) {
+            launch(attempt);
+        }
     }
 
     public synchronized void stop() {
@@ -225,7 +227,9 @@ public final class ServerProcess {
     public synchronized void kill() {
         if (session.isActive()) {
             session.stop();
-            LOG.info(profile.logName() + ": forced to stop");
+            try (var _ = LogScope.of(profile)) {
+                LOG.info("forced to stop");
+            }
             if (process == null) {
                 killRequested = true;
             } else {
@@ -300,13 +304,16 @@ public final class ServerProcess {
         } finally {
             saving.endSaving();
         }
-        LOG.debug(profile.logName()
-                + (saving.saved() ? ": saved its world" : ": did not confirm that its world is saved"));
+        try (var _ = LogScope.of(profile)) {
+            LOG.debug(saving.saved() ? "saved its world" : "did not confirm that its world is saved");
+        }
         return saving.saved();
     }
 
     private void requestStop(String reason) {
-        LOG.info(profile.logName() + ": " + reason);
+        try (var _ = LogScope.of(profile)) {
+            LOG.info(reason);
+        }
         input.add("stop");
     }
 
@@ -337,7 +344,7 @@ public final class ServerProcess {
             failed(attempt);
             throw e;
         }
-        LOG.info(attempt.profile().logName() + ": not started, because it was stopped before");
+        LOG.info("not started, because it was stopped before");
         log.add("[Spawnhelm] Not started, because it was stopped before");
         Optional<Attempt> restart;
         synchronized (this) {
@@ -364,7 +371,7 @@ public final class ServerProcess {
         attempt.session().processCreated();
         automaticRestarts += attempt.session().automatic() ? 1 : 0;
         log.add("[Spawnhelm] " + String.join(" ", prepared.command()));
-        LOG.info(attempt.profile().logName() + ": started, process " + started.pid());
+        LOG.info("started, process {}", started.pid());
         if (killRequested) {
             forceStop();
         }
@@ -394,6 +401,12 @@ public final class ServerProcess {
     }
 
     private void read(Attempt attempt, Process source) {
+        try (var _ = LogScope.of(attempt.profile())) {
+            readAll(attempt, source);
+        }
+    }
+
+    private void readAll(Attempt attempt, Process source) {
         try (
                 BufferedReader reader = new BufferedReader(
                         new InputStreamReader(source.getInputStream(), StandardCharsets.UTF_8))
@@ -418,7 +431,7 @@ public final class ServerProcess {
         ServerState before = source.state();
         source.handle(line, attempt.input()::hasBegun);
         if (source.state() != before) {
-            LOG.info(profile.logName() + ": ready");
+            LOG.info("ready");
         }
         if (source.saved()) {
             notifyAll();
@@ -437,20 +450,18 @@ public final class ServerProcess {
         attempt.input().close();
         log.add("[Spawnhelm] Exit code: " + code);
         if (crashed) {
-            LOG.warn(profile.logName() + ": crashed, exit code " + code
-                    + (ended.needsNewerJava() ? ", needs a newer Java" : ""));
+            LOG.warn("crashed, exit code {}{}", code, ended.needsNewerJava() ? ", needs a newer Java" : "");
         } else {
-            LOG.info(profile.logName() + ": stopped, exit code " + code);
+            LOG.info("stopped, exit code {}", code);
         }
         notifyAll();
 
         if (ended.canRestartAfterCrash() && profile.autoRestart() && !closing) {
             if (restarts.allowsRestart(uptime)) {
                 ended.restartAfterCrash();
-                LOG.info(profile.logName() + ": automatic restart " + restarts.crashesInRow() + " of "
-                        + restarts.limit());
+                LOG.info("automatic restart {} of {}", restarts.crashesInRow(), restarts.limit());
             } else {
-                LOG.info(profile.logName() + ": no automatic restart, too many crashes in a row");
+                LOG.info("no automatic restart, too many crashes in a row");
             }
         }
         return beginRestart();
@@ -468,11 +479,13 @@ public final class ServerProcess {
     }
 
     private void relaunch(Attempt attempt) {
-        try {
-            launch(attempt);
-        } catch (UserException | IOException | RuntimeException e) {
-            LOG.warn(attempt.profile().logName() + ": the restart failed", e);
-            log.add("[Spawnhelm] Restart failed: " + e.getMessage());
+        try (var _ = LogScope.of(attempt.profile())) {
+            try {
+                launch(attempt);
+            } catch (UserException | IOException | RuntimeException e) {
+                LOG.warn("the restart failed", e);
+                log.add("[Spawnhelm] Restart failed: " + e.getMessage());
+            }
         }
     }
 }

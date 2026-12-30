@@ -2,6 +2,7 @@ package io.github.justedlev.spawnhelm.mods.catalog;
 
 import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.files.ServerLayout;
+import io.github.justedlev.spawnhelm.server.LogScope;
 import io.github.justedlev.spawnhelm.server.Server;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -183,13 +184,21 @@ public final class ServerMods {
                 return null;
             });
         }
-        for (InstallPlan.Change change : plan.changes()) {
-            String name = change.version().file().name();
-            LOG.info(server.profile().logName() + (change.replaced().isEmpty() ? ": installed the mod " + name
-                    : ": updated a mod to " + name + " from " + change.replaced().stream()
-                    .map(ServerMods::logName)
-                    .collect(Collectors.joining(", "))));
+        try (var _ = LogScope.of(server.profile())) {
+            plan.changes().forEach(ServerMods::log);
         }
+    }
+
+    private static void log(InstallPlan.Change change) {
+        String name = change.version().file().name();
+        if (change.replaced().isEmpty()) {
+            LOG.info("installed the mod {}", name);
+            return;
+        }
+        String replaced = change.replaced().stream()
+                .map(ServerMods::logName)
+                .collect(Collectors.joining(", "));
+        LOG.info("updated a mod to {} from {}", name, replaced);
     }
 
     public void remove(Server server, InstalledMod mod) throws Exception {
@@ -197,7 +206,9 @@ public final class ServerMods {
             folder(server).change(List.of(mod.entry()), List.of(), null);
             return null;
         });
-        LOG.info(server.profile().logName() + ": removed the mod " + logName(mod));
+        try (var _ = LogScope.of(server.profile())) {
+            LOG.info("removed the mod {}", logName(mod));
+        }
     }
 
     /**

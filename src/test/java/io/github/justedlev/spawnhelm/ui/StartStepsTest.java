@@ -94,7 +94,7 @@ class StartStepsTest {
                     events.add("eula");
                     return acceptsEula;
                 },
-                error -> {
+                (failed, error) -> {
                     // The button must work again as soon as the user has read the error.
                     assertFalse(steps.isStarting(server));
                     events.add("error");

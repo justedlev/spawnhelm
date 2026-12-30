@@ -10,17 +10,19 @@ import ch.qos.logback.core.joran.spi.JoranException;
 import ch.qos.logback.core.rolling.RollingFileAppender;
 import ch.qos.logback.core.status.Status;
 import io.github.justedlev.spawnhelm.UserException;
+import io.vavr.control.Try;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.LoggerFactory;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Objects;
 
 /**
- * Starts the log. {@code logback.xml} contains the pattern of the lines and the output to the standard error stream.
+ * Starts the log. {@code logback.xml} contains the patterns of the lines and the output to the standard error stream.
  * The file is added here, because Logback would replace variables in a path that comes from its configuration.
  */
 @Slf4j
@@ -57,7 +59,7 @@ public final class LogSystem {
 
         PatternLayoutEncoder encoder = new PatternLayoutEncoder();
         encoder.setContext(context);
-        encoder.setPattern(context.getProperty("pattern"));
+        encoder.setPattern(context.getProperty("plain"));
         encoder.setCharset(StandardCharsets.UTF_8);
         encoder.start();
 
@@ -86,6 +88,24 @@ public final class LogSystem {
     }
 
     /**
+     * Whether the standard error stream is a terminal that shows colors. Java does not tell this for that stream, and
+     * the others can be a terminal while it goes to a file. Linux names the target of the stream. Windows does not, so
+     * there are no colors.
+     */
+    private static boolean supportsColors() {
+        // See https://no-color.org
+        String noColor = System.getenv("NO_COLOR");
+        String terminal = System.getenv("TERM");
+        if (noColor != null && !noColor.isEmpty() || terminal == null || terminal.equals("dumb")) {
+            return false;
+        }
+        return Try.of(() -> Path.of("/proc/self/fd/2").toRealPath())
+                .map(target -> target.toString().matches("/dev/(pts/\\d+|tty\\w*|console)"))
+                .recover(IOException.class, e -> false)
+                .get();
+    }
+
+    /**
      * Closes the files and starts again with only the standard error stream.
      */
     private static LoggerContext configure() {
@@ -93,6 +113,7 @@ public final class LogSystem {
         context.reset();
         context.getStatusManager().clear();
         context.putProperty("pid", String.valueOf(ProcessHandle.current().pid()));
+        context.putProperty("console", supportsColors() ? "colored" : "plain");
         JoranConfigurator configurator = new JoranConfigurator();
         configurator.setContext(context);
         try {

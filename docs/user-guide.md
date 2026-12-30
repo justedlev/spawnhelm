@@ -871,6 +871,9 @@ A server appears as `Server` with 8 characters, for example `Server 3f2a9c1e`. T
 these characters in [`servers.json`](#where-your-data-is). The `id` of the server begins with them. If you changed the
 `id` by hand to another form, the log shows characters that are calculated from it instead.
 
+If you start Spawnhelm from a terminal, it shows the same lines there. On Linux, the level and the part of Spawnhelm
+have colors. To turn them off, set the environment variable `NO_COLOR` to `1`. The log files never contain colors.
+
 The log leaves out most of the technical details that Spawnhelm shows in its window, because they can contain a path or
 other private data. If you add a screenshot of an error to your report, check it too.
 
