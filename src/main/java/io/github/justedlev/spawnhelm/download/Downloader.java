@@ -31,6 +31,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.DoubleConsumer;
 import javax.net.ssl.SSLException;
+import javax.net.ssl.SSLHandshakeException;
 
 /**
  * Requests to the services that provide servers and mods. A request fails when no data arrives for some time.
@@ -231,10 +232,27 @@ public final class Downloader {
             return failure("error.download.timeout", error);
         }
         // A rejected certificate is not a connection problem, so checking the connection would not help.
-        if (error instanceof IOException && !(error instanceof SSLException)) {
+        if (error instanceof IOException && (!(error instanceof SSLException) || lostInHandshake(error))) {
             return failure("error.download.connection", error);
         }
         throw error instanceof IOException io ? io : new IOException(error);
+    }
+
+    /**
+     * Whether the connection was lost during the TLS handshake. Java reports this with the same type as a rejected
+     * certificate, but the cause is an error of the connection. If the service closes the connection normally, there is
+     * no cause, as for a handshake that it refuses. Only the message of the HTTP client tells these two apart. If a new
+     * version of Java changes it, the original error is shown, and {@code DownloaderTest} fails.
+     */
+    private static boolean lostInHandshake(Throwable error) {
+        if (!(error instanceof SSLHandshakeException)) {
+            return false;
+        }
+        Throwable cause = error.getCause();
+        if (cause == null) {
+            return "Remote host terminated the handshake".equals(error.getMessage());
+        }
+        return cause instanceof IOException && !(cause instanceof SSLException);
     }
 
     private static UserException failure(String key, Throwable cause) {

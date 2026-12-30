@@ -38,6 +38,39 @@ verification callbacks and temporary file handling. Redirect tests cover scheme 
 Neither client provides a catalog-specific host allowlist on each hop. The prototype created a client per transfer.
 Shared pool shutdown, proxy behavior, POST redirects and Windows installers remain unverified.
 
+## Limit: only the first address of a service
+
+Checked for [#252](https://github.com/justedlev/spawnhelm/issues/252) with JDK 25.0.5. If the name of a service has
+several addresses and the first one refuses the connection, the download fails, although another address may work. The
+client creates `new InetSocketAddress(host, port)`, which contains only the first address. After a refused connection
+it tries once more, but with the same name and normally the same address. The API has no setting for this.
+
+To reproduce it, map a name to `127.0.0.2` and then to `127.0.0.1` in a file for `-Djdk.net.hosts.file`, and let a
+server listen only on `127.0.0.1`. The request ends with a `ConnectException`.
+
+The limit stays, because no way around it is both simple and safe:
+
+- **The address in the URI.** The client then checks the certificate against the address instead of the name. It also
+  refuses to set the `Host` header, unless a system property allows this for all clients in the application.
+- **An `InetAddressResolverProvider`** could return the addresses in another order, but it applies to every lookup in
+  the application, and it does not know which address has failed.
+- **A `ProxySelector`** belongs to one client, but it can only choose a proxy. For `https`, the client asks it for a
+  tunnel with `CONNECT` and still checks the name. This would need our own local proxy, which tries the addresses,
+  copies the data in both directions, and respects the proxy settings of the system. It was not built, because it is
+  much more code than the problem justifies.
+- **Another client only for this case** would need its own handling of timeouts, interrupts, and redirects, which is
+  what this decision avoids.
+
+No user has reported this problem. Revisit it if someone does, or if the JDK client starts to try all addresses.
+
+## Connections lost in the TLS handshake
+
+The JDK client reports these as an `SSLHandshakeException`, like a rejected certificate. `Downloader` tells them apart
+by the cause: an `IOException` that is not an `SSLException` if the connection was reset or ended inside a TLS record,
+and a `CertificateException` for a certificate. If the service closes the connection normally, the client creates the
+exception without a cause. A handshake refused with a TLS alert has the same type and no cause either, so in this one
+case `Downloader` compares the message. `DownloaderTest` covers each case.
+
 ## Cost and reproduction
 
 Counting nonblank lines of `Downloader.java` excluding package, imports and comment lines gave 201 for the JDK

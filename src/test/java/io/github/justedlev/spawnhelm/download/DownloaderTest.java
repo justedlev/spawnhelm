@@ -12,19 +12,23 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetAddress;
 import java.net.ServerSocket;
+import java.net.Socket;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyStore;
+import java.security.cert.CertificateException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
@@ -59,6 +63,13 @@ class DownloaderTest {
      */
     private enum Stall {
         TLS_HANDSHAKE, HEADERS, BODY
+    }
+
+    /**
+     * How a connection ends during the TLS handshake.
+     */
+    private enum Loss {
+        CLOSED, RESET, INCOMPLETE_RECORD
     }
 
     @TempDir
@@ -320,13 +331,74 @@ class DownloaderTest {
     }
 
     /**
+     * Starts a server that reads the first message of a TLS client, sends the answer, and ends the connection.
+     */
+    private static ServerSocket handshakeServer(byte[] answer, boolean reset) throws IOException {
+        ServerSocket server = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
+        Thread.ofVirtual().start(new FutureTask<>(() -> {
+            // The HTTP client can connect a second time. Closing the server ends this.
+            while (true) {
+                try (Socket socket = server.accept()) {
+                    DataInputStream input = new DataInputStream(socket.getInputStream());
+                    // The type and the version. Unread data would reset the connection.
+                    input.skipNBytes(3);
+                    input.skipNBytes(input.readUnsignedShort());
+                    socket.getOutputStream().write(answer);
+                    socket.setSoLinger(reset, 0);
+                }
+            }
+        }));
+        return server;
+    }
+
+    private static URI secureUri(ServerSocket server) {
+        return URI.create("https://127.0.0.1:" + server.getLocalPort() + "/file");
+    }
+
+    /**
+     * For example, by a firewall. Java reports it with the same type of exception as a rejected certificate.
+     */
+    @ParameterizedTest
+    @EnumSource
+    void reportsConnectionLostInTlsHandshake(Loss loss) throws Exception {
+        // The beginning of a handshake message of 100 bytes
+        byte[] answer = loss == Loss.INCOMPLETE_RECORD ? new byte[]{22, 3, 3, 0, 100, 2, 0} : new byte[0];
+        try (ServerSocket server = handshakeServer(answer, loss == Loss.RESET)) {
+            assertFails("error.download.connection", () -> download(LONG, secureUri(server)));
+        }
+        assertFiles();
+    }
+
+    /**
+     * A service that refuses the handshake has answered, so the connection works.
+     */
+    @Test
+    void keepsErrorOfRefusedTlsHandshake() throws Exception {
+        // The fatal alert "handshake_failure"
+        try (ServerSocket server = handshakeServer(new byte[]{21, 3, 3, 0, 2, 2, 40}, false)) {
+            var error = assertThrows(SSLException.class, () -> download(LONG, secureUri(server)));
+            assertTrue(error.getMessage().contains("handshake_failure"), error::getMessage);
+        }
+        assertFiles();
+    }
+
+    @Test
+    void keepsErrorOfServiceWithoutTls() throws Exception {
+        byte[] answer = "HTTP/1.1 400 Bad Request\r\n\r\n".getBytes(StandardCharsets.UTF_8);
+        try (ServerSocket server = handshakeServer(answer, false)) {
+            assertThrows(SSLException.class, () -> download(LONG, secureUri(server)));
+        }
+        assertFiles();
+    }
+
+    /**
      * This is not a connection problem, so the message must not tell the user to check the connection.
      */
     @Test
     void rejectsUntrustedCertificate(@TempDir Path certificates) throws Exception {
         try (SocketService untrusted = new SocketService(certificate(certificates.resolve("keys.p12")))) {
             untrusted.serve("/file", connection -> connection.head(200, length(0)));
-            assertThrows(SSLException.class, () -> download(LONG, untrusted.uri("https", "/file")));
+            assertCertificateRejected(() -> download(LONG, untrusted.uri("https", "/file")));
             assertEquals(List.of(), untrusted.requests);
         }
         assertFiles();
@@ -338,24 +410,59 @@ class DownloaderTest {
         serve("/plain", length(CONTENT.length));
         try (SocketService secure = new SocketService(certificate(store))) {
             secure.serve("/link", connection -> connection.head(302, "Location: " + service.uri("/plain"), length(0)));
-            // Only this JVM trusts the temporary certificate. The shared client in the tests keeps its normal trust.
-            Process child = new ProcessBuilder(
-                    LocalSystem.defaultJava(),
-                    "-Djavax.net.ssl.trustStore=" + store,
-                    "-Djavax.net.ssl.trustStorePassword=password",
-                    "-cp",
-                    System.getProperty("java.class.path"),
-                    RedirectCheck.class.getName(),
-                    secure.uri("https", "/link").toString()
-            ).inheritIO().start();
-            try {
-                assertTrue(child.waitFor(30, TimeUnit.SECONDS));
-                assertEquals(0, child.exitValue());
-            } finally {
-                child.destroyForcibly().waitFor();
-            }
+            runTrusting(store, RedirectCheck.class, secure.uri("https", "/link"));
             assertEquals(List.of("/link"), secure.requests);
             assertTrue(service.requests.isEmpty());
+        }
+    }
+
+    /**
+     * The certificate is trusted, but only for the address and not for the name.
+     */
+    @Test
+    void rejectsCertificateOfOtherHost(@TempDir Path certificates) throws Exception {
+        Path store = certificates.resolve("keys.p12");
+        try (SocketService secure = new SocketService(certificate(store))) {
+            secure.serve("/file", connection -> connection.head(200, length(0)));
+            int port = secure.uri("/file").getPort();
+            runTrusting(store, HostCheck.class, URI.create("https://localhost:" + port + "/file"));
+            assertEquals(List.of(), secure.requests);
+        }
+    }
+
+    private static void assertCertificateRejected(Executable action) {
+        Throwable error = assertThrows(SSLException.class, action);
+        while (error != null && !(error instanceof CertificateException)) {
+            error = error.getCause();
+        }
+        assertInstanceOf(CertificateException.class, error);
+    }
+
+    /**
+     * Runs a check in another JVM, the only one that trusts the temporary certificate. The shared client in the tests
+     * keeps its normal trust.
+     */
+    private static void runTrusting(Path store, Class<?> check, URI uri) throws Exception {
+        Process child = new ProcessBuilder(
+                LocalSystem.defaultJava(),
+                "-Djavax.net.ssl.trustStore=" + store,
+                "-Djavax.net.ssl.trustStorePassword=password",
+                "-cp",
+                System.getProperty("java.class.path"),
+                check.getName(),
+                uri.toString()
+        ).inheritIO().start();
+        try {
+            assertTrue(child.waitFor(30, TimeUnit.SECONDS));
+            assertEquals(0, child.exitValue());
+        } finally {
+            child.destroyForcibly().waitFor();
+        }
+    }
+
+    public static class HostCheck {
+        public static void main(String[] args) {
+            assertCertificateRejected(() -> new Downloader(LONG).content(URI.create(args[0])));
         }
     }
 
