@@ -433,7 +433,11 @@ has begun goes on, and its errors are still shown.
 The threads are platform threads. There are only a few, and virtual threads would need the same limits. Reading files
 and compressing also keep the threads that carry virtual ones busy, so heavy work could hold up light work again.
 
-**Server sources.** Each service that provides servers has its own class, which implements `ServerSource`:
+**Server sources.** Each service that provides servers has its own class, which implements `ServerSource`. `versions`
+lists the versions of Minecraft, `builds` lists the loader versions or builds for one of them, and `download` installs
+exactly the given build. If the service does not have the build anymore, `Builds.request` turns the answer into an error
+for the user. Never fall back to another build. Exactly one build is recommended, which is what the dialogs choose at
+first. It does not have to be stable.
 
 - `VersionCatalog` uses Mojang's version manifest and checks the SHA-1 checksum.
 - `PaperCatalog` uses the [PaperMC downloads service](https://docs.papermc.io/misc/downloads-service/) for Paper and
@@ -441,23 +445,33 @@ and compressing also keep the threads that carry virtual ones busy, so heavy wor
   does not name the application and a contact address.
 - `PurpurCatalog` uses the [Purpur downloads API](https://api.purpurmc.org/v2/purpur) and checks the MD5 checksum, the
   only one it provides. The version list only tells which version is current, so newer versions count as experimental.
-  The experimental marks of the builds are not used, because they would take a request for each version. Therefore, a few
-  old versions that only have experimental builds, such as 1.18, count as stable. The needed Java version comes from
-  `VersionCatalog`.
+  The experimental marks of the builds are only known for the chosen version, because they take a request for each one.
+  Therefore, a few old versions that only have experimental builds, such as 1.18, count as stable. The newest successful
+  build is recommended even if it is experimental, like the latest one of the service. The needed Java version comes
+  from `VersionCatalog`.
 - `FabricCatalog` uses [Fabric Meta](https://github.com/FabricMC/fabric-meta). The file is a launcher that starts with
   `java -jar` like the other servers, and downloads Minecraft into `.fabric/server` on the first start. Fabric publishes
-  no checksum for it, so the class checks the archive and the Minecraft version inside. The needed Java version comes
-  from `VersionCatalog`.
+  no checksum for it, so the class checks the archive and the versions of Minecraft and the loader inside. The service
+  lists all loaders for every version, but only marks the newest stable one, so the older ones count as stable too. It
+  creates no servers with loaders before 0.12, and answers with 400 instead of 404 if it does not know a version. The
+  needed Java version comes from `VersionCatalog`.
 - `QuiltCatalog` uses [Quilt Meta](https://meta.quiltmc.org) for the Minecraft versions and the newest stable installer,
-  whose SHA-256 checksum it checks. The installer chooses the newest stable Quilt loader itself. It could also download
-  Minecraft, but it does not check that file, so `VersionCatalog` downloads `server.jar` instead. The server starts with
+  whose SHA-256 checksum it checks. The installer takes the loader version as the argument after the Minecraft version.
+  The loaders for a version of Minecraft have no order, so the order comes from the list of all loaders, which the
+  installer would also use to choose one. After the installation, the folder of the chosen loader must exist, because
+  the exit code tells nothing. The installer could also download Minecraft, but it does not check that file, so `VersionCatalog` downloads `server.jar` instead. The server starts with
   `quilt-server-launch.jar`, which contains only the paths of the libraries and starts `server.jar`.
 - `ForgeCatalog` uses the Maven repository of Forge and its list of recommended builds. It offers Minecraft 1.17 and
-  later, because older installers create no run scripts. The needed Java version also comes from `VersionCatalog`.
+  later, because older installers create no run scripts. Forge marks only one build for each version, so older ones count
+  as stable, and newer ones do not. The needed Java version also comes from `VersionCatalog`.
 - `NeoForgeCatalog` uses the Maven repository of NeoForge. `NeoForgeVersion` derives the Minecraft version from the
   number of a build, so builds for snapshots are left out. Minecraft 1.20.1 is not offered: NeoForge for it is another
   artifact, `net.neoforged:forge`, with other version numbers, and it runs the same mods as Forge. The needed Java
   version also comes from `VersionCatalog`.
+
+Forge and NeoForge list all builds of all versions in one file, so `Version.builds` already contains them. The others need
+a request for each version of Minecraft, so `BuildChoice` in `ui` loads them only for the chosen one. Both dialogs use it.
+It ignores answers for an earlier choice, and nothing is chosen while the list does not fit.
 
 **Installers.** `Installation` runs an installer with the Java of the application, and cleans up after it.
 `QuiltCatalog` uses it directly. `ForgeCatalog` and `NeoForgeCatalog` use it through `MavenInstallers`, which reads the
@@ -959,6 +973,9 @@ that fits, and `ClientImport` creates it: it downloads the server, copies the wo
 - **Versions.** `WorldVersion` offers a server only if it is certainly not older than the world. The names of snapshots
   do not always tell this, so a snapshot fits only itself and later releases. If the version is not known, the user has
   to choose. Do not guess it.
+- **Loader versions.** `ClientFolder` reads the loader version from the same files as the loader: `version` of the
+  component in `mmc-pack.json`, `baseModLoader.name` in `minecraftinstance.json`, or the log. These files are untrusted,
+  so the version is only compared with those that the service offers, and never used in an address or a command.
 - **Player data.** A server reads only the files of the players, never the copy of the owner's data in `level.dat`, and
   Minecraft 26.1 has removed that copy. `ClientWorld.Owner` tells whether the owner would lose the inventory.
 - **Settings.** The server takes the difficulty and the game mode from `server.properties`, but hardcore from the world.

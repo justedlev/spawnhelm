@@ -35,6 +35,7 @@ import java.util.stream.Stream;
  * @param client  the game folder, or the one of a launcher instance around it
  * @param source  provides the server
  * @param version one that can open the world; see {@link WorldVersion#fitting}
+ * @param build   the mod loader, or null for a server without one
  * @param mods    the mods to copy, which can be empty
  * @param world   null for a server with a new world
  */
@@ -43,6 +44,7 @@ public record ClientImport(
         Path client,
         ServerSource source,
         ServerSource.Version version,
+        ServerSource.Build build,
         List<ModFile> mods,
         ClientWorld world
 ) {
@@ -99,7 +101,8 @@ public record ClientImport(
                 directory,
                 () -> {
                     steps.downloading();
-                    ServerSource.Download download = source.download(version, directory, new DownloadProgress(steps));
+                    ServerSource.Download download =
+                            source.download(version, build, directory, new DownloadProgress(steps));
                     steps.copying();
                     steps.accept(0);
                     copyWorld(directory, steps);
@@ -111,8 +114,9 @@ public record ClientImport(
                     Server server = manager.add(NewProfile.create(name, download.jar()));
                     try (var _ = LogScope.of(server.profile())) {
                         LOG.info(
-                                "created from a client, Minecraft {}, mods: {}, world: {}",
+                                "created from a client, Minecraft {}, build: {}, mods: {}, world: {}",
                                 version.id(),
+                                build == null ? "-" : build.id(),
                                 mods.size(),
                                 world != null
                         );

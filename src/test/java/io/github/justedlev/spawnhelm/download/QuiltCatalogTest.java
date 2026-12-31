@@ -2,6 +2,7 @@ package io.github.justedlev.spawnhelm.download;
 
 import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.download.FakeInstaller.Behavior;
+import io.github.justedlev.spawnhelm.download.ServerSource.Build;
 import io.github.justedlev.spawnhelm.download.ServerSource.Version;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
 import io.github.justedlev.spawnhelm.server.LaunchCommand;
@@ -54,6 +55,20 @@ class QuiltCatalogTest {
                 "[{'version':'26.4-pre-1','stable':false},"
                         + "{'version':'1.21.1','stable':true}]"
         );
+        // The list for a version of Minecraft has no order. Loader 0.31.1 does not fit any version here.
+        service.serve(
+                "/v3/versions/loader",
+                "[{'version':'0.31.1'},{'version':'0.31.0-beta.9'},{'version':'0.30.2'},{'version':'0.31.0-beta.1'},"
+                        + "{'version':'0.29.0'}]"
+        );
+        for (String minecraft : List.of("1.21.1", "26.4-pre-1")) {
+            service.serve(
+                    "/v3/versions/loader/" + minecraft,
+                    "[{'loader':{'version':'0.29.0'}},{'loader':{'version':'0.31.0-beta.1'}},"
+                            + "{'loader':{'version':'0.30.2'}},{'loader':{'version':'0.31.0-beta.9'}}]"
+            );
+            service.serve("/v3/versions/loader/" + minecraft + "/0.30.2", "{}");
+        }
         serveInstaller(Behavior.SUCCEED);
         catalog = new QuiltCatalog(
                 service.uri(),
@@ -102,7 +117,8 @@ class QuiltCatalogTest {
         Version version = version(id);
         return assertThrows(
                 UserException.class,
-                () -> catalog.download(
+                () -> TestBuilds.download(
+                        catalog,
                         version,
                         directory,
                         share -> {
@@ -118,9 +134,66 @@ class QuiltCatalogTest {
         assertEquals(List.of(false, true), versions.stream().map(Version::stable).toList());
     }
 
+    /**
+     * Without a choice, the installer took the first stable loader from the list of all loaders.
+     */
+    @Test
+    void offersLoadersInOrder() throws Exception {
+        List<Build> builds = catalog.builds(version("1.21.1"));
+        assertEquals(List.of("0.31.0-beta.9", "0.30.2", "0.31.0-beta.1", "0.29.0"), TestBuilds.ids(builds));
+        assertEquals(List.of("0.30.2", "0.29.0"), TestBuilds.stable(builds));
+        assertEquals("0.30.2", TestBuilds.recommended(builds).id());
+    }
+
+    @Test
+    void explainsVersionWithoutLoader() throws Exception {
+        service.serve("/v3/versions/loader/1.21.1", "[]");
+        Version version = version("1.21.1");
+        assertEquals(
+                "error.download.no-build",
+                assertThrows(UserException.class, () -> catalog.builds(version)).key()
+        );
+    }
+
+    @Test
+    void installsChosenLoader() throws Exception {
+        service.serve("/v3/versions/loader/1.21.1/0.31.0-beta.1", "{}");
+        Version version = version("1.21.1");
+        catalog.download(
+                version,
+                TestBuilds.find(catalog, version, "0.31.0-beta.1"),
+                directory,
+                share -> {
+                }
+        );
+        try (var loaders = Files.list(directory.resolve("libraries/org/quiltmc/quilt-loader"))) {
+            assertEquals(List.of("0.31.0-beta.1"), loaders.map(file -> file.getFileName().toString()).toList());
+        }
+    }
+
+    @Test
+    void neverReplacesMissingLoader() throws Exception {
+        Version version = version("1.21.1");
+        Build build = TestBuilds.find(catalog, version, "0.29.0");
+        UserException failure = assertThrows(
+                UserException.class,
+                () -> catalog.download(
+                        version,
+                        build,
+                        directory,
+                        share -> {
+                        }
+                )
+        );
+        assertEquals("error.download.build-gone", failure.key());
+        assertFalse(Files.exists(directory));
+        assertNull(service.received("/installer.jar"));
+    }
+
     @Test
     void installsServerThatCanBeStarted() throws Exception {
-        var download = catalog.download(
+        var download = TestBuilds.download(
+                catalog,
                 version("1.21.1"),
                 directory,
                 share -> {
@@ -148,7 +221,8 @@ class QuiltCatalogTest {
         serveMinecraft(99, hash("SHA-1", MINECRAFT));
         assertEquals(
                 99,
-                catalog.download(
+                TestBuilds.download(
+                        catalog,
                         version("1.21.1"),
                         directory,
                         share -> {
@@ -167,7 +241,8 @@ class QuiltCatalogTest {
 
         // The user can try again with the same name.
         serveInstaller(Behavior.SUCCEED);
-        assertTrue(Files.exists(catalog.download(
+        assertTrue(Files.exists(TestBuilds.download(
+                catalog,
                 version("1.21.1"),
                 directory,
                 share -> {
@@ -211,7 +286,8 @@ class QuiltCatalogTest {
         CompletableFuture<Throwable> result = new CompletableFuture<>();
         Thread work = new Thread(() -> {
             try {
-                catalog.download(
+                TestBuilds.download(
+                        catalog,
                         version,
                         directory,
                         share -> {

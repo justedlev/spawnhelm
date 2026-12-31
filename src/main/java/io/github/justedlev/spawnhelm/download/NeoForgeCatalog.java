@@ -7,7 +7,6 @@ import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.Collections;
 import java.util.List;
 import java.util.NavigableMap;
 import java.util.TreeMap;
@@ -40,7 +39,7 @@ public final class NeoForgeCatalog implements ServerSource {
     }
 
     /**
-     * Each version stands for its newest stable build, or for its newest beta build if none is stable.
+     * The repository lists all builds at once, so the versions already contain them.
      */
     @Override
     public List<Version> versions() throws IOException, InterruptedException, UserException {
@@ -57,16 +56,18 @@ public final class NeoForgeCatalog implements ServerSource {
     }
 
     private Version version(String id, List<String> builds) {
-        List<String> stable = builds.stream().filter(build -> !build.endsWith(BETA)).toList();
-        // The repository lists the builds in no particular order.
-        String build = Collections.max(stable.isEmpty() ? builds : stable, MavenInstallers.BY_NUMBER);
-        return new Version(id, !stable.isEmpty(), installers.installer(build));
+        List<Build> offered = Builds.recommendStable(builds.stream()
+                // The repository lists the builds in no particular order.
+                .sorted(MavenInstallers.BY_NUMBER.reversed())
+                .map(build -> new Build(build, !build.endsWith(BETA), false, installers.installer(build)))
+                .toList());
+        return new Version(id, offered.stream().anyMatch(Build::stable), null, offered);
     }
 
     @Override
-    public Download download(Version version, Path directory, Progress progress)
+    public Download download(Version version, Build build, Path directory, Progress progress)
             throws IOException, InterruptedException, UserException {
         int javaVersion = minecraft.javaVersion(version.id());
-        return new Download(installers.install(version.details(), directory, javaVersion, progress), javaVersion);
+        return new Download(installers.install(version, build, directory, javaVersion, progress), javaVersion);
     }
 }

@@ -35,26 +35,53 @@
    - **Quilt** is a mod loader similar to Fabric. It comes from [QuiltMC](https://quiltmc.org).
    - **Forge** supports mods. It comes from [Minecraft Forge](https://files.minecraftforge.net).
    - **NeoForge** supports mods. It comes from [NeoForged](https://neoforged.net).
-3. Choose a version. At first, the list only has stable versions. To see others, turn on the switch below the list:
-   - For Vanilla, Fabric, and Quilt, it adds snapshots. For Vanilla, it also adds very old versions.
-   - For Paper and Folia, it adds versions that only have experimental builds, such as a Minecraft version that was just
-     released. Experimental builds can damage worlds, so make a backup first.
-   - For Purpur, it adds versions that are newer than the one Purpur currently recommends. They are experimental too, so
+3. Choose a Minecraft version, and then a [loader version or build](#choose-a-loader-version-or-build). You can keep the
+   recommended one. Vanilla servers have no second list.
+
+   At first, both lists only have stable versions. To see others, turn on the switch below the lists:
+   - For Vanilla, Fabric, and Quilt, it adds snapshots. For Vanilla, it also adds very old versions. For Fabric and
+     Quilt, it also adds loader versions that are not marked as stable.
+   - For Paper and Folia, it adds experimental builds, and versions that only have such builds, for example a Minecraft
+     version that was just released. Experimental builds can damage worlds, so make a backup first.
+   - For Purpur, it adds experimental builds, and versions that are newer than the one Purpur currently recommends. They
+     are experimental too, so make a backup first.
+   - For Forge, it adds versions without a recommended build, and builds that are newer than the recommended one.
+   - For NeoForge, it adds beta builds, and versions that only have such builds. Beta builds can have more errors, so
      make a backup first.
-   - For Forge, it adds versions without a recommended build. Spawnhelm then installs the latest build.
-   - For NeoForge, it adds versions that only have beta builds. Beta builds can have more errors, so make a
-     backup first.
 4. Choose where to create it. Spawnhelm makes a new folder there with the name of the server.
 5. Click **Download and create**.
 
 Spawnhelm downloads the server directly from Mojang, PaperMC, PurpurMC, FabricMC, QuiltMC, Forge, or NeoForged. It
-compares all files except those of Fabric with the checksum that their authors publish. For Paper, Folia, and NeoForge,
-it chooses the newest stable build of the version. For Purpur, it chooses the newest successful build.
+compares all files except those of Fabric with the checksum that their authors publish.
+
+### Choose a loader version or build
+
+The second list has the versions of the mod loader, or the builds of Paper, Folia, and Purpur, for the Minecraft version
+you chose. Choose another one than the recommended one if a mod or modpack needs it, if a build has a bug, or if the
+server must match another one. Spawnhelm recommends:
+
+| Type | Recommended |
+|---|---|
+| Fabric, Quilt | The newest stable loader |
+| Forge | The build that Forge recommends, or the newest one if there is none |
+| NeoForge, Paper, Folia | The newest stable build, or the newest one if none is stable |
+| Purpur | The newest build, which can be experimental |
+
+- The newest version comes first. To find one in a long list, open the list and type the beginning of its number.
+- Versions that are not stable have a note in the list.
+- If you choose another Minecraft version, the list is loaded again and the recommended version is selected.
+- Spawnhelm installs exactly the version you chose. If it is no longer available, a message tells you, and nothing is
+  installed.
+- For Fabric, the list starts with loader 0.12, because Fabric does not provide servers with older ones.
+
+You can only choose when you create a server. Spawnhelm cannot change the version of an existing one.
+
+### Differences between the types
 
 Fabric servers are different in two ways:
 
 - Fabric does not publish a checksum for the server file. Spawnhelm only checks that the file is complete and is for
-  the version you chose.
+  the Minecraft version and the loader version you chose.
 - The file is a small launcher. When you start the server for the first time, it downloads Minecraft from Mojang and the
   Fabric libraries, so you need an internet connection. The first start can take longer.
 
@@ -64,8 +91,7 @@ Quilt, Forge, and NeoForge servers need an installation, which can take several 
   you need an internet connection. Minecraft comes from Mojang.
 - To stop the installation, click **Cancel**. If you cancel or the installation fails, Spawnhelm deletes the files of
   the unfinished server and does not add it to the list.
-- For Quilt, you can choose Minecraft 1.14.4 and later. Spawnhelm installs the newest stable version of the Quilt
-  loader.
+- For Quilt, you can choose Minecraft 1.14.4 and later.
 - For Forge, you can choose Minecraft 1.17.1 and later. For NeoForge, you can choose 1.20.2 and later. NeoForge for
   1.20.1 runs the same mods as Forge, so create a Forge server instead. For other versions, run the installer
   yourself and [add the server](#forge-and-neoforge).
@@ -97,8 +123,8 @@ mods that the server needs, and a copy of one of your single-player worlds.
    MultiMC, the Modrinth App, and CurseForge. For others, click **Browse** and choose the game folder.
 4. Choose a world, or **New world**. The one you played last is selected at first. Below it, you see when you played it,
    its game mode, and its folder.
-5. Check the server type and the version, which Spawnhelm suggests. You can choose Vanilla, Fabric, Quilt, Forge, or
-   NeoForge.
+5. Check the server type, the Minecraft version, and the [loader version](#choose-a-loader-version-or-build), which
+   Spawnhelm suggests. You can choose Vanilla, Fabric, Quilt, Forge, or NeoForge.
 6. Check the mods. Spawnhelm copies those that say that the server needs them, together with the mods they need. To
    create the server without mods, turn off the switch.
 7. Check the name and the location, and click **Create server**.
@@ -113,6 +139,11 @@ you cancel or something fails, it deletes the unfinished server.
 and later ones. A later version upgrades the copy when the server starts for the first time. Your own world stays as it
 is. Minecraft 1.8 and earlier do not save their version in the world. In this case, choose it yourself, and do not choose
 one that is older than the version you played with.
+
+**The loader version.** Spawnhelm suggests the loader version of the client. It reads it from the files of Prism
+Launcher, MultiMC, or CurseForge, or from the log of the last start. If it is not known or not available for the
+Minecraft version of the server, the recommended one is selected. To see beta versions too, turn on the switch below the
+list.
 
 **The world.** The server gets the seed, difficulty, game mode, and hardcore mode of the world. Spawnhelm refuses a
 world that is open in Minecraft. Versions before 1.16 do not show that a world is open, so close it yourself. If a file

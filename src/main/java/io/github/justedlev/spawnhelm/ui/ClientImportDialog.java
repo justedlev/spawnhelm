@@ -99,6 +99,8 @@ final class ClientImportDialog extends TransferDialog<ClientImportDialog.Importe
     private final Label details = InstallPlanPane.wrapped("", "muted");
     private final ComboBox<ServerType> type = new ComboBox<>();
     private final ComboBox<Version> version = new ComboBox<>();
+    private final BuildChoice builds;
+    private final MFXToggleButton unstableBuilds = new MFXToggleButton();
     private final MFXToggleButton copyMods = new MFXToggleButton();
     private final Label modNames = InstallPlanPane.wrapped("", "muted");
     private final MFXTextField name = new MFXTextField(DEFAULT_NAME);
@@ -119,12 +121,13 @@ final class ClientImportDialog extends TransferDialog<ClientImportDialog.Importe
 
     ClientImportDialog(UiContext context) {
         super(context, context.texts().get("client.title"), context.texts().get("client.button"));
+        builds = new BuildChoice(context, this::showBuilds);
         location.setText(context.serversDirectory().toString());
         for (MFXTextField field : List.of(name, location)) {
             field.setFloatMode(FloatMode.DISABLED);
             field.setMaxWidth(Double.MAX_VALUE);
         }
-        for (ComboBox<?> box : List.of(folder, world, type, version)) {
+        for (ComboBox<?> box : List.of(folder, world, type, version, builds.box())) {
             box.setMaxWidth(Double.MAX_VALUE);
             box.setPrefWidth(VALUE_WIDTH);
         }
@@ -132,6 +135,7 @@ final class ClientImportDialog extends TransferDialog<ClientImportDialog.Importe
         world.setId("clientWorld");
         type.setId("clientType");
         version.setId("clientVersion");
+        unstableBuilds.setId("clientUnstableBuilds");
         copyMods.setId("clientMods");
         modNames.setId("clientModNames");
         name.setId("clientName");
@@ -143,6 +147,8 @@ final class ClientImportDialog extends TransferDialog<ClientImportDialog.Importe
         version.setConverter(new DisplayConverter<>(
                 item -> item.stable() ? item.id() : texts.get("client.unstable", item.id())));
         world.setConverter(new DisplayConverter<>(this::describe));
+        unstableBuilds.setText(texts.get("create.build.show-unstable"));
+        unstableBuilds.setVisible(false);
         copyMods.setText(texts.get("client.mods.copy"));
         copyMods.setSelected(true);
         for (Label label : List.of(details, modNames)) {
@@ -153,9 +159,13 @@ final class ClientImportDialog extends TransferDialog<ClientImportDialog.Importe
         folder.valueProperty().addListener((property, old, chosen) -> read(chosen));
         world.valueProperty().addListener((property, old, chosen) -> chooseWorld());
         type.valueProperty().addListener((property, old, chosen) -> load());
-        version.valueProperty().addListener((property, old, chosen) -> describePlan());
+        version.valueProperty().addListener((property, old, chosen) -> chooseVersion());
+        unstableBuilds.selectedProperty().addListener((property, old, selected) -> builds.setUnstable(selected));
         copyMods.selectedProperty().addListener((property, old, selected) -> describePlan());
-        setOnHidden(event -> request = null);
+        setOnHidden(event -> {
+            request = null;
+            builds.cancel();
+        });
         setPossible(false);
         showStatus(texts.get("client.choose"));
         showContent();
@@ -204,6 +214,7 @@ final class ClientImportDialog extends TransferDialog<ClientImportDialog.Importe
             }
         });
         copyMods.managedProperty().bind(copyMods.visibleProperty());
+        unstableBuilds.managedProperty().bind(unstableBuilds.visibleProperty());
         GridPane grid = new GridPane();
         grid.setHgap(12);
         grid.setVgap(10);
@@ -212,9 +223,10 @@ final class ClientImportDialog extends TransferDialog<ClientImportDialog.Importe
         grid.add(details, 1, 2);
         grid.addRow(3, label("create.type"), type);
         grid.addRow(4, label("create.version"), version);
-        grid.addRow(5, label("client.mods"), new VBox(4, copyMods, modNames));
-        grid.addRow(6, label("create.name"), name);
-        grid.addRow(7, label("create.location"), withBrowse(location, this::chooseLocation));
+        grid.addRow(5, builds.label(), new VBox(4, builds.box(), unstableBuilds));
+        grid.addRow(6, label("client.mods"), new VBox(4, copyMods, modNames));
+        grid.addRow(7, label("create.name"), name);
+        grid.addRow(8, label("create.location"), withBrowse(location, this::chooseLocation));
         GridPane.setHgrow(name, Priority.ALWAYS);
         return grid;
     }
@@ -431,7 +443,40 @@ final class ClientImportDialog extends TransferDialog<ClientImportDialog.Importe
         version.getItems().setAll(fitting);
         version.setValue(suggested(fitting));
         filling = false;
+        chooseVersion();
+    }
+
+    private void chooseVersion() {
+        if (filling) {
+            return;
+        }
+        builds.show(type.getValue(), version.getValue(), clientLoaderVersion());
         describePlan();
+    }
+
+    /**
+     * Only a suggestion: it is compared with the versions that the service offers.
+     */
+    private String clientLoaderVersion() {
+        return Optional.ofNullable(content)
+                .map(ClientContent::setup)
+                .filter(setup -> setup.loader() == loader(type.getValue()))
+                .map(GameSetup::loaderVersion)
+                .orElse("");
+    }
+
+    private void showBuilds() {
+        unstableBuilds.setVisible(builds.hasUnstable());
+        if (offer != null) {
+            showStatus(builds.isLoading() ? texts.get("create.build.loading")
+                    : builds.error().map(texts::describe).orElse(""));
+        }
+        updatePossible();
+    }
+
+    private void updatePossible() {
+        // The button repeats the loading of the builds if it failed.
+        setPossible(offer != null && (builds.isReady() || builds.error().isPresent()));
     }
 
     private List<Version> fitting() {
@@ -507,9 +552,6 @@ final class ClientImportDialog extends TransferDialog<ClientImportDialog.Importe
     }
 
     private void describePlan() {
-        if (filling) {
-            return;
-        }
         ClientWorld item = selectedWorld();
         details.setText(item == null ? "" : details(item));
         copyMods.setVisible(hasMods());
@@ -523,7 +565,7 @@ final class ClientImportDialog extends TransferDialog<ClientImportDialog.Importe
             lines.add(texts.get("client.damaged", names(content.damaged())));
         }
         notices.getChildren().setAll(lines.stream().map(line -> wide(line, "notice")).toList());
-        setPossible(offer != null && version.getValue() != null);
+        updatePossible();
         resize();
     }
 
@@ -604,6 +646,10 @@ final class ClientImportDialog extends TransferDialog<ClientImportDialog.Importe
             load();
             return;
         }
+        if (builds.error().isPresent()) {
+            builds.load();
+            return;
+        }
         String serverName = name.getText().trim();
         Path directory;
         try {
@@ -616,6 +662,7 @@ final class ClientImportDialog extends TransferDialog<ClientImportDialog.Importe
                 content.folder(),
                 type.getValue().source(context),
                 Objects.requireNonNull(version.getValue()),
+                builds.value(),
                 files(),
                 selectedWorld()
         );

@@ -9,6 +9,7 @@ import io.github.justedlev.spawnhelm.download.QuiltCatalog;
 import io.github.justedlev.spawnhelm.download.ServerSource;
 
 import java.util.Locale;
+import java.util.Optional;
 
 /**
  * The types of servers that can be created. The names are part of the text keys.
@@ -22,6 +23,18 @@ enum ServerType {
      */
     String key(String prefix) {
         return prefix + "." + name().toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * Returns the text key for what the user can choose besides the version of Minecraft, or nothing if the server has
+     * no version of its own.
+     */
+    Optional<String> buildName() {
+        return switch (this) {
+            case VANILLA -> Optional.empty();
+            case PAPER, FOLIA, PURPUR -> Optional.of("create.build.server");
+            case FABRIC, QUILT, FORGE, NEOFORGE -> Optional.of("create.build.loader");
+        };
     }
 
     ServerSource source(UiContext context) {

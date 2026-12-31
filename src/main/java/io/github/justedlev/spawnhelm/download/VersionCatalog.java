@@ -39,7 +39,7 @@ public final class VersionCatalog implements ServerSource {
     }
 
     @Override
-    public Download download(Version version, Path directory, Progress progress)
+    public Download download(Version version, Build build, Path directory, Progress progress)
             throws IOException, InterruptedException, UserException {
         JsonNode details = downloader.json(version.details());
         JsonNode server = details.path("downloads").path("server");

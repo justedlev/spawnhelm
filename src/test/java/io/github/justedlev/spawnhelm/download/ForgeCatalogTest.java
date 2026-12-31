@@ -2,6 +2,7 @@ package io.github.justedlev.spawnhelm.download;
 
 import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.download.FakeInstaller.Behavior;
+import io.github.justedlev.spawnhelm.download.ServerSource.Build;
 import io.github.justedlev.spawnhelm.download.ServerSource.Version;
 import io.github.justedlev.spawnhelm.files.LocalSystem;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
@@ -125,7 +126,7 @@ class ForgeCatalogTest {
 
     private UserException failure(ServerSource.Progress progress) throws Exception {
         Version version = version("1.20.1");
-        return assertThrows(UserException.class, () -> catalog.download(version, directory, progress));
+        return assertThrows(UserException.class, () -> TestBuilds.download(catalog, version, directory, progress));
     }
 
     @Test
@@ -138,8 +139,49 @@ class ForgeCatalogTest {
         );
         // A recommended build that the repository does not have cannot be installed.
         assertEquals(List.of(false, false, true, false, true), versions.stream().map(Version::stable).toList());
-        assertEquals(service.uri().resolve(INSTALLER), versions.get(2).details());
-        assertTrue(versions.get(1).details().toString().endsWith("/1.21-51.0.33/forge-1.21-51.0.33-installer.jar"));
+        assertEquals(service.uri().resolve(INSTALLER), TestBuilds.recommended(versions.get(2).builds()).details());
+        assertTrue(TestBuilds.recommended(versions.get(1).builds()).details().toString()
+                .endsWith("/1.21-51.0.33/forge-1.21-51.0.33-installer.jar"));
+    }
+
+    /**
+     * Forge only marks one build. The newer ones are not recommended yet.
+     */
+    @Test
+    void offersAllBuilds() throws Exception {
+        List<Build> builds = catalog.builds(version("1.20.1"));
+        assertEquals(List.of("47.4.10", "47.4.9", "47.4.0"), TestBuilds.ids(builds));
+        assertEquals(List.of("47.4.0"), TestBuilds.stable(builds));
+        service.serve("/promotions", "{'promos':{'1.20.1-recommended':'47.4.9'}}");
+        assertEquals(List.of("47.4.9", "47.4.0"), TestBuilds.stable(catalog.builds(version("1.20.1"))));
+        assertEquals(List.of(), TestBuilds.stable(catalog.builds(version("1.21"))));
+    }
+
+    @Test
+    void installsChosenBuild() throws Exception {
+        Version version = version("1.20.1");
+        Build build = TestBuilds.find(catalog, version, "47.4.9");
+        // The recommended build is there, but must not be used instead.
+        serveInstaller(Behavior.SUCCEED);
+        UserException failure = assertThrows(
+                UserException.class,
+                () -> catalog.download(version, build, directory, new Steps())
+        );
+        assertEquals("error.download.build-gone", failure.key());
+        assertEquals(List.of("47.4.9", "1.20.1"), List.of(failure.arguments()));
+        assertFalse(Files.exists(directory));
+
+        String installer = REPOSITORY + "1.20.1-47.4.9/forge-1.20.1-47.4.9-installer.jar";
+        byte[] jar = FakeInstaller.jar(Behavior.SUCCEED, "libraries/net/minecraftforge/forge/1.20.1-47.4.9");
+        service.serve(installer, jar);
+        service.serve(
+                installer + ".sha256",
+                HexFormat.of()
+                        .formatHex(MessageDigest.getInstance("SHA-256").digest(jar)).getBytes(StandardCharsets.UTF_8)
+        );
+        catalog.download(version, build, directory, new Steps());
+        assertTrue(Files.exists(directory.resolve("libraries/net/minecraftforge/forge/1.20.1-47.4.9")));
+        assertNull(service.received(INSTALLER));
     }
 
     @Test
@@ -157,7 +199,7 @@ class ForgeCatalogTest {
     void installsServerThatCanBeStarted() throws Exception {
         serveInstaller(Behavior.SUCCEED);
         Steps steps = new Steps();
-        var download = catalog.download(version("1.20.1"), directory, steps);
+        var download = TestBuilds.download(catalog, version("1.20.1"), directory, steps);
         String script = LocalSystem.isWindows() ? "run.bat" : "run.sh";
         assertEquals(directory.resolve(script), download.jar());
         assertEquals(17, download.javaVersion());
@@ -186,7 +228,7 @@ class ForgeCatalogTest {
 
         // The user can try again with the same name.
         serveInstaller(Behavior.SUCCEED);
-        assertTrue(Files.exists(catalog.download(version("1.20.1"), directory, new Steps()).jar()));
+        assertTrue(Files.exists(TestBuilds.download(catalog, version("1.20.1"), directory, new Steps()).jar()));
     }
 
     @Test
@@ -221,7 +263,7 @@ class ForgeCatalogTest {
         CompletableFuture<Throwable> result = new CompletableFuture<>();
         Thread work = new Thread(() -> {
             try {
-                catalog.download(version, directory, new Steps());
+                TestBuilds.download(catalog, version, directory, new Steps());
                 result.complete(null);
             } catch (Throwable e) {
                 result.complete(e);

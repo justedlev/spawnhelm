@@ -38,9 +38,9 @@ public class FakeInstaller {
     public static final String NEOFORGE = "libraries/net/neoforged/neoforge/21.1.268";
 
     /**
-     * The folder of the Quilt loader. With it, the installer behaves like the one of Quilt.
+     * The folder of the Quilt loaders. With it, the installer behaves like the one of Quilt.
      */
-    public static final String QUILT = "libraries/org/quiltmc/quilt-loader/0.30.2";
+    public static final String QUILT = "libraries/org/quiltmc/quilt-loader";
 
     public static void main(String[] args) throws Exception {
         if (List.of(args).equals(List.of(WAIT_ARGUMENT))) {
@@ -87,10 +87,11 @@ public class FakeInstaller {
     }
 
     private static void installQuilt(String[] args) throws Exception {
-        if (!List.of(args).equals(List.of("install", "server", "1.21.1", "--install-dir=."))) {
+        if (args.length != 5 || !List.of(args).equals(
+                List.of("install", "server", "1.21.1", args[3], "--install-dir=."))) {
             System.exit(2);
         }
-        Files.createDirectories(Path.of(QUILT));
+        Files.createDirectories(Path.of(QUILT, args[3]));
         System.out.println("Installing libraries");
         switch (FakeInstaller.class.getPackage().getImplementationTitle()) {
             case "SUCCEED" -> Files.writeString(Path.of("quilt-server-launch.jar"), "launcher");

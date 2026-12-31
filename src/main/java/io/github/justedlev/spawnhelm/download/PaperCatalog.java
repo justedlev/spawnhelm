@@ -10,8 +10,10 @@ import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Downloads servers of Paper and Folia from the
@@ -40,6 +42,11 @@ public final class PaperCatalog implements ServerSource {
             """;
 
     /**
+     * The channels of builds for normal use. The others are for experimental builds.
+     */
+    private static final Set<String> STABLE = Set.of("STABLE", "RECOMMENDED");
+
+    /**
      * A project of PaperMC that provides servers.
      */
     @RequiredArgsConstructor
@@ -65,7 +72,7 @@ public final class PaperCatalog implements ServerSource {
     }
 
     /**
-     * Each version stands for its newest stable build, or for its newest build if none is stable.
+     * A version is stable if it has a stable build.
      */
     @Override
     public List<Version> versions() throws IOException, InterruptedException, UserException {
@@ -84,30 +91,40 @@ public final class PaperCatalog implements ServerSource {
      * Returns nothing for a version without builds.
      */
     private Optional<Version> version(JsonNode node) {
-        JsonNode stable = node.at("/stable/nodes/0/number");
-        JsonNode build = stable.isMissingNode() ? node.at("/latest/nodes/0/number") : stable;
-        if (build.isMissingNode()) {
-            return Optional.empty();
-        }
         String id = node.path("key").asText();
-        return Optional.of(new Version(
-                id,
-                !stable.isMissingNode(),
-                service.resolve(
-                        "v3/projects/" + project.key + "/versions/" + Downloader.encode(id)
-                                + "/builds/" + build.asInt()
-                )
-        ));
+        return Optional.of(node)
+                .filter(version -> version.at("/latest/nodes").has(0))
+                .map(version -> new Version(
+                        id,
+                        version.at("/stable/nodes").has(0),
+                        service.resolve("v3/projects/" + project.key + "/versions/" + Downloader.encode(id))
+                ));
     }
 
     @Override
-    public Download download(Version version, Path directory, Progress progress)
+    public List<Build> builds(Version version) throws IOException, InterruptedException, UserException {
+        JsonNode answer = downloader.json(URI.create(version.details() + "/builds"));
+        return Builds.requireAny(version, Builds.recommendStable(answer.valueStream()
+                .sorted(Comparator.comparingInt((JsonNode node) -> node.path("id").asInt()).reversed())
+                .map(node -> new Build(
+                        node.path("id").asText(),
+                        STABLE.contains(node.path("channel").asText()),
+                        false,
+                        URI.create(version.details() + "/builds/" + node.path("id").asInt())
+                ))
+                .toList()));
+    }
+
+    @Override
+    public Download download(Version version, Build build, Path directory, Progress progress)
             throws IOException, InterruptedException, UserException {
-        int javaVersion = downloader.json(version.details().resolve("../../" + Downloader.encode(version.id())))
+        int javaVersion = downloader.json(version.details())
                 .at("/version/java/version/minimum").asInt(0);
-        JsonNode server = downloader.json(version.details()).path("downloads").path("server:default");
+        JsonNode server = Builds.request(version, build, () -> downloader.json(build.details()))
+                .path("downloads")
+                .path("server:default");
         if (server.isMissingNode()) {
-            throw new IOException(project.title + ": no server in " + version.details());
+            throw new IOException(project.title + ": no server in " + build.details());
         }
         Path jar = downloader.server(
                 URI.create(server.path("url").asText()),
