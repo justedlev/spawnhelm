@@ -53,6 +53,8 @@ Download the file for your system from the [releases page](https://github.com/ju
 | Windows, without installation | `-portable-windows.zip` |
 | Linux, without installation | `-portable-linux.tar.gz` |
 
+Later versions can be [installed from inside Spawnhelm](docs/user-guide.md#update-spawnhelm).
+
 Java is included. The Windows files are not signed, so Windows may show a warning before they start.
 
 The [portable version](docs/user-guide.md#portable-version) keeps its settings and new servers in its own folder, so you

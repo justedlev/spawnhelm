@@ -1,6 +1,7 @@
 package io.github.justedlev.spawnhelm.ui;
 
 import io.github.justedlev.spawnhelm.SpawnhelmApplication;
+import io.github.justedlev.spawnhelm.download.Release;
 import io.github.justedlev.spawnhelm.server.Server;
 import javafx.application.Platform;
 import javafx.event.Event;
@@ -259,6 +260,23 @@ final class TestWindow implements AutoCloseable {
             Field main = SpawnhelmApplication.class.getDeclaredField("controller");
             main.setAccessible(true);
             return (MainController) main.get(application);
+        });
+    }
+
+    /**
+     * Acts as if the check for a new version were on and had found this one. Tests do not start the real check.
+     */
+    void showRelease(Release release) throws Exception {
+        onInterface(() -> {
+            Field field = SpawnhelmApplication.class.getDeclaredField("releaseNotice");
+            field.setAccessible(true);
+            ReleaseNotice notice = (ReleaseNotice) field.get(application);
+            Field started = ReleaseNotice.class.getDeclaredField("started");
+            started.setAccessible(true);
+            started.setBoolean(notice, true);
+            notice.setEnabled(true);
+            notice.show(release);
+            return null;
         });
     }
 

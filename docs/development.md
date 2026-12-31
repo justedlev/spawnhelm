@@ -43,7 +43,8 @@ All packages are inside `io.github.justedlev.spawnhelm`:
 | `model` | `ServerProfile`: the saved settings of a server and their validation. `Arguments` splits custom arguments, and `NeoForgeVersion` derives the Minecraft version of NeoForge |
 | `server` | Server processes, the command and the scripts that start them, log parsing, the list of servers, the threads for slow work, backups of running servers, exporting and importing servers, creating them from a client, and copying mods to them |
 | `files` | Reading and writing files: application data, `server.properties`, `eula.txt`, backups, exported servers, and deleting a server. `LocalSystem` tells the operating system and the Java of this application |
-| `download` | Version lists, server downloads, and running the installers of Quilt, Forge, and NeoForge |
+| `download` | Version lists, server downloads, new versions of the application, and running the installers of Quilt, Forge, and NeoForge |
+| `update` | Installing a new version of the application: the packages, the portable version, and the process that starts it again |
 | `mods.catalog` | Finding mods on Modrinth, installing them on a server, and copying them to a client |
 | `mods.local` | Reading mod files of clients and servers, and comparing them |
 | `worlds` | Reading single-player worlds of a client |
@@ -65,7 +66,7 @@ all other classes are the start of the application. A new class in the root pack
 
 In a cycle, the order of the parts decides which dependency is wrong. A part should only use those before it:
 
-`UserException`, `model`, `files`, `download`, `mods.local`, `worlds`, `server`, `mods.catalog`, `ui`, start
+`UserException`, `model`, `files`, `download`, `update`, `mods.local`, `worlds`, `server`, `mods.catalog`, `ui`, start
 
 The compiled classes follow this order without exceptions. It is not a rule of its own: a dependency against it is only
 an error if it closes a cycle. The start uses `ui`, and `ui` uses the other packages, so a package that uses one of these
@@ -785,6 +786,39 @@ library from a new group, add its license to `ThirdParty` and `NOTICE`. `ThirdPa
 does not use the address of the latest release, because that one ignores prereleases, and beta versions are prereleases.
 Only tags such as `v1.2.3` count. The request must not contain anything about the user or the computer. `ReleaseNotice`
 checks once per start and ignores errors. A build that is not packaged has no version and does not check.
+
+**Update.** The user starts it, confirms the download, and confirms the installation. `UpdateSteps` leads through this,
+and `Updater` does the work. The rules:
+
+- **Which file.** `build-installer.sh` sets `spawnhelm.package` to the type of the package, and jpackage sets
+  `jpackage.app-path` to the launcher. `InstalledCopy` needs both. Without them, or if the release has no matching file
+  with a checksum, the window only shows the link.
+- **Download.** `ReleaseDownload` builds the address from a fixed beginning, the version, and the expected file name.
+  Nothing in the answer of the API can change it, and it is not a technical setting, because the file is executed. The
+  file must have the size and the SHA-256 checksum (`digest`) from the API. This finds damaged files, but does not
+  protect against a changed release, because both come from GitHub.
+- **Nothing is interrupted.** The update is refused while a server runs or heavy work is not finished. This is checked
+  before the download, before the installation, and once more before the application ends.
+- **Steps.** `PreparedUpdate.begin` does everything that can fail while the window is open, `finish` is the last step
+  before the application ends, and `discard` undoes the preparation.
+- **No commands from data.** The scripts in `Relaunch` are constants. Paths and versions are arguments on Linux and
+  environment variables on Windows. Programs that get administrator rights come from `/usr/bin`, not from `PATH`.
+
+| Package | How it is installed |
+|---|---|
+| `exe` | A PowerShell process waits until no program from the installation folder is running, runs the installer with `/passive`, and starts the launcher. After a failure, it adds `--update-failed <version>`, and the application explains it |
+| `deb`, `rpm` | `pkexec` runs `apt-get`, `dnf`, or `rpm` while the window is open, so a refusal can be explained at once. The file is in a folder that only this user can open, and its checksum is compared again immediately before. A shell then waits for the end of the application and starts the new version |
+| `zip`, `tar.gz` | See below |
+
+**Update of the portable version.** The files of a new version go to `versions/<version>`, next to `data` and `servers`,
+and never replace files in use. `PortableUpdate` extracts them, starts their Java once with `--version`, and then
+replaces `Spawnhelm.cfg`, the settings of the launcher. This single atomic step switches the version, so an interruption
+leaves either the old or the new one. `LauncherConfig` changes the paths in the settings, and refuses settings that it
+does not know. The launcher itself stays the one that the user has extracted.
+
+A version that was never used has the file `unfinished-update`. The next start deletes such folders, and the files of
+older versions that are listed in their `portable-files.txt`. Everything else belongs to the user and stays. A version
+also stays while a server or another program uses its Java.
 
 ## Title bar
 

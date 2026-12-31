@@ -128,6 +128,7 @@ class WaitingWorkTest {
                     },
                     themes,
                     null,
+                    null,
                     false
             );
             FXMLLoader loader = new FXMLLoader(getClass().getResource("/gui/" + file), texts.bundle());

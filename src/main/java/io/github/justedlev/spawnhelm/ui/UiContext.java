@@ -6,6 +6,7 @@ import io.github.justedlev.spawnhelm.mods.catalog.ServerMods;
 import io.github.justedlev.spawnhelm.server.ServerBackups;
 import io.github.justedlev.spawnhelm.server.ServerManager;
 import io.github.justedlev.spawnhelm.server.ServerSettings;
+import io.github.justedlev.spawnhelm.update.Updater;
 
 import java.nio.file.Path;
 import java.time.Duration;
@@ -26,6 +27,7 @@ import java.util.function.Consumer;
  * @param showServers      whether the list of servers is open, and not only a narrow bar
  * @param themes           the look of the windows
  * @param releaseNotice    tells about a newer version of the application
+ * @param updater          installs a newer version
  * @param unprotected      whether a second copy could use the same data, because the drive does not support locks
  */
 public record UiContext(
@@ -52,6 +54,7 @@ public record UiContext(
         Consumer<Boolean> saveShowServers,
         Themes themes,
         ReleaseNotice releaseNotice,
+        Updater updater,
         boolean unprotected
 ) {
 }

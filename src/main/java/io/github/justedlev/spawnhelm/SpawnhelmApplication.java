@@ -12,6 +12,8 @@ import io.github.justedlev.spawnhelm.ui.Texts;
 import io.github.justedlev.spawnhelm.ui.Themes;
 import io.github.justedlev.spawnhelm.ui.TitleBars;
 import io.github.justedlev.spawnhelm.ui.UiContext;
+import io.github.justedlev.spawnhelm.update.Relaunch;
+import io.github.justedlev.spawnhelm.update.Updater;
 import io.github.palexdev.materialfx.controls.MFXButton;
 import io.vavr.control.Try;
 import javafx.application.Application;
@@ -25,9 +27,11 @@ import javafx.stage.Stage;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 @Slf4j
 public class SpawnhelmApplication extends Application {
@@ -44,6 +48,7 @@ public class SpawnhelmApplication extends Application {
     private final Background background;
     private MainController controller;
     private ReleaseNotice releaseNotice;
+    private Updater updater;
     private Themes themes;
     private Stage stage;
     private AppStorage.Settings settings;
@@ -88,6 +93,7 @@ public class SpawnhelmApplication extends Application {
                 settings.checkReleases(),
                 enabled -> saveOrShowError(settings.withCheckReleases(enabled))
         );
+        updater = Updater.create(runtime.configuration().downloads());
         themes = createThemes(settings.theme());
         TitleBars.extend(stage);
         // Still shown in the task bar.
@@ -102,6 +108,38 @@ public class SpawnhelmApplication extends Application {
         show(settings.language());
         stage.show();
         checkFolders();
+        deleteOldVersions();
+        Relaunch.failedVersion(arguments()).ifPresent(version -> Platform.runLater(
+                () -> controller.showFailedUpdate(version)
+        ));
+    }
+
+    /**
+     * Empty if a test has created this class, because JavaFX does not know it then.
+     */
+    private List<String> arguments() {
+        return Optional.ofNullable(getParameters())
+                .map(Parameters::getRaw)
+                .orElse(List.of());
+    }
+
+    /**
+     * Not before the window opens, so that the old version is still there if this one cannot start.
+     */
+    private void deleteOldVersions() {
+        background.run(
+                () -> {
+                    updater.deleteOldVersions(runtime.manager().servers().stream()
+                            .map(server -> server.profile().javaPath())
+                            .filter(path -> !path.isEmpty())
+                            .map(Path::of)
+                            .toList());
+                    return null;
+                },
+                done -> {
+                },
+                error -> LOG.warn("The files of an old version were not deleted", error)
+        );
     }
 
     /**
@@ -165,6 +203,7 @@ public class SpawnhelmApplication extends Application {
                 show -> saveOrShowError(settings.withShowServers(show)),
                 themes,
                 releaseNotice,
+                updater,
                 runtime.isUnprotected()
         );
         FXMLLoader loader = new FXMLLoader(getClass().getResource("/gui/main.fxml"), texts.bundle());

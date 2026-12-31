@@ -66,7 +66,7 @@ public final class FakeService implements AutoCloseable {
         return received.get(path);
     }
 
-    Set<String> requests() {
+    public Set<String> requests() {
         return received.keySet();
     }
 

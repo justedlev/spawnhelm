@@ -72,6 +72,10 @@ class ReleaseCheckTest {
     }
 
     private Optional<String> newerThan(String current) throws Exception {
+        return findNewer(current).map(Release::version);
+    }
+
+    private Optional<Release> findNewer(String current) throws Exception {
         return new ReleaseCheck(address, Duration.ofSeconds(10)).newerThan(current);
     }
 
@@ -149,6 +153,66 @@ class ReleaseCheckTest {
         assertEquals(Optional.empty(), newerThan(null));
         assertEquals(Optional.empty(), newerThan("0.12.0-SNAPSHOT"));
         assertEquals(0, requests.get());
+    }
+
+    /**
+     * The files are added some minutes after the release, and each upload takes a while.
+     */
+    @Test
+    void readsOnlyFilesThatCanBeChecked() throws Exception {
+        String sha256 = "0123456789abcdef".repeat(4);
+        String file = "{'name':'%s','state':'%s','size':%d,'digest':%s}";
+        answer = "[{'tag_name':'v1.1.0','assets':[" + String.join(
+                ",",
+                file.formatted("good.exe", "uploaded", 5, "'sha256:" + sha256 + "'"),
+                file.formatted("unfinished.exe", "starter", 5, "'sha256:" + sha256 + "'"),
+                file.formatted("no-digest.exe", "uploaded", 5, "null"),
+                file.formatted("other-digest.exe", "uploaded", 5, "'md5:" + sha256 + "'"),
+                file.formatted("short-digest.exe", "uploaded", 5, "'sha256:0123'"),
+                file.formatted("empty.exe", "uploaded", 0, "'sha256:" + sha256 + "'"),
+                file.formatted("huge.exe", "uploaded", 1L << 40, "'sha256:" + sha256 + "'"),
+                "{}",
+                "7"
+        ) + "]}]";
+        assertEquals(
+                List.of(new Release.File("good.exe", 5, sha256)),
+                findNewer("1.0.0").orElseThrow().files()
+        );
+    }
+
+    @Test
+    void newReleaseHasNoFilesYet() throws Exception {
+        answer = "[" + release("v1.1.0") + ",{'tag_name':'v1.0.1','assets':[{'name':'old.exe','state':'uploaded',"
+                + "'size':5,'digest':'sha256:" + "a".repeat(64) + "'}]}]";
+        Release release = findNewer("1.0.0").orElseThrow();
+        assertEquals("1.1.0", release.version());
+        assertEquals(List.of(), release.files());
+    }
+
+    @Test
+    void collectsChangesOfAllNewerVersions() throws Exception {
+        answer = "[{'tag_name':'v1.0.0','body':'* not new'},{'tag_name':'v1.0.1','body':'"
+                + "## [1.0.1](https://x/c) (2026-01-01)\\r\\n\\r\\n\\r\\n### Bug Fixes\\r\\n\\r\\n"
+                + "* **ui:** fix it ([#1](https://x/1)) ([0a1b2c3](https://x/0a)), closes [#2](https://x/2)'},"
+                + "{'tag_name':'v1.1.0','body':'## 1.1.0 (2026-01-02)\\n\\n\\n### Features\\n\\n"
+                + "* read [the guide](https://x)'},{'tag_name':'v1.0.2','body':null}]";
+        assertEquals(
+                """
+                        1.1.0
+
+                        Features
+
+                        • read the guide
+
+                        1.0.2
+
+                        1.0.1
+
+                        Bug Fixes
+
+                        • ui: fix it""",
+                findNewer("1.0.0").orElseThrow().changes()
+        );
     }
 
     @Test

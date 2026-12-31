@@ -5,11 +5,13 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.justedlev.spawnhelm.UnprotectedApplication;
 import io.github.justedlev.spawnhelm.UserException;
+import io.github.justedlev.spawnhelm.download.Release;
 import io.github.justedlev.spawnhelm.files.AppStorage;
 import io.github.justedlev.spawnhelm.files.Backups;
 import io.github.justedlev.spawnhelm.files.DataFolder;
 import io.github.justedlev.spawnhelm.files.Eula;
 import io.github.justedlev.spawnhelm.files.LogFile;
+import io.github.justedlev.spawnhelm.files.LocalSystem;
 import io.github.justedlev.spawnhelm.files.PropertiesFile;
 import io.github.justedlev.spawnhelm.files.ServerArchive;
 import io.github.justedlev.spawnhelm.model.BackupSchedule;
@@ -4671,6 +4673,76 @@ class InterfaceTest {
         window.await("tabs", TabPane.class, pane -> tab.equals(pane.getSelectionModel().getSelectedItem().getId()));
         assertFalse(window.isShown("overview"));
         window.awaitText("serverName", server);
+    }
+
+    /**
+     * Only a copy that knows its package can be updated. All others show a link.
+     */
+    @ParameterizedTest
+    @CsvSource({"en, true", "ru, true", "en, false"})
+    void offersUpdate(String language, boolean installed) throws Exception {
+        Texts texts = new Texts(language);
+        boolean windows = LocalSystem.isWindows();
+        Release release = new Release(
+                "99.0.0",
+                "99.0.0\n\nFeatures",
+                List.of(new Release.File(windows ? "Spawnhelm-99.0.0.exe" : "spawnhelm_99.0.0_amd64.deb", 1, ""))
+        );
+        String title = texts.get("update.title", "99.0.0");
+        Map<String, String> properties = !installed ? Map.of() : Map.of(
+                "spawnhelm.package",
+                windows ? "exe" : "deb",
+                "jpackage.app-path",
+                Files.writeString(servers.resolve("launcher"), "").toString()
+        );
+        properties.forEach(System::setProperty);
+        try (TestWindow window = open(language, "First")) {
+            assertFalse(window.isShown("newVersionLink"));
+            assertFalse(window.isShown("updateButton"));
+            window.showRelease(release);
+            window.awaitText("newVersionLink", texts.get("sidebar.new-version", "99.0.0"));
+            assertEquals(installed, window.isShown("updateButton"));
+            if (installed) {
+                ButtonBase update = window.read("updateButton", ButtonBase.class, button -> button);
+                assertEquals(texts.get("sidebar.update"), update.getText());
+
+                window.click("startButton");
+                window.awaitText("stateLabel", texts.get("state.RUNNING"));
+                Platform.runLater(update::fire);
+                TestWindow.answerMessage(texts.get("update.busy"), texts.get("action.close"));
+                assertEquals(ServerState.RUNNING, window.server().process().state());
+                window.click("stopButton");
+                assertStopped(window, texts);
+
+                Platform.runLater(update::fire);
+                TestWindow.answer(title, texts.get("action.cancel"));
+                TestWindow.awaitNoDialog(title);
+
+                // Shortly after a release, its files are still missing.
+                window.showRelease(new Release("99.0.0", "", List.of()));
+                window.awaitHidden("updateButton");
+                assertTrue(window.isShown("newVersionLink"));
+                window.showRelease(release);
+            }
+            // The item is not selected, because the check was turned on without it, so this turns it off.
+            window.fireMenuItem("checkReleases");
+            window.awaitHidden("newVersionLink");
+            assertFalse(window.isShown("updateButton"));
+        } finally {
+            properties.keySet().forEach(System::clearProperty);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "ru"})
+    void showsThatInstallerHasFailed(String language) throws Exception {
+        Texts texts = new Texts(language);
+        try (TestWindow window = open(language)) {
+            MainController main = window.main();
+            Platform.runLater(() -> main.showFailedUpdate("99.0.0"));
+            TestWindow.answerMessage(texts.get("update.failed", "99.0.0"), texts.get("action.close"));
+            TestWindow.awaitNoDialogs();
+        }
     }
 
     /**

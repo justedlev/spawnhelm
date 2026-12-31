@@ -180,6 +180,7 @@ class NewServerDialogTest {
                     },
                     themes,
                     null,
+                    null,
                     false
             ));
             dialog.show();

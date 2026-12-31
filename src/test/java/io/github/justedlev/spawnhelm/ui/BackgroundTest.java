@@ -89,6 +89,41 @@ class BackgroundTest {
     }
 
     @Test
+    void knowsWhetherHeavyWorkHasEnded() throws InterruptedException {
+        assertFalse(background.hasHeavyWork());
+        List<Boolean> seen = new ArrayList<>();
+        background.runHeavy(
+                () -> finish.await(10, TimeUnit.SECONDS),
+                waiting -> {
+                },
+                result -> seen.add(background.hasHeavyWork()),
+                error -> {
+                },
+                () -> {
+                }
+        );
+        Background.Task<?> second = background.runHeavy(
+                () -> "never",
+                waiting -> {
+                },
+                result -> {
+                },
+                error -> {
+                },
+                () -> {
+                }
+        );
+        assertTrue(second.cancelWaiting());
+        assertTrue(background.hasHeavyWork());
+        finish.countDown();
+        while (seen.isEmpty()) {
+            interfaceThread.take().run();
+        }
+        // The action for the result can already begin something that needs the end of all work.
+        assertEquals(List.of(false), seen);
+    }
+
+    @Test
     void lightWorkRunsWhileHeavyWorkWaits() throws InterruptedException {
         occupy();
         heavy(() -> "second");
