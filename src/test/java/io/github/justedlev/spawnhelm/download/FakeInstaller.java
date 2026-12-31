@@ -18,7 +18,15 @@ public class FakeInstaller {
     /**
      * What the installer does. The name is part of its manifest.
      */
-    public enum Behavior {SUCCEED, FAIL, FORGET_FILES, WAIT}
+    public enum Behavior {
+        SUCCEED, FAIL, FORGET_FILES, WAIT,
+        /**
+         * Like {@link #WAIT}, but in a program that the installer has started.
+         */
+        WAIT_IN_PROGRAM
+    }
+
+    private static final String WAIT_ARGUMENT = "--wait";
 
     /**
      * The folder with the argument files of Forge, relative to the server's folder.
@@ -30,11 +38,15 @@ public class FakeInstaller {
     public static final String NEOFORGE = "libraries/net/neoforged/neoforge/21.1.268";
 
     /**
-     * The folder of the Quilt loader. With it, the installer behaves like the one of Quilt.
+     * The folder of the Quilt loaders. With it, the installer behaves like the one of Quilt.
      */
-    public static final String QUILT = "libraries/org/quiltmc/quilt-loader/0.30.2";
+    public static final String QUILT = "libraries/org/quiltmc/quilt-loader";
 
     public static void main(String[] args) throws Exception {
+        if (List.of(args).equals(List.of(WAIT_ARGUMENT))) {
+            waitForever();
+            return;
+        }
         if (FakeInstaller.class.getPackage().getImplementationVersion().equals(QUILT)) {
             installQuilt(args);
             return;
@@ -52,6 +64,7 @@ public class FakeInstaller {
         switch (FakeInstaller.class.getPackage().getImplementationTitle()) {
             case "SUCCEED" -> {
                 Files.writeString(Path.of(version, "win_args.txt"), "");
+                Files.writeString(Path.of("user_jvm_args.txt"), "# -Xmx4G\n-Xmx3G\n");
                 Files.writeString(Path.of("run.sh"), "java @user_jvm_args.txt @" + version + "/unix_args.txt \"$@\"\n");
                 Files.writeString(Path.of("run.bat"), "java @user_jvm_args.txt @" + version + "/win_args.txt %*\r\n");
             }
@@ -61,16 +74,24 @@ public class FakeInstaller {
                 System.exit(1);
             }
             case "WAIT" -> waitForever();
+            case "WAIT_IN_PROGRAM" -> new ProcessBuilder(
+                    Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                    "-cp",
+                    System.getProperty("java.class.path"),
+                    FakeInstaller.class.getName(),
+                    WAIT_ARGUMENT
+            ).inheritIO().start().waitFor();
             default -> {
             }
         }
     }
 
     private static void installQuilt(String[] args) throws Exception {
-        if (!List.of(args).equals(List.of("install", "server", "1.21.1", "--install-dir=."))) {
+        if (args.length != 5 || !List.of(args).equals(
+                List.of("install", "server", "1.21.1", args[3], "--install-dir=."))) {
             System.exit(2);
         }
-        Files.createDirectories(Path.of(QUILT));
+        Files.createDirectories(Path.of(QUILT, args[3]));
         System.out.println("Installing libraries");
         switch (FakeInstaller.class.getPackage().getImplementationTitle()) {
             case "SUCCEED" -> Files.writeString(Path.of("quilt-server-launch.jar"), "launcher");

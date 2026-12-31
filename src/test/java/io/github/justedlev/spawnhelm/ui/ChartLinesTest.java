@@ -17,15 +17,14 @@ class ChartLinesTest {
      */
     private static UsageHistory.Point point(long nanos, int players) {
         return new UsageHistory.Point(
-                nanos, IntStream.of(players).filter(count -> count >= 0).findFirst(),
+                nanos,
+                IntStream.of(players).filter(count -> count >= 0).findFirst(),
                 ResourceUsage.UNKNOWN
         );
     }
 
     private static List<List<ChartLines.Position>> lines(List<UsageHistory.Point> points, long from, long step) {
-        return ChartLines.of(
-                points, point -> point.players().stream().asDoubleStream().findFirst(), from, step
-        );
+        return ChartLines.of(points, point -> point.players().stream().asDoubleStream().findFirst(), from, step);
     }
 
     @Test
@@ -41,7 +40,8 @@ class ChartLinesTest {
                 List.of(
                         List.of(new ChartLines.Position(-20, 1), new ChartLines.Position(-10, 0)),
                         List.of(new ChartLines.Position(20, 3))
-                ), lines(points, -100, 5)
+                ),
+                lines(points, -100, 5)
         );
         assertEquals(List.of(), lines(List.of(point(0, -1)), -100, 5));
     }

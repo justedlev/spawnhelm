@@ -3,15 +3,14 @@ package io.github.justedlev.spawnhelm.server;
 import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.download.ServerSource;
 import io.github.justedlev.spawnhelm.files.NewFolder;
+import io.github.justedlev.spawnhelm.files.NewProfile;
 import io.github.justedlev.spawnhelm.files.PropertiesFile;
 import io.github.justedlev.spawnhelm.files.ServerLayout;
 import io.github.justedlev.spawnhelm.files.StorageUse;
 import io.github.justedlev.spawnhelm.files.TransferProgress;
 import io.github.justedlev.spawnhelm.files.WorldFiles;
 import io.github.justedlev.spawnhelm.mods.local.ClientFolder;
-import io.github.justedlev.spawnhelm.mods.local.ModCopy;
 import io.github.justedlev.spawnhelm.mods.local.ModFile;
-import io.github.justedlev.spawnhelm.model.ServerProfile;
 import io.github.justedlev.spawnhelm.worlds.ClientWorld;
 import io.github.justedlev.spawnhelm.worlds.WorldLock;
 import io.github.justedlev.spawnhelm.worlds.WorldVersion;
@@ -36,6 +35,7 @@ import java.util.stream.Stream;
  * @param client  the game folder, or the one of a launcher instance around it
  * @param source  provides the server
  * @param version one that can open the world; see {@link WorldVersion#fitting}
+ * @param build   the mod loader, or null for a server without one
  * @param mods    the mods to copy, which can be empty
  * @param world   null for a server with a new world
  */
@@ -44,6 +44,7 @@ public record ClientImport(
         Path client,
         ServerSource source,
         ServerSource.Version version,
+        ServerSource.Build build,
         List<ModFile> mods,
         ClientWorld world
 ) {
@@ -97,9 +98,11 @@ public record ClientImport(
         // Checked before the download too, which can take minutes.
         checkSpace(directory, inspectWorld(directory, steps));
         return NewFolder.fill(
-                directory, () -> {
+                directory,
+                () -> {
                     steps.downloading();
-                    ServerSource.Download download = source.download(version, directory, new DownloadProgress(steps));
+                    ServerSource.Download download =
+                            source.download(version, build, directory, new DownloadProgress(steps));
                     steps.copying();
                     steps.accept(0);
                     copyWorld(directory, steps);
@@ -108,9 +111,16 @@ public record ClientImport(
                     }
                     steps.accept(1);
                     ServerPorts.adapt(directory, manager.servers());
-                    Server server = manager.add(ServerProfile.create(name, download.jar()));
-                    LOG.info(server.profile().logName() + ": created from a client, Minecraft " + version.id()
-                            + ", mods: " + mods.size() + ", world: " + (world != null));
+                    Server server = manager.add(NewProfile.create(name, download.jar()));
+                    try (var _ = LogScope.of(server.profile())) {
+                        LOG.info(
+                                "created from a client, Minecraft {}, build: {}, mods: {}, world: {}",
+                                version.id(),
+                                build == null ? "-" : build.id(),
+                                mods.size(),
+                                world != null
+                        );
+                    }
                     return new Result(server, download.javaVersion());
                 }
         );

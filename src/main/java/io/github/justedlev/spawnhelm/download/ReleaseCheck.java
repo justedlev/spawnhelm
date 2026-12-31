@@ -1,7 +1,7 @@
 package io.github.justedlev.spawnhelm.download;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.justedlev.spawnhelm.Configuration;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 
@@ -12,6 +12,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -19,14 +20,21 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
- * Asks GitHub whether a newer version of Spawnhelm was released. It never downloads one.
+ * Asks GitHub whether a newer version of Spawnhelm was released. It never downloads one, see {@link ReleaseDownload}.
  */
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public final class ReleaseCheck {
 
     private static final Pattern VERSION = Pattern.compile("(\\d{1,9})\\.(\\d{1,9})\\.(\\d{1,9})");
+    private static final Pattern DIGEST = Pattern.compile("sha256:([0-9a-f]{64})");
+    /**
+     * Far more than an installer needs, so that a wrong answer cannot fill the disk.
+     */
+    private static final long MAX_SIZE = 1024L * 1024 * 1024;
+    private static final int MAX_CHANGES = 20_000;
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private final HttpClient client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).build();
@@ -36,8 +44,8 @@ public final class ReleaseCheck {
     private final URI releases;
     private final Duration timeLimit;
 
-    public ReleaseCheck(Configuration configuration) {
-        this(configuration.releases(), configuration.releaseCheckTimeout());
+    public ReleaseCheck(DownloadSettings settings) {
+        this(settings.releases(), settings.releaseCheckTimeout());
     }
 
     /**
@@ -48,20 +56,57 @@ public final class ReleaseCheck {
     }
 
     /**
-     * Returns the newest released version if it is newer than the given one. Sends nothing for other builds.
+     * Returns the newest released version if it is newer than the given one, with the changes of all versions between
+     * them. Sends nothing for other builds.
      */
-    public Optional<String> newerThan(String current) throws IOException, InterruptedException {
+    public Optional<Release> newerThan(String current) throws IOException, InterruptedException {
         if (!isRelease(current)) {
             return Optional.empty();
         }
-        return MAPPER.readTree(get()).valueStream()
+        List<Release> newer = MAPPER.readTree(get()).valueStream()
                 .filter(release -> !release.path("draft").asBoolean())
-                .map(release -> release.path("tag_name").asText())
-                .filter(tag -> tag.startsWith("v"))
-                .map(tag -> tag.substring(1))
-                .filter(ReleaseCheck::isRelease)
-                .filter(version -> isNewer(version, current))
-                .reduce((newest, version) -> isNewer(version, newest) ? version : newest);
+                .filter(release -> release.path("tag_name").asText().startsWith("v"))
+                .map(ReleaseCheck::read)
+                .filter(release -> isRelease(release.version()))
+                .filter(release -> isNewer(release.version(), current))
+                .sorted((one, other) -> Arrays.compare(numbers(other.version()), numbers(one.version())))
+                .toList();
+        return newer.stream()
+                .findFirst()
+                .map(newest -> new Release(newest.version(), changes(newer), newest.files()));
+    }
+
+    private static Release read(JsonNode release) {
+        return new Release(
+                release.path("tag_name").asText().substring(1),
+                ReleaseNotes.plain(release.path("body").asText("")),
+                release.path("assets").valueStream()
+                        // An upload that has not finished is already in the list.
+                        .filter(file -> file.path("state").asText().equals("uploaded"))
+                        .flatMap(file -> readFile(file).stream())
+                        .toList()
+        );
+    }
+
+    /**
+     * Leaves out a file without a checksum, because it could not be checked after the download.
+     */
+    private static Optional<Release.File> readFile(JsonNode file) {
+        return Optional.of(DIGEST.matcher(file.path("digest").asText()))
+                .filter(Matcher::matches)
+                .map(digest -> new Release.File(
+                        file.path("name").asText(),
+                        file.path("size").asLong(),
+                        digest.group(1)
+                ))
+                .filter(found -> found.size() > 0 && found.size() <= MAX_SIZE);
+    }
+
+    private static String changes(List<Release> releases) {
+        String text = releases.stream()
+                .map(release -> (release.version() + "\n\n" + release.changes()).strip())
+                .collect(Collectors.joining("\n\n"));
+        return text.length() > MAX_CHANGES ? text.substring(0, MAX_CHANGES) + "..." : text;
     }
 
     private static boolean isNewer(String version, String other) {

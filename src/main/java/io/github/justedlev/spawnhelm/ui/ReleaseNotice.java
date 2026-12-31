@@ -1,8 +1,11 @@
 package io.github.justedlev.spawnhelm.ui;
 
+import io.github.justedlev.spawnhelm.download.Release;
 import io.github.justedlev.spawnhelm.download.ReleaseCheck;
-import javafx.beans.property.ReadOnlyStringProperty;
-import javafx.beans.property.ReadOnlyStringWrapper;
+import javafx.beans.property.ReadOnlyObjectProperty;
+import javafx.beans.property.ReadOnlyObjectWrapper;
+import lombok.AccessLevel;
+import lombok.Getter;
 
 import java.util.function.Consumer;
 
@@ -15,10 +18,11 @@ public final class ReleaseNotice {
     private final ReleaseCheck check;
     private final Background background;
     private final Consumer<Boolean> save;
-    private final ReadOnlyStringWrapper newVersion = new ReadOnlyStringWrapper();
+    private final ReadOnlyObjectWrapper<Release> newRelease = new ReadOnlyObjectWrapper<>();
+    @Getter(AccessLevel.PACKAGE)
     private boolean enabled;
     private boolean started;
-    private String found;
+    private Release found;
 
     /**
      * @param save saves the choice of the user
@@ -40,12 +44,8 @@ public final class ReleaseNotice {
     /**
      * The newer version to tell the user about, or null.
      */
-    ReadOnlyStringProperty newVersion() {
-        return newVersion.getReadOnlyProperty();
-    }
-
-    boolean isEnabled() {
-        return enabled;
+    ReadOnlyObjectProperty<Release> newRelease() {
+        return newRelease.getReadOnlyProperty();
     }
 
     void setEnabled(boolean enabled) {
@@ -64,16 +64,23 @@ public final class ReleaseNotice {
         }
         started = true;
         background.run(
-                () -> check.newerThan(currentVersion()), version -> {
-                    found = version.orElse(null);
-                    update();
-                }, error -> {
+                () -> check.newerThan(currentVersion()),
+                release -> show(release.orElse(null)),
+                error -> {
                     // Being offline is normal, and the check is not important enough to interrupt the user.
                 }
         );
     }
 
+    /**
+     * @param release null if there is none
+     */
+    void show(Release release) {
+        found = release;
+        update();
+    }
+
     private void update() {
-        newVersion.set(enabled ? found : null);
+        newRelease.set(enabled ? found : null);
     }
 }

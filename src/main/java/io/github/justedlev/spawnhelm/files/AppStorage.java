@@ -12,17 +12,26 @@ import io.github.justedlev.spawnhelm.model.Theme;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
+import lombok.With;
+import lombok.extern.slf4j.Slf4j;
 
 import java.io.File;
 import java.io.IOException;
 import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
+import java.nio.channels.OverlappingFileLockException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.UnaryOperator;
+import java.util.stream.Stream;
 
 /**
  * Saves the application data as JSON files in one directory.
@@ -30,8 +39,15 @@ import java.util.function.UnaryOperator;
  * <p>The portable version keeps everything in its own folder. Paths inside that folder are saved relative to it, so
  * they stay correct when the folder is moved.
  */
-@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
-public final class AppStorage {
+@Slf4j
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
+public class AppStorage {
+
+    /**
+     * Channels that were refused because this process already has the lock. On Linux, closing one of them would release
+     * that lock, and unreachable channels are closed too.
+     */
+    private static final Queue<FileChannel> REFUSED = new ConcurrentLinkedQueue<>();
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
     /**
@@ -42,9 +58,9 @@ public final class AppStorage {
     /**
      * Separate from the servers, so that an older version, which does not know these settings, keeps them.
      */
-    private static final String BACKUPS = "backups.json";
-    private static final String SETTINGS = "settings.json";
-    private static final String LOCK = "spawnhelm.lock";
+    static final String BACKUPS = "backups.json";
+    static final String SETTINGS = "settings.json";
+    static final String LOCK = "spawnhelm.lock";
 
     /**
      * @param language      language tag, for example {@code en}
@@ -55,6 +71,7 @@ public final class AppStorage {
      * @param showPlayers   whether the list of players next to the console is open
      * @param showServers   whether the list of servers is open, and not only a narrow bar
      */
+    @With
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Settings(
             String language,
@@ -75,34 +92,6 @@ public final class AppStorage {
             showPlayers = showPlayers == null || showPlayers;
             showServers = showServers == null || showServers;
         }
-
-        public Settings withLanguage(String language) {
-            return new Settings(language, shortcuts, checkReleases, theme, wrapLines, showPlayers, showServers);
-        }
-
-        public Settings withShortcuts(Map<String, String> shortcuts) {
-            return new Settings(language, shortcuts, checkReleases, theme, wrapLines, showPlayers, showServers);
-        }
-
-        public Settings withCheckReleases(boolean checkReleases) {
-            return new Settings(language, shortcuts, checkReleases, theme, wrapLines, showPlayers, showServers);
-        }
-
-        public Settings withTheme(Theme theme) {
-            return new Settings(language, shortcuts, checkReleases, theme, wrapLines, showPlayers, showServers);
-        }
-
-        public Settings withWrapLines(boolean wrapLines) {
-            return new Settings(language, shortcuts, checkReleases, theme, wrapLines, showPlayers, showServers);
-        }
-
-        public Settings withShowPlayers(boolean showPlayers) {
-            return new Settings(language, shortcuts, checkReleases, theme, wrapLines, showPlayers, showServers);
-        }
-
-        public Settings withShowServers(boolean showServers) {
-            return new Settings(language, shortcuts, checkReleases, theme, wrapLines, showPlayers, showServers);
-        }
     }
 
     private final Path directory;
@@ -116,9 +105,14 @@ public final class AppStorage {
      */
     private final Path portableRoot;
     /**
-     * Kept for as long as this object exists, because an unreachable channel is closed and loses its lock.
+     * Holds the lock, or null if there is none. An unreachable channel is closed and loses its lock.
      */
     private FileChannel lockChannel;
+    /**
+     * Why the drive cannot lock the data, or null. The data is used without a lock then.
+     */
+    @Getter
+    private IOException lockProblem;
 
     /**
      * The storage for this copy of the application: its own folder if it is portable, or the home folder.
@@ -129,7 +123,23 @@ public final class AppStorage {
     }
 
     public static AppStorage inHome(Path home) {
-        return new AppStorage(home.resolve(".spawnhelm"), home.resolve("Spawnhelm"), null);
+        // The shared run configuration uses a relative home folder, but the paths of servers must be absolute.
+        Path absolute = home.toAbsolutePath().normalize();
+        return new AppStorage(installedDirectory(absolute, isWindows()), absolute.resolve("Spawnhelm"), null);
+    }
+
+    /**
+     * Where each system keeps the data of an application. On Windows, version 1.2.1 and earlier were installed in this
+     * folder. {@code packaging/keep-data.sh} makes sure that removing them does not delete the data.
+     */
+    static Path installedDirectory(Path home, boolean windows) {
+        return windows
+                ? home.resolve("AppData").resolve("Local").resolve("Spawnhelm")
+                : home.resolve(".config").resolve("spawnhelm");
+    }
+
+    private static boolean isWindows() {
+        return System.getProperty("os.name").startsWith("Windows");
     }
 
     public static AppStorage portable(Path folder) {
@@ -138,24 +148,52 @@ public final class AppStorage {
     }
 
     /**
-     * Takes over the data of Spawnkeeper, as the application was called up to version 1.2.0. Call it before all other
-     * methods, because they use or create the new data folder.
+     * Takes over the data of an older version, which had another folder. Call it after {@link #lock} and before all
+     * methods that read data. The portable version has always kept its data in the same place.
      *
-     * @throws UserException if this is not possible. Do not create the data folder then, or the next start could not
-     *                       repeat the move
+     * @return notes for the log, which is not open yet
+     * @throws UserException if the data was not moved completely. Do not load anything then, because the list of
+     *                       servers could be empty. The next start continues
      */
-    public void moveOldData() throws UserException {
-        if (portableRoot == null) {
-            OldData.moveFolder(directory.resolveSibling(OldData.DIRECTORY), directory);
-        }
+    public List<String> moveOldData() throws UserException {
+        return portableRoot == null ? new OldData(home(), directory, SafeFiles.ATOMIC).move() : List.of();
+    }
+
+    /**
+     * Gives the technical settings of Spawnkeeper their new name. Call it after {@link #lock}, because another copy may
+     * be using the folder.
+     */
+    public void renameConfiguration() throws UserException {
         OldData.renameConfiguration(directory);
     }
 
     /**
-     * Where {@link LogSystem} writes its files.
+     * Returns the folder where {@link LogSystem} writes its files, and creates it if it does not exist. Call it after
+     * {@link #lock}.
+     *
+     * @throws IOException if the folder cannot be used
      */
-    public Path logDirectory() {
-        return directory;
+    public Path prepareLogDirectory() throws IOException {
+        // Linux has a separate place for configuration, which is not meant for log files.
+        Path folder = portableRoot == null && !isWindows()
+                ? home().resolve(".local").resolve("state").resolve("spawnhelm").resolve("logs")
+                : directory.resolve("logs");
+        Files.createDirectories(folder);
+        // The lock does not protect the target of a link, which another copy could use too.
+        if (!FileTree.isRealDirectory(folder)) {
+            throw new NotDirectoryException(folder.toString());
+        }
+        return folder;
+    }
+
+    /**
+     * Whether this version or an older one keeps something in a file with this name in the data folder. Windows does
+     * not distinguish upper and lower case.
+     */
+    static boolean isDataFile(String name) {
+        return Stream.of(SERVERS, BACKUPS, SETTINGS, LOCK, Configuration.FILE)
+                .anyMatch(name::equalsIgnoreCase)
+                || OldData.isFile(name);
     }
 
     /**
@@ -169,13 +207,32 @@ public final class AppStorage {
      * Folders that hold more than one server. Neither they nor the folders around them can be deleted as a server.
      */
     public List<Path> protectedFolders() {
-        Path home = portableRoot == null ? directory.getParent() : Path.of(System.getProperty("user.home"));
+        Path home = home();
         return List.of(
-                directory, serversDirectory, portableRoot == null ? home : portableRoot, home,
+                directory,
+                serversDirectory,
+                portableRoot == null ? home : portableRoot,
+                home,
                 // Servers that were created with Spawnkeeper stay there.
                 home.resolve(OldData.SERVERS_DIRECTORY),
-                home.resolve("Desktop"), home.resolve("Documents"), home.resolve("Downloads")
+                home.resolve(OldData.DIRECTORY),
+                home.resolve(OldData.SPAWNKEEPER_DIRECTORY),
+                home.resolve("Desktop"),
+                home.resolve("Documents"),
+                home.resolve("Downloads")
         );
+    }
+
+    private Path home() {
+        return portableRoot == null ? serversDirectory.getParent() : Path.of(System.getProperty("user.home"));
+    }
+
+    /**
+     * True also if the system does not tell, or for a link to a drive that is not connected. Reading the file then
+     * fails, instead of continuing with an empty list.
+     */
+    static boolean exists(Path file) {
+        return !Files.notExists(file, LinkOption.NOFOLLOW_LINKS);
     }
 
     /**
@@ -195,10 +252,14 @@ public final class AppStorage {
     }
 
     /**
-     * Reserves the data for this copy of the application until its process ends. Call it once, before reading any data.
+     * Reserves the data for this copy of the application until {@link #unlock} or the end of its process. Call it
+     * before reading or changing any data, and before opening the log files.
      *
      * <p>The operating system releases the lock, also after a crash. The file itself stays: if it were deleted, two
      * copies could lock different files with the same name.
+     *
+     * <p>Some network drives do not support locks. Refusing to start there would lock users out of their servers, so
+     * the data is used without one, and {@link #lockProblem} is not null.
      *
      * @throws UserException if another copy uses the data, or if the lock file cannot be created
      */
@@ -210,26 +271,58 @@ public final class AppStorage {
         } catch (IOException e) {
             throw new UserException("error.data.read-only", directory);
         }
-        lockChannel = channel;
         boolean locked;
         try {
-            locked = channel.tryLock() != null;
+            locked = tryLock(channel) != null;
+        } catch (OverlappingFileLockException e) {
+            REFUSED.add(channel);
+            throw new UserException("error.already-open", directory);
         } catch (IOException e) {
-            // Some network drives do not support locks. Refusing to start there would lock users out of their servers.
-            locked = true;
+            close(channel);
+            lockProblem = e;
+            return;
         }
         if (!locked) {
+            close(channel);
             throw new UserException("error.already-open", directory);
+        }
+        lockChannel = channel;
+    }
+
+    /**
+     * Returns null if another process has the lock. Tests override this to act like a drive without locks.
+     */
+    FileLock tryLock(FileChannel channel) throws IOException {
+        return channel.tryLock();
+    }
+
+    /**
+     * Lets another copy use the data, when this one does not change it anymore. Does nothing if it is not reserved.
+     */
+    public void unlock() {
+        if (lockChannel != null) {
+            close(lockChannel);
+            lockChannel = null;
+        }
+    }
+
+    private static void close(FileChannel channel) {
+        try {
+            channel.close();
+        } catch (IOException e) {
+            // Nothing was written, and the lock ends with the process at the latest.
+            LOG.warn("The lock file was not closed", e);
         }
     }
 
     public List<ServerProfile> loadServers() throws IOException {
         Path file = directory.resolve(SERVERS);
-        if (!Files.exists(file)) {
+        if (!exists(file)) {
             return List.of();
         }
         List<ServerProfile> servers = MAPPER.readValue(
-                file.toFile(), new TypeReference<>() {
+                file.toFile(),
+                new TypeReference<>() {
                 }
         );
         return portableRoot == null ? servers : servers.stream()
@@ -239,7 +332,8 @@ public final class AppStorage {
 
     public void saveServers(List<ServerProfile> servers) throws IOException {
         write(
-                SERVERS, portableRoot == null ? servers : servers.stream()
+                SERVERS,
+                portableRoot == null ? servers : servers.stream()
                         .map(server -> withPaths(server, this::toPortable))
                         .toList()
         );
@@ -250,8 +344,9 @@ public final class AppStorage {
      */
     public Map<String, BackupSchedule> loadBackupSchedules() throws IOException {
         Path file = directory.resolve(BACKUPS);
-        return Files.exists(file) ? MAPPER.readValue(
-                file.toFile(), new TypeReference<>() {
+        return exists(file) ? MAPPER.readValue(
+                file.toFile(),
+                new TypeReference<>() {
                 }
         ) : Map.of();
     }
@@ -263,7 +358,7 @@ public final class AppStorage {
     private static ServerProfile withPaths(ServerProfile server, UnaryOperator<String> change) {
         // An empty Java path means the default Java.
         String java = server.javaPath().isEmpty() ? "" : change.apply(server.javaPath());
-        return server.withPaths(change.apply(server.directory()), java);
+        return server.withDirectory(change.apply(server.directory())).withJavaPath(java);
     }
 
     private String toPortable(String path) {
@@ -279,7 +374,7 @@ public final class AppStorage {
 
     public Settings loadSettings() throws IOException {
         Path file = directory.resolve(SETTINGS);
-        return Files.exists(file)
+        return exists(file)
                 ? MAPPER.readValue(file.toFile(), Settings.class)
                 : new Settings(Locale.getDefault().toLanguageTag(), Map.of(), true, Theme.DARK, true, true, true);
     }
@@ -289,9 +384,6 @@ public final class AppStorage {
     }
 
     private void write(String name, Object value) throws IOException {
-        SafeFiles.write(
-                directory.resolve(name),
-                MAPPER.writerWithDefaultPrettyPrinter().writeValueAsBytes(value)
-        );
+        SafeFiles.write(directory.resolve(name), MAPPER.writerWithDefaultPrettyPrinter().writeValueAsBytes(value));
     }
 }

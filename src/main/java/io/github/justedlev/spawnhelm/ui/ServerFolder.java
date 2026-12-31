@@ -17,9 +17,9 @@ import java.util.stream.Stream;
 final class ServerFolder {
 
     /**
-     * Returns a folder with the name of the server, which is empty or does not exist.
+     * Returns a folder with the name of the server. Whoever fills it also checks that it is empty or does not exist.
      */
-    static Path choose(String serverName, String location) throws UserException, IOException {
+    static Path choose(String serverName, String location) throws UserException {
         if (serverName.isEmpty()) {
             throw new UserException("error.name.empty");
         }
@@ -36,7 +36,14 @@ final class ServerFolder {
         if (!parent.isAbsolute()) {
             throw new UserException("error.location.invalid");
         }
-        Path directory = parent.resolve(folder);
+        return parent.resolve(folder);
+    }
+
+    /**
+     * Fails if the folder contains anything, for work that would only notice this later. This reads the drive, so it
+     * does not belong on the interface thread.
+     */
+    static void checkFree(Path directory) throws UserException, IOException {
         if (Files.isDirectory(directory)) {
             try (Stream<Path> files = Files.list(directory)) {
                 if (files.findAny().isPresent()) {
@@ -44,7 +51,6 @@ final class ServerFolder {
                 }
             }
         }
-        return directory;
     }
 
     /**

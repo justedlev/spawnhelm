@@ -8,6 +8,7 @@ import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.model.BackupSchedule;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
 import lombok.RequiredArgsConstructor;
+import lombok.With;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -65,7 +66,7 @@ public record ServerArchive(Path file, Settings settings, int entries, long size
     /**
      * What even an empty file takes up, so that very many of them cannot fill the disk either.
      */
-    private static final long ENTRY_SIZE = 4096;
+    static final long ENTRY_SIZE = 4096;
 
     /**
      * The folders that the user can include.
@@ -86,8 +87,8 @@ public record ServerArchive(Path file, Settings settings, int entries, long size
     public record Settings(
             String name,
             String jarName,
-            int minRamMb,
-            int maxRamMb,
+            @With int minRamMb,
+            @With int maxRamMb,
             String javaArguments,
             String serverArguments,
             boolean serverWindow,
@@ -103,9 +104,16 @@ public record ServerArchive(Path file, Settings settings, int entries, long size
 
         static Settings of(ServerProfile profile, BackupSchedule backups) {
             return new Settings(
-                    profile.name(), profile.jarName(), profile.minRamMb(), profile.maxRamMb(),
-                    profile.javaArguments(), profile.serverArguments(), profile.serverWindow(),
-                    profile.skipOutdatedWarning(), profile.autoRestart(), backups
+                    profile.name(),
+                    profile.jarName(),
+                    profile.minRamMb(),
+                    profile.maxRamMb(),
+                    profile.javaArguments(),
+                    profile.serverArguments(),
+                    profile.serverWindow(),
+                    profile.skipOutdatedWarning(),
+                    profile.autoRestart(),
+                    backups
             );
         }
 
@@ -115,10 +123,7 @@ public record ServerArchive(Path file, Settings settings, int entries, long size
         public Settings withMemoryUpTo(int limitMb) {
             int max = Math.clamp(maxRamMb, ServerProfile.LOWEST_RAM_MB, Math.max(ServerProfile.LOWEST_RAM_MB, limitMb));
             int min = Math.clamp(minRamMb, ServerProfile.LOWEST_RAM_MB, max);
-            return new Settings(
-                    name, jarName, min, max, javaArguments, serverArguments, serverWindow,
-                    skipOutdatedWarning, autoRestart, backups
-            );
+            return withMinRamMb(min).withMaxRamMb(max);
         }
 
         /**
@@ -126,8 +131,17 @@ public record ServerArchive(Path file, Settings settings, int entries, long size
          */
         public ServerProfile profile(String newName, Path directory) {
             return new ServerProfile(
-                    UUID.randomUUID().toString(), newName, directory.toAbsolutePath().normalize().toString(), jarName,
-                    minRamMb, maxRamMb, "", javaArguments, serverArguments, serverWindow, skipOutdatedWarning,
+                    UUID.randomUUID().toString(),
+                    newName,
+                    directory.toAbsolutePath().normalize().toString(),
+                    jarName,
+                    minRamMb,
+                    maxRamMb,
+                    "",
+                    javaArguments,
+                    serverArguments,
+                    serverWindow,
+                    skipOutdatedWarning,
                     autoRestart
             );
         }
@@ -145,7 +159,11 @@ public record ServerArchive(Path file, Settings settings, int entries, long size
      * after the new one is complete.
      */
     public static void write(
-            ServerProfile profile, BackupSchedule backups, Parts parts, Path target, TransferProgress progress
+            ServerProfile profile,
+            BackupSchedule backups,
+            Parts parts,
+            Path target,
+            TransferProgress progress
     ) throws IOException, UserException {
         Path folder = profile.directoryPath();
         if (Files.isDirectory(folder) && !hasServerFile(folder, profile.jarName(), true)) {
@@ -165,8 +183,7 @@ public record ServerArchive(Path file, Settings settings, int entries, long size
                         .put("format", FORMAT)
                         .set("server", MAPPER.valueToTree(Settings.of(profile, backups)))));
                 zip.closeEntry();
-                ZipFolders.add(
-                        zip, folder, folder, FILES, parts.skipped(folder), new Compression(total, progress));
+                ZipFolders.add(zip, folder, folder, FILES, parts.skipped(folder), new Compression(total, progress));
             }
             progress.accept(1);
             Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
@@ -180,9 +197,7 @@ public record ServerArchive(Path file, Settings settings, int entries, long size
         if (!Files.isDirectory(folder)) {
             throw new UserException("error.folder.missing", folder);
         }
-        return ZipFolders.check(
-                folder, archives, parts.skipped(folder), "error.export", bytes -> progress.accept(0)
-        );
+        return ZipFolders.check(folder, archives, parts.skipped(folder), "error.export", bytes -> progress.accept(0));
     }
 
     /**
@@ -190,10 +205,7 @@ public record ServerArchive(Path file, Settings settings, int entries, long size
      */
     public static ServerArchive read(Path file) throws IOException, UserException {
         Settings settings;
-        try (
-                ZipInputStream zip = new ZipInputStream(
-                        new BufferedInputStream(Files.newInputStream(file), BUFFER))
-        ) {
+        try (ZipInputStream zip = new ZipInputStream(new BufferedInputStream(Files.newInputStream(file), BUFFER))) {
             if (!isSettings(zip.getNextEntry())) {
                 throw new UserException("error.import.unknown");
             }
@@ -314,17 +326,13 @@ public record ServerArchive(Path file, Settings settings, int entries, long size
     /**
      * Counts what is really extracted, because an archive can contain much more than it says.
      */
+    @RequiredArgsConstructor
     private static final class Extraction implements ZipFolders.Writing {
 
         private final long free;
         private final TransferProgress progress;
         private SeekableByteChannel source;
         private long used;
-
-        private Extraction(long free, TransferProgress progress) {
-            this.free = free;
-            this.progress = progress;
-        }
 
         private void checkSpace(long needed) throws UserException {
             if (needed > free - FREE_RESERVE) {

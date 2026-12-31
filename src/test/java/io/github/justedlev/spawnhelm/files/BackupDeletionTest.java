@@ -130,10 +130,19 @@ class BackupDeletionTest {
         write(backups.resolve("before-restore-mine/file"), "mine");
         write(backups.resolve(REPLACED + "/world/data.zip"), "inside");
         for (Path file : List.of(
-                server, backups, server.resolve("world"), server.resolve("mods.zip"),
-                server.resolve(REPLACED), disk.resolve("backups/world.zip"), backups.resolve("notes.txt"),
-                backups.resolve("folder.zip"), backups.resolve("before-restore-mine"), backups.resolve(".."),
-                backups.resolve("."), backups.resolve("../mods.zip"), backups.resolve(REPLACED + "/world/data.zip")
+                server,
+                backups,
+                server.resolve("world"),
+                server.resolve("mods.zip"),
+                server.resolve(REPLACED),
+                disk.resolve("backups/world.zip"),
+                backups.resolve("notes.txt"),
+                backups.resolve("folder.zip"),
+                backups.resolve("before-restore-mine"),
+                backups.resolve(".."),
+                backups.resolve("."),
+                backups.resolve("../mods.zip"),
+                backups.resolve(REPLACED + "/world/data.zip")
         )) {
             UserException error = assertThrows(
                     UserException.class,

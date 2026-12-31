@@ -3,6 +3,7 @@ package io.github.justedlev.spawnhelm.server;
 import io.github.justedlev.spawnhelm.Configuration;
 import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.files.AppStorage;
+import io.github.justedlev.spawnhelm.files.DataFolder;
 import io.github.justedlev.spawnhelm.files.Eula;
 import io.github.justedlev.spawnhelm.files.ServerFiles;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
@@ -51,7 +52,7 @@ class ServerDeletionTest {
         temporary = temporary.toRealPath();
         home = Files.createDirectory(temporary.resolve("home"));
         storage = AppStorage.inHome(home);
-        manager = new ServerManager(storage, Configuration.defaults());
+        manager = new ServerManager(storage, Configuration.defaults().servers());
     }
 
     @Test
@@ -250,12 +251,28 @@ class ServerDeletionTest {
     void recognizesSharedFolderBehindLink() throws Exception {
         Server server = add(createFiles("real/a"));
         link(temporary.resolve("alias"), temporary.resolve("real"));
-        add(temporary.resolve("alias/a"));
-        assertRefused("error.delete.shared", server);
+        // The list can only contain both if an older version has saved it.
+        storage.saveServers(List.of(
+                server.profile(),
+                ServerProfile.create("Alias", temporary.resolve("alias/a/server.jar"))
+        ));
+        manager = new ServerManager(storage, Configuration.defaults().servers());
+        for (Server shared : manager.servers()) {
+            assertRefused("error.delete.shared", shared);
+        }
+    }
+
+    @Test
+    void refusesDataFolderAndItsParent() throws Exception {
+        Path data = DataFolder.of(home);
+        refusesBroadFolders(temporary.relativize(data).toString());
+        refusesBroadFolders(temporary.relativize(data.getParent()).toString());
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"home", "home/.spawnhelm", "home/Spawnhelm", "home/Spawnkeeper", "home/Downloads", "."})
+    @ValueSource(strings = {
+            "home", "home/.spawnhelm", "home/.spawnkeeper", "home/Spawnhelm", "home/Spawnkeeper", "home/Downloads", "."
+    })
     void refusesBroadFolders(String name) throws Exception {
         Server server = add(createFiles(name));
         assertRefused("error.delete.folder", server);
@@ -265,7 +282,7 @@ class ServerDeletionTest {
     @Test
     void refusesFoldersOfPortableVersion() throws Exception {
         AppStorage portable = AppStorage.portable(home);
-        manager = new ServerManager(portable, Configuration.defaults());
+        manager = new ServerManager(portable, Configuration.defaults().servers());
         assertRefused("error.delete.folder", add(createFiles("home")));
         assertRefused("error.delete.folder", add(createFiles("home/servers")));
         assertTrue(portable.protectedFolders().contains(Path.of(System.getProperty("user.home"))));
@@ -369,7 +386,7 @@ class ServerDeletionTest {
     void keepsServerInListIfItCannotBeSaved() throws Exception {
         Server server = add(createFiles("a"));
         ServerFiles.Contents contents = manager.inspectFiles(server);
-        Path data = home.resolve(".spawnhelm");
+        Path data = DataFolder.of(home);
         Files.delete(data.resolve("servers.json"));
         Files.delete(data);
         Files.createFile(data);
@@ -381,8 +398,14 @@ class ServerDeletionTest {
     private Path createFiles(String name) throws IOException {
         Path folder = temporary.resolve(name).normalize();
         for (String file : List.of(
-                "server.jar", "server.properties", "eula.txt", "ops.json", "world/level.dat",
-                "world_nether/DIM-1/region/r.0.0.mca", "backups/world.zip", "logs/latest.log"
+                "server.jar",
+                "server.properties",
+                "eula.txt",
+                "ops.json",
+                "world/level.dat",
+                "world_nether/DIM-1/region/r.0.0.mca",
+                "backups/world.zip",
+                "logs/latest.log"
         )) {
             write(folder.resolve(file));
         }

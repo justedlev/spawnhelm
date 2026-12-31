@@ -1,5 +1,6 @@
 package io.github.justedlev.spawnhelm.ui;
 
+import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.files.FolderOpener;
 import io.github.justedlev.spawnhelm.server.ConsoleLog;
 import io.github.justedlev.spawnhelm.server.Server;
@@ -199,8 +200,17 @@ public class ConsoleController {
         MenuItem clear = item("console.clear", this::clear);
         clear.disableProperty().bind(empty);
         return new ContextMenu(
-                copy, copyAll, new SeparatorMenuItem(), item("console.find", this::openFind), levels, end,
-                new SeparatorMenuItem(), save, logs, new SeparatorMenuItem(), clear
+                copy,
+                copyAll,
+                new SeparatorMenuItem(),
+                item("console.find", this::openFind),
+                levels,
+                end,
+                new SeparatorMenuItem(),
+                save,
+                logs,
+                new SeparatorMenuItem(),
+                clear
         );
     }
 
@@ -245,6 +255,13 @@ public class ConsoleController {
         scroll.toEnd();
     }
 
+    /**
+     * Stops reading for this view.
+     */
+    void dispose() {
+        logsExist.refresh(null, false);
+    }
+
     void refresh() {
         ConsoleLog.Chunk chunk = server.process().log().readSince(position);
         if (!chunk.lines().isEmpty()) {
@@ -276,7 +293,7 @@ public class ConsoleController {
             added.add(last);
         }
         all.addAll(added);
-        all.subList(0, Math.max(0, all.size() - context.configuration().consoleLines())).clear();
+        all.subList(0, Math.max(0, all.size() - context.serverSettings().consoleLines())).clear();
         empty.set(false);
         long oldest = all.getFirst().number();
         List<ConsoleLine> shown = added.stream().filter(this::isShown).toList();
@@ -330,13 +347,26 @@ public class ConsoleController {
         String text = command.getText().trim();
         // Commands typed in the game start with a slash, but console commands do not.
         String line = text.startsWith("/") ? text.substring(1) : text;
-        if (!line.isBlank()) {
-            server.process().send(line);
+        // After a failure, the command stays in the field for another attempt.
+        if (!line.isBlank() && send(line)) {
             history.add(text);
             historyIndex = history.size();
             command.clear();
             refresh();
             scroll.toEnd();
+        }
+    }
+
+    /**
+     * Returns whether the server will get the command, and tells the user otherwise.
+     */
+    private boolean send(String line) {
+        try {
+            server.process().send(line);
+            return true;
+        } catch (UserException e) {
+            context.dialogs().error(e);
+            return false;
         }
     }
 
@@ -499,7 +529,8 @@ public class ConsoleController {
         List<String> saved = all.stream().map(ConsoleLine::text).toList();
         context.background().run(
                 () -> Files.write(file.toPath(), saved),
-                path -> context.dialogs().info(texts.get("console.save.done", path)), context.dialogs()::error
+                path -> context.dialogs().info(texts.get("console.save.done", path)),
+                context.dialogs()::error
         );
     }
 
@@ -508,10 +539,12 @@ public class ConsoleController {
         File folder = logs(server);
         context.background().run(
                 () -> {
-                    FolderOpener.open(folder.toPath(), context.configuration().folderTimeout());
+                    FolderOpener.open(folder.toPath(), context.folderTimeout());
                     return null;
-                }, done -> {
-                }, context.dialogs()::error
+                },
+                done -> {
+                },
+                context.dialogs()::error
         );
     }
 
@@ -634,11 +667,15 @@ public class ConsoleController {
     private final class PlayerCell extends ListCell<String> {
 
         private final ContextMenu menu = new ContextMenu(
-                item("player.op", "op "), item("player.deop", "deop "), item("player.kick", "kick "), ban());
+                item("player.op", "op "),
+                item("player.deop", "deop "),
+                item("player.kick", "kick "),
+                ban()
+        );
 
         private MenuItem item(String key, String prefix) {
             MenuItem item = new MenuItem(texts.get(key));
-            item.setOnAction(event -> server.process().send(prefix + getItem()));
+            item.setOnAction(event -> send(prefix + getItem()));
             return item;
         }
 
@@ -647,7 +684,7 @@ public class ConsoleController {
             item.setOnAction(event -> {
                 String player = getItem();
                 if (context.dialogs().confirm(texts.get("player.ban.confirm", player), texts.get("player.ban"))) {
-                    server.process().send("ban " + player);
+                    send("ban " + player);
                 }
             });
             return item;

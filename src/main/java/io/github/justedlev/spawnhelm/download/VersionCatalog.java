@@ -1,7 +1,6 @@
 package io.github.justedlev.spawnhelm.download;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import io.github.justedlev.spawnhelm.Configuration;
 import io.github.justedlev.spawnhelm.UserException;
 
 import java.io.IOException;
@@ -19,8 +18,8 @@ public final class VersionCatalog implements ServerSource {
     private final URI manifest;
     private final Downloader downloader;
 
-    public VersionCatalog(Configuration configuration) {
-        this(configuration.mojang(), configuration.stallTimeout());
+    public VersionCatalog(DownloadSettings settings) {
+        this(settings.mojang(), settings.stallTimeout());
     }
 
     VersionCatalog(URI manifest, Duration stallTimeout) {
@@ -32,14 +31,15 @@ public final class VersionCatalog implements ServerSource {
     public List<Version> versions() throws IOException, InterruptedException, UserException {
         return downloader.json(manifest).path("versions").valueStream()
                 .map(node -> new Version(
-                        node.path("id").asText(), node.path("type").asText().equals("release"),
+                        node.path("id").asText(),
+                        node.path("type").asText().equals("release"),
                         URI.create(node.path("url").asText())
                 ))
                 .toList();
     }
 
     @Override
-    public Download download(Version version, Path directory, Progress progress)
+    public Download download(Version version, Build build, Path directory, Progress progress)
             throws IOException, InterruptedException, UserException {
         JsonNode details = downloader.json(version.details());
         JsonNode server = details.path("downloads").path("server");
@@ -48,8 +48,11 @@ public final class VersionCatalog implements ServerSource {
         }
         // SHA-1 is the only checksum the manifest provides.
         Path jar = downloader.server(
-                URI.create(server.path("url").asText()), directory, server.path("size").asLong(),
-                Downloader.checksum("SHA-1", server.path("sha1").asText()), progress
+                URI.create(server.path("url").asText()),
+                directory,
+                server.path("size").asLong(),
+                Downloader.checksum("SHA-1", server.path("sha1").asText()),
+                progress
         );
         return new Download(jar, javaVersion(details));
     }

@@ -2,20 +2,21 @@ package io.github.justedlev.spawnhelm.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import io.github.justedlev.spawnhelm.UserException;
-import io.github.justedlev.spawnhelm.files.ForgeFiles;
 import io.vavr.control.Try;
+import lombok.With;
 
-import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * Everything needed to launch one server.
  *
- * @param jarName         the server's {@code .jar} file, or the run script of Forge and NeoForge; see {@link ForgeFiles}
+ * @param jarName         the server's {@code .jar} file or the run script of Forge and NeoForge; see {@code ForgeFiles}
  * @param javaPath        path of the Java executable, or an empty string for the default one
  * @param javaArguments   additional arguments for Java, as typed by the user; see {@link Arguments}
  * @param serverArguments additional arguments for the server, in the same form
@@ -24,11 +25,11 @@ import java.util.UUID;
 public record ServerProfile(
         String id,
         String name,
-        String directory,
+        @With String directory,
         String jarName,
-        int minRamMb,
-        int maxRamMb,
-        String javaPath,
+        @With int minRamMb,
+        @With int maxRamMb,
+        @With String javaPath,
         String javaArguments,
         String serverArguments,
         boolean serverWindow,
@@ -37,7 +38,15 @@ public record ServerProfile(
 ) {
 
     public static final int LOWEST_RAM_MB = 512;
+    private static final int DEFAULT_MIN_RAM_MB = 1024;
+    private static final int DEFAULT_MAX_RAM_MB = 2048;
     private static final int LOGGED_ID_LENGTH = 8;
+    /**
+     * The form of the ids that {@link #create} generates.
+     */
+    private static final Pattern GENERATED_ID = Pattern.compile(
+            "\\p{XDigit}{8}-\\p{XDigit}{4}-\\p{XDigit}{4}-\\p{XDigit}{4}-\\p{XDigit}{12}"
+    );
     /**
      * Java options that set the same memory limits as {@link #minRamMb} and {@link #maxRamMb}.
      */
@@ -52,36 +61,24 @@ public record ServerProfile(
     }
 
     /**
-     * Describes a server that was not in the list before. Forge and NeoForge servers keep their memory limits.
+     * Describes a server that was not in the list before, with the default settings. It does not read the server's
+     * files. To add a server, use {@code NewProfile}, which takes over the memory limits of Forge and NeoForge.
      */
     public static ServerProfile create(String name, Path jar) {
         Path absolute = jar.toAbsolutePath().normalize();
-        int min = 1024;
-        int max = 2048;
-        if (ForgeFiles.isRunScript(absolute.getFileName().toString())) {
-            ForgeFiles.Memory memory = forgeMemory(absolute.getParent());
-            // A limit that is set wins over the default value of the other one.
-            max = memory.max() != null ? Math.max(LOWEST_RAM_MB, memory.max())
-                    : Math.max(max, memory.min() == null ? 0 : memory.min());
-            min = Math.min(max, Math.max(LOWEST_RAM_MB, memory.min() == null ? min : memory.min()));
-        }
         return new ServerProfile(
-                UUID.randomUUID().toString(), name, absolute.getParent().toString(),
-                absolute.getFileName().toString(), min, max, "", "", "", false, false, false
-        );
-    }
-
-    private static ForgeFiles.Memory forgeMemory(Path directory) {
-        // The limits are only a suggestion, and the user sees them in the settings.
-        return Try.of(() -> ForgeFiles.memory(directory))
-                .recover(IOException.class, e -> new ForgeFiles.Memory(null, null))
-                .get();
-    }
-
-    public ServerProfile withPaths(String newDirectory, String newJavaPath) {
-        return new ServerProfile(
-                id, name, newDirectory, jarName, minRamMb, maxRamMb, newJavaPath,
-                javaArguments, serverArguments, serverWindow, skipOutdatedWarning, autoRestart
+                UUID.randomUUID().toString(),
+                name,
+                absolute.getParent().toString(),
+                absolute.getFileName().toString(),
+                DEFAULT_MIN_RAM_MB,
+                DEFAULT_MAX_RAM_MB,
+                "",
+                "",
+                "",
+                false,
+                false,
+                false
         );
     }
 
@@ -90,7 +87,10 @@ public record ServerProfile(
      */
     public String logName() {
         String text = String.valueOf(id);
-        return "Server " + text.substring(0, Math.min(LOGGED_ID_LENGTH, text.length()));
+        // The user can edit the file and choose an id with private data. Such a server gets a label made from it.
+        String label = GENERATED_ID.matcher(text).matches() ? text
+                : UUID.nameUUIDFromBytes(text.getBytes(StandardCharsets.UTF_8)).toString();
+        return "Server " + label.substring(0, LOGGED_ID_LENGTH);
     }
 
     public Path directoryPath() {

@@ -1,5 +1,7 @@
 package io.github.justedlev.spawnhelm.ui;
 
+import io.github.justedlev.spawnhelm.server.LogScope;
+import io.github.justedlev.spawnhelm.server.Server;
 import javafx.beans.value.ObservableValue;
 import javafx.scene.Node;
 import javafx.scene.control.Alert;
@@ -23,6 +25,7 @@ public final class Dialogs {
     private final Window owner;
     private final Texts texts;
     private final Themes themes;
+    @Getter
     private boolean showingError;
 
     public void error(String message) {
@@ -34,12 +37,19 @@ public final class Dialogs {
         }
     }
 
-    public boolean isShowingError() {
-        return showingError;
-    }
-
     public void error(Throwable error) {
         error(texts.describe(error));
+    }
+
+    /**
+     * Also names the server in the log. Not while the dialog is open, because other work goes on meanwhile.
+     */
+    void error(Server server, Throwable error) {
+        String message;
+        try (var _ = LogScope.of(server.profile())) {
+            message = texts.describe(error);
+        }
+        error(message);
     }
 
     public void info(String message) {
@@ -145,8 +155,7 @@ public final class Dialogs {
     void style(Dialog<?> dialog) {
         dialog.initOwner(owner);
         TitleBars.extend(dialog);
-        dialog.getDialogPane().getStylesheets().add(
-                Dialogs.class.getResource("/gui/style.css").toExternalForm());
+        dialog.getDialogPane().getStylesheets().add(Dialogs.class.getResource("/gui/style.css").toExternalForm());
         themes.apply((Stage) dialog.getDialogPane().getScene().getWindow());
         dialog.getDialogPane().setMinHeight(Region.USE_PREF_SIZE);
     }

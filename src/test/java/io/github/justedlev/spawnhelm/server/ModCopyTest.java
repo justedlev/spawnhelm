@@ -1,13 +1,13 @@
-package io.github.justedlev.spawnhelm.mods.local;
+package io.github.justedlev.spawnhelm.server;
 
 import io.github.justedlev.spawnhelm.Configuration;
 import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.files.AppStorage;
 import io.github.justedlev.spawnhelm.files.Eula;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
-import io.github.justedlev.spawnhelm.server.FakeServer;
-import io.github.justedlev.spawnhelm.server.Server;
-import io.github.justedlev.spawnhelm.server.ServerManager;
+import io.github.justedlev.spawnhelm.mods.local.ClientScan;
+import io.github.justedlev.spawnhelm.mods.local.Loader;
+import io.github.justedlev.spawnhelm.mods.local.ModFile;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -41,7 +41,7 @@ class ModCopyTest {
         client = directory.resolve("client/mods");
         Path folder = Files.createDirectories(directory.resolve("server"));
         serverMods = folder.resolve("mods");
-        server = new ServerManager(AppStorage.inHome(directory.resolve("home")), Configuration.defaults())
+        server = new ServerManager(AppStorage.inHome(directory.resolve("home")), Configuration.defaults().servers())
                 .add(ServerProfile.create("A", FakeServer.createJar(folder)));
     }
 
@@ -128,8 +128,12 @@ class ModCopyTest {
         assertFalse(server.isBusy());
     }
 
-    private ModFile mod(String id) throws IOException {
-        return ModReader.read(fabric(client, id, "\"environment\": \"*\""), Loader.FABRIC);
+    private ModFile mod(String id) throws Exception {
+        Path file = fabric(client, id, "\"environment\": \"*\"");
+        return ClientScan.read(client, Loader.FABRIC).mods().stream()
+                .filter(mod -> mod.file().equals(file))
+                .findFirst()
+                .orElseThrow();
     }
 
     private static Map<String, String> content(Path folder) throws IOException {

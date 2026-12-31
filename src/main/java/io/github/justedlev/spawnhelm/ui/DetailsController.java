@@ -1,16 +1,18 @@
 package io.github.justedlev.spawnhelm.ui;
 
-import io.github.justedlev.spawnhelm.files.Backups;
 import io.github.justedlev.spawnhelm.files.StorageUse;
 import io.github.justedlev.spawnhelm.mods.local.ServerSoftware;
 import io.github.justedlev.spawnhelm.server.AutomaticBackups;
 import io.github.justedlev.spawnhelm.server.JavaVersion;
 import io.github.justedlev.spawnhelm.server.Server;
+import io.github.justedlev.spawnhelm.server.ServerBackups;
 import io.github.justedlev.spawnhelm.server.ServerProcess;
 import io.github.justedlev.spawnhelm.server.ServerState;
+import io.github.palexdev.mfxresources.fonts.MFXFontIcon;
 import io.vavr.control.Try;
 import javafx.fxml.FXML;
 import javafx.scene.control.Label;
+import javafx.scene.control.Tooltip;
 
 import java.io.IOException;
 import java.time.Clock;
@@ -41,9 +43,12 @@ public class DetailsController {
 
     private final Texts texts;
     private final UsageTexts usageTexts;
+    private final ServerBackups backups;
     private final Clock clock = Clock.systemDefaultZone();
     private final LatestValue<Facts> facts;
     private final LatestValue<StorageUse> storage;
+    private final MFXFontIcon typeIcon = new MFXFontIcon(ServerType.UNKNOWN_ICON, 14);
+    private final Tooltip typeName = new Tooltip();
 
     @FXML
     private Label lastStart;
@@ -75,22 +80,31 @@ public class DetailsController {
     public DetailsController(UiContext context) {
         texts = context.texts();
         usageTexts = new UsageTexts(texts);
-        facts = new LatestValue<>(context.background(), PAUSE, DetailsController::readFacts);
+        backups = context.backups();
+        facts = new LatestValue<>(context.background(), PAUSE, this::readFacts);
         storage = new LatestValue<>(
-                context.background(), PAUSE,
+                context.background(),
+                PAUSE,
                 server -> StorageUse.measure(server.profile().directoryPath())
         );
     }
 
-    private static Facts readFacts(Server server) {
+    @FXML
+    void initialize() {
+        serverType.setGraphic(typeIcon);
+        serverType.setTooltip(typeName);
+    }
+
+    private Facts readFacts(Server server) {
         return new Facts(
-                ServerSoftware.detect(server.profile()), JavaVersion.of(server.profile()).orElse(""),
+                ServerSoftware.detect(server.profile()),
+                JavaVersion.of(server.profile()).orElse(""),
                 // The tab with the backups shows the error.
-                Try.of(() -> Backups.last(server.profile().directoryPath()))
+                Try.of(() -> backups.last(server))
                         .recover(IOException.class, e -> Optional.empty())
                         .get()
                         .orElse(null),
-                server.allowsBackupWhileRunning()
+                backups.allowsAutomatic(server)
         );
     }
 
@@ -108,7 +122,7 @@ public class DetailsController {
         }
         showStatus(server.process());
         ServerSoftware software = facts.get().map(Facts::software).orElse(new ServerSoftware("", ""));
-        serverType.setText(orDash(software.type()));
+        showType(software);
         minecraftVersion.setText(orDash(software.minecraftVersion()));
         javaVersion.setText(orDash(facts.get().map(Facts::java).orElse("")));
         StorageUse used = storage.get().orElse(StorageUse.UNKNOWN);
@@ -116,8 +130,19 @@ public class DetailsController {
         backupsSize.setText(usageTexts.size(used.backups()));
         totalSize.setText(usageTexts.size(used.total()));
         freeSpace.setText(usageTexts.size(used.free()));
-        showLastBackup(server.automaticBackups().result(), facts.get().map(Facts::lastBackup).orElse(null));
-        nextBackup.setText(describeNext(server));
+        ServerBackups.Snapshot current = backups.snapshot(server);
+        showLastBackup(current.result(), facts.get().map(Facts::lastBackup).orElse(null));
+        nextBackup.setText(describeNext(current));
+    }
+
+    private void showType(ServerSoftware software) {
+        Optional<ServerType> type = ServerType.of(software);
+        String name = type.map(known -> known.title(texts)).orElse(texts.get("type.unknown"));
+        typeIcon.setDescription(type.map(ServerType::icon).orElse(ServerType.UNKNOWN_ICON));
+        typeName.setText(name);
+        serverType.setText(orDash(software.type()));
+        // A screen reader would read a dash, or nothing.
+        serverType.setAccessibleText(name);
     }
 
     private void showStatus(ServerProcess process) {
@@ -155,24 +180,24 @@ public class DetailsController {
         }
     }
 
-    private String describeNext(Server server) {
-        AutomaticBackups automatic = server.automaticBackups();
-        if (automatic.isWorking()) {
+    private String describeNext(ServerBackups.Snapshot current) {
+        if (current.working()) {
             return texts.get("overview.backup.next.running");
         }
-        if (!automatic.schedule().enabled()) {
+        if (!current.schedule().enabled()) {
             return texts.get("overview.backup.next.off");
         }
         if (!facts.get().map(Facts::automatic).orElse(true)) {
             return texts.get("overview.backup.next.folia");
         }
-        return automatic.next(clock).map(planned -> {
-            if (planned.isAfter(clock.instant())) {
-                return texts.dateAndTime(planned);
-            }
-            return texts.get(server.process().state() == ServerState.RUNNING
-                    ? "overview.backup.next.soon" : "overview.backup.next.start");
-        }).orElse(UNKNOWN);
+        if (current.next() == null) {
+            return UNKNOWN;
+        }
+        if (current.next().isAfter(clock.instant())) {
+            return texts.dateAndTime(current.next());
+        }
+        return texts.get(current.state() == ServerState.RUNNING
+                ? "overview.backup.next.soon" : "overview.backup.next.start");
     }
 
     private static String orDash(String value) {

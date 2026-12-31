@@ -45,12 +45,18 @@ public record WorldFiles(Path world, Map<Path, State> files) {
             throw new UserException("error.world.gone", world);
         }
         ZipFolders.check(
-                world, Files.isDirectory(server) ? server : null, path -> false, "error.world",
+                world,
+                Files.isDirectory(server) ? server : null,
+                path -> false,
+                "error.world",
                 bytes -> progress.accept(0)
         );
         Map<Path, State> files = new HashMap<>();
         ZipFolders.walk(
-                world, path -> false, bytes -> progress.accept(0), new SimpleFileVisitor<>() {
+                world,
+                path -> false,
+                bytes -> progress.accept(0),
+                new SimpleFileVisitor<>() {
                     @Override
                     public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) {
                         if (attributes.isRegularFile()) {
@@ -80,7 +86,9 @@ public record WorldFiles(Path world, Map<Path, State> files) {
         long total = Math.max(1, size());
         long[] done = new long[1];
         ZipFolders.walk(
-                world, path -> false, bytes -> progress.accept(Math.min(1, (double) done[0] / total)),
+                world,
+                path -> false,
+                bytes -> progress.accept(Math.min(1, (double) done[0] / total)),
                 new SimpleFileVisitor<>() {
                     @Override
                     public FileVisitResult preVisitDirectory(Path directory, BasicFileAttributes attributes)

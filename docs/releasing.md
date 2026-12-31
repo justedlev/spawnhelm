@@ -76,7 +76,7 @@ release a new version.
 | Build | Pull requests, `develop`, and `main` | Builds and tests on Linux and Windows with JDK 25 |
 | PR Title | Pull requests, also when the title is edited | Checks that the title follows the Conventional Commits format, with a type from the table above, and that a waiting squash uses this title |
 | CodeQL | Pull requests, `develop`, `main`, and every week | Looks for security problems in the code |
-| Installers | Releases, and pull requests that change packaging, `pom.xml`, or the workflow itself | Builds the installers and portable archives, then installs and starts each of them |
+| Installers | Releases, and pull requests that change packaging, the package `update`, `pom.xml`, or the workflow itself | Builds the installers and portable archives, then installs, starts, and updates each of them |
 | Release | `main` | Maintains the release pull request, publishes the release with its installers, and opens the pull request that merges it back into `develop` |
 | Auto Merge | An approving review, or an edited title | After an approval, merges the pull request once all requirements are met: with a merge commit between `develop` and `main`, and with a squash otherwise. An edited title only updates a squash that is already waiting |
 | Auto Assign Assignee | A new pull request | Assigns it to the repository owner |
@@ -104,6 +104,23 @@ The `exe`, `deb`, and `rpm` files are installed over a version from the time whe
 Spawnkeeper. They must remove it, and the first start must take over its data. For the Linux packages,
 `packaging/change-package.sh` adds the necessary lines to the templates of jpackage. If a new JDK changes these
 templates, the build stops. The version in `Obsoletes` is fixed, because 1.2.0 is the last version with the old name.
+
+The workflow also builds the same application as version 99.0.0, which is not attached to the run. For `exe`, it checks
+that the data and the log files stay when this version is installed as an update, when it is uninstalled, and when it
+replaces version 1.2.1.
+
+`packaging/test-update.sh` then updates each type to version 99.0.0 from inside the application. The real launcher starts
+the class `InstalledUpdate`, which does the same as the **Update** button but gets the file from a local web server. The
+new version must start by itself, and the data must stay. The other cases are:
+
+| Type | What is tested too |
+|---|---|
+| `exe` | An installer that fails, after which the current version starts again, and an installation folder that the user has chosen |
+| `deb` | The refusal of `pkexec`, and then the real `pkexec` with a rule that allows it without a password |
+| `rpm` | Nothing else. The container has no service for `pkexec`, so a small script replaces it |
+| `zip`, `tar.gz` | The old version is deleted, but not the files that the user has added |
+
+The tests do not cover the window that asks for a password, and the windows of the installer.
 
 Each installer and portable archive must stay open for 20 seconds:
 
@@ -142,6 +159,17 @@ The result is saved in `target/installer`.
   on the library versions of the build system. A package built on a new system may not install on an older one.
 - **Windows upgrades.** Never change `--win-upgrade-uuid` in `packaging/build-installer.sh`. Windows uses it to replace
   the previous version.
+- **Update from inside the application.** Installed versions look for the names that the files of a release have now, so
+  renaming the files hides the **Update** button in all of them. The portable version reads the archive and
+  `Spawnhelm.cfg` in the format of jpackage. If a new JDK changes it, `packaging/test-update.sh` fails, and versions that
+  are already installed can only be updated by hand. An update does not replace the launcher of the portable version.
+- **Installation folder on Windows.** `packaging/keep-data.sh` saves the chosen folder in the registry, in
+  `HKCU\Software\justedlev\Spawnhelm`. The next installer uses it, because an update from inside does not ask for it.
+- **Data on Windows.** When the installer of jpackage removes a version, also during an update, it deletes the
+  installation folder with everything in it. `packaging/keep-data.sh` changes the template `main.wxs`, so that only
+  installed files are removed. It also stops version 1.2.1 from deleting its folder, `AppData/Local/Spawnhelm`, where
+  newer versions keep their data. This works only during an update, not if the user uninstalls version 1.2.1. If a new
+  JDK changes the template or the name of the property, the build stops.
 - **Third-party licenses.** The packages include `NOTICE` and the `licenses` folder. When you add, remove, or replace a
   dependency, update both. Include the libraries, fonts, and icons that the dependency brings with it.
 - **Signing.** The Windows installer and portable version are not signed. Signing needs a code signing certificate.

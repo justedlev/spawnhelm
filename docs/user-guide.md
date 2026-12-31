@@ -35,26 +35,53 @@
    - **Quilt** is a mod loader similar to Fabric. It comes from [QuiltMC](https://quiltmc.org).
    - **Forge** supports mods. It comes from [Minecraft Forge](https://files.minecraftforge.net).
    - **NeoForge** supports mods. It comes from [NeoForged](https://neoforged.net).
-3. Choose a version. At first, the list only has stable versions. To see others, turn on the switch below the list:
-   - For Vanilla, Fabric, and Quilt, it adds snapshots. For Vanilla, it also adds very old versions.
-   - For Paper and Folia, it adds versions that only have experimental builds, such as a Minecraft version that was just
-     released. Experimental builds can damage worlds, so make a backup first.
-   - For Purpur, it adds versions that are newer than the one Purpur currently recommends. They are experimental too, so
+3. Choose a Minecraft version, and then a [loader version or build](#choose-a-loader-version-or-build). You can keep the
+   recommended one. Vanilla servers have no second list.
+
+   At first, both lists only have stable versions. To see others, turn on the switch below the lists:
+   - For Vanilla, Fabric, and Quilt, it adds snapshots. For Vanilla, it also adds very old versions. For Fabric and
+     Quilt, it also adds loader versions that are not marked as stable.
+   - For Paper and Folia, it adds experimental builds, and versions that only have such builds, for example a Minecraft
+     version that was just released. Experimental builds can damage worlds, so make a backup first.
+   - For Purpur, it adds experimental builds, and versions that are newer than the one Purpur currently recommends. They
+     are experimental too, so make a backup first.
+   - For Forge, it adds versions without a recommended build, and builds that are newer than the recommended one.
+   - For NeoForge, it adds beta builds, and versions that only have such builds. Beta builds can have more errors, so
      make a backup first.
-   - For Forge, it adds versions without a recommended build. Spawnhelm then installs the latest build.
-   - For NeoForge, it adds versions that only have beta builds. Beta builds can have more errors, so make a
-     backup first.
 4. Choose where to create it. Spawnhelm makes a new folder there with the name of the server.
 5. Click **Download and create**.
 
 Spawnhelm downloads the server directly from Mojang, PaperMC, PurpurMC, FabricMC, QuiltMC, Forge, or NeoForged. It
-compares all files except those of Fabric with the checksum that their authors publish. For Paper, Folia, and NeoForge,
-it chooses the newest stable build of the version. For Purpur, it chooses the newest successful build.
+compares all files except those of Fabric with the checksum that their authors publish.
+
+### Choose a loader version or build
+
+The second list has the versions of the mod loader, or the builds of Paper, Folia, and Purpur, for the Minecraft version
+you chose. Choose another one than the recommended one if a mod or modpack needs it, if a build has a bug, or if the
+server must match another one. Spawnhelm recommends:
+
+| Type | Recommended |
+|---|---|
+| Fabric, Quilt | The newest stable loader |
+| Forge | The build that Forge recommends, or the newest one if there is none |
+| NeoForge, Paper, Folia | The newest stable build, or the newest one if none is stable |
+| Purpur | The newest build, which can be experimental |
+
+- The newest version comes first. To find one in a long list, open the list and type the beginning of its number.
+- Versions that are not stable have a note in the list.
+- If you choose another Minecraft version, the list is loaded again and the recommended version is selected.
+- Spawnhelm installs exactly the version you chose. If it is no longer available, a message tells you, and nothing is
+  installed.
+- For Fabric, the list starts with loader 0.12, because Fabric does not provide servers with older ones.
+
+You can only choose when you create a server. Spawnhelm cannot change the version of an existing one.
+
+### Differences between the types
 
 Fabric servers are different in two ways:
 
 - Fabric does not publish a checksum for the server file. Spawnhelm only checks that the file is complete and is for
-  the version you chose.
+  the Minecraft version and the loader version you chose.
 - The file is a small launcher. When you start the server for the first time, it downloads Minecraft from Mojang and the
   Fabric libraries, so you need an internet connection. The first start can take longer.
 
@@ -64,8 +91,7 @@ Quilt, Forge, and NeoForge servers need an installation, which can take several 
   you need an internet connection. Minecraft comes from Mojang.
 - To stop the installation, click **Cancel**. If you cancel or the installation fails, Spawnhelm deletes the files of
   the unfinished server and does not add it to the list.
-- For Quilt, you can choose Minecraft 1.14.4 and later. Spawnhelm installs the newest stable version of the Quilt
-  loader.
+- For Quilt, you can choose Minecraft 1.14.4 and later.
 - For Forge, you can choose Minecraft 1.17.1 and later. For NeoForge, you can choose 1.20.2 and later. NeoForge for
   1.20.1 runs the same mods as Forge, so create a Forge server instead. For other versions, run the installer
   yourself and [add the server](#forge-and-neoforge).
@@ -97,8 +123,8 @@ mods that the server needs, and a copy of one of your single-player worlds.
    MultiMC, the Modrinth App, and CurseForge. For others, click **Browse** and choose the game folder.
 4. Choose a world, or **New world**. The one you played last is selected at first. Below it, you see when you played it,
    its game mode, and its folder.
-5. Check the server type and the version, which Spawnhelm suggests. You can choose Vanilla, Fabric, Quilt, Forge, or
-   NeoForge.
+5. Check the server type, the Minecraft version, and the [loader version](#choose-a-loader-version-or-build), which
+   Spawnhelm suggests. You can choose Vanilla, Fabric, Quilt, Forge, or NeoForge.
 6. Check the mods. Spawnhelm copies those that say that the server needs them, together with the mods they need. To
    create the server without mods, turn off the switch.
 7. Check the name and the location, and click **Create server**.
@@ -113,6 +139,11 @@ you cancel or something fails, it deletes the unfinished server.
 and later ones. A later version upgrades the copy when the server starts for the first time. Your own world stays as it
 is. Minecraft 1.8 and earlier do not save their version in the world. In this case, choose it yourself, and do not choose
 one that is older than the version you played with.
+
+**The loader version.** Spawnhelm suggests the loader version of the client. It reads it from the files of Prism
+Launcher, MultiMC, or CurseForge, or from the log of the last start. If it is not known or not available for the
+Minecraft version of the server, the recommended one is selected. To see beta versions too, turn on the switch below the
+list.
 
 **The world.** The server gets the seed, difficulty, game mode, and hardcore mode of the world. Spawnhelm refuses a
 world that is open in Minecraft. Versions before 1.16 do not show that a world is open, so close it yourself. If a file
@@ -131,6 +162,9 @@ Click **Add existing** and choose the server's `.jar` file. The files stay where
 
 Servers that start from one `.jar` file should work, including Vanilla, Paper, Folia, Purpur, Fabric, and Quilt. For
 Quilt, choose `quilt-server-launch.jar`, not `server.jar`, which is Minecraft without Quilt.
+
+Each folder can be in the list only once, because two servers would damage the same world. Spawnhelm also recognizes a
+folder that you choose through a link or another path.
 
 ### Forge and NeoForge
 
@@ -204,6 +238,34 @@ The buttons next to the server name show only icons. Point to a button to see it
 
 If you close Spawnhelm while servers are running, it offers to stop them first. Servers do not keep running without
 it. If a world is being backed up or restored, or a server is being deleted, Spawnhelm finishes that before it closes.
+While it closes, you cannot start servers or begin other work with them. Downloads are canceled.
+
+Close Spawnhelm before you shut down the computer or log out. Otherwise, Spawnhelm tries to stop the servers in the same
+way, but the system may not give it enough time.
+
+### Type of a server
+
+The icon next to a server in the list shows its type. [New server](#create-a-server), **Import from client**, and the
+dashboard use the same icons:
+
+| Type | Icon |
+|---|---|
+| Vanilla | A cube |
+| Paper | A sheet of paper |
+| Folia | A tree |
+| Purpur | A gem |
+| Fabric | A shirt |
+| Quilt | Scissors |
+| Forge | A hammer |
+| NeoForge | A flame |
+| Unknown | Two stacked server cases |
+
+You do not have to remember them: point to a server to see its name, type, and state. Screen readers read the same text.
+The color of the icon shows the state of the server.
+
+The type is unknown if the server file does not tell it, for example for Paper and Purpur before Minecraft 1.18, or if
+the file cannot be read. Spawnhelm looks at the file again when you select the server, start it, or save its **Launch
+settings**. If you choose another server file there, the icon changes too.
 
 ### Menu of a server
 
@@ -220,10 +282,11 @@ To make more room for the console and the settings, click the arrow button above
 **View** > **Collapse the list of servers**. A narrow bar stays with one icon for each server:
 
 - The letters are the first ones of the first two words of its name, for example `SW` for "Survival world". Point to the
-  icon to see the whole name and the state.
-- The small icon in the lower corner shows the state: a triangle for running, a square for stopped, an arrow up for
-  starting, an arrow down for stopping, and a cross for crashed.
-- A warning sign in the upper corner means that there is a problem with the automatic backups.
+  icon to see the whole name, the [type](#type-of-a-server), and the state.
+- The small icon in the upper left corner shows the type.
+- The small icon in the lower right corner shows the state: a triangle for running, a square for stopped, an arrow up
+  for starting, an arrow down for stopping, and a cross for crashed.
+- A warning sign in the upper right corner means that there is a problem with the automatic backups.
 
 You can select a server and open its menu as in the full list. The buttons below, such as **New server**, show only
 their icons, and so does the link to a [new version](#new-versions). Click the arrow button again to expand the list.
@@ -320,6 +383,11 @@ Anyone who knows a public address can try to join. Keep `online-mode` on and use
 
 Type a command and press Enter. A leading `/` is optional. Press the up and down arrow keys to repeat earlier commands.
 
+If a server hangs, it does not read its commands. They then wait and arrive in the same order when it continues. If too
+many wait, Spawnhelm does not accept another one and keeps it in the field. If the server ends before it gets a command,
+the console shows `Not delivered` with that command. You can always stop the server and, if it does not react, end it by
+force.
+
 The console shows the last 5,000 lines. To copy some, select them and press Ctrl+C. The complete log is in the `logs`
 folder of the server, or in `server.log` for Minecraft 1.6 and earlier.
 
@@ -396,6 +464,9 @@ If you select or add another server, change the language, remove the server, or 
 Spawnhelm asks whether to save the changes, discard them, or keep editing. This also applies to **Launch settings**.
 If the changes cannot be saved, the form stays open. Switching between the tabs or to the dashboard
 keeps your changes.
+
+On a slow drive, saving can take a while. Spawnhelm then does the next step when the changes are saved. If you close the
+window again meanwhile, you can exit without waiting, but the changes may be lost.
 
 If a value is wrong, Spawnhelm marks it, explains what is allowed, and saves nothing until you correct it. Other
 settings are saved without a check.
@@ -492,6 +563,15 @@ need the world: a `before-restore-...` folder may contain its only copy.
   as a world. Close the programs that use the files and try again.
 
 All backups are on the same disk as the server, so copy important ones to another disk.
+
+### Work that waits
+
+Spawnhelm does at most four large tasks at the same time, because more would only slow each other down. These are
+backups that you make, restore, or delete, exports, imports, new servers, and changes of mods. If you begin more, a
+message says that the work is waiting, and it begins by itself. Automatic backups do not wait.
+
+If you start a server while its restore is waiting, nothing is replaced, and a message asks you to restore the backup
+again. If you close Spawnhelm, work that is still waiting does not begin.
 
 ### Automatic backups
 
@@ -660,8 +740,8 @@ The theme changes at once. Unsaved changes stay in their fields, and running ser
 ## New versions
 
 When Spawnhelm starts, it asks GitHub whether a newer version was released. If so, a link to it appears below the list
-of servers. Spawnhelm never downloads or installs a new version by itself. Without an internet connection, nothing
-happens.
+of servers, and an **Update** button next to it. Spawnhelm never downloads or installs a new version without asking.
+Without an internet connection, nothing happens.
 
 The check is on by default because only the latest version gets security fixes, and you would not learn about them
 otherwise. The request contains no information about you, your computer, your servers, or your version of Spawnhelm.
@@ -671,14 +751,46 @@ To turn the check off, open the application menu and clear **Help** > **Check fo
 not contact GitHub at all, unless you open a link. This choice is saved together with the language. **Help** > **About
 Spawnhelm** shows the version you have.
 
+### Update Spawnhelm
+
+1. Stop all servers, and wait until backups and other work have finished. Spawnhelm does not stop anything for you and
+   refuses the update until then.
+2. Click **Update**. The window shows what is new and how large the file is. Click **Download**. You can cancel the
+   download, which leaves nothing behind.
+3. When the file is ready, click **Install and restart**. Until then, nothing has changed.
+
+What happens then depends on how you installed Spawnhelm:
+
+| Installation | What happens |
+|---|---|
+| Windows | Spawnhelm closes, its installer runs without questions, and Spawnhelm starts again. The new version goes to the same folder. Only if you chose another folder for version 1.2.1 or earlier, it moves to the usual one |
+| Linux package | The system asks for the password of an administrator and installs the package. Spawnhelm then closes and starts again |
+| Portable version | Spawnhelm closes and starts again with the new version. See [below](#portable-version) |
+
+You can still cancel while Spawnhelm prepares the installation or the system asks for the password. Spawnhelm then stays
+open, and the version does not change. A Linux package whose installation has already begun is installed completely.
+Spawnhelm tells you so, and uses the new version from its next start on.
+
+Servers, worlds, and settings stay as they are. If something fails, the version you have keeps working, and the message
+has a link to the page of the new version, where you can download it yourself.
+
+The **Update** button is missing if the release has no file for your installation, which is normal for some minutes
+after a release, or if you built Spawnhelm yourself. Version 1.2.1 and earlier do not have it either: install the next
+version yourself once.
+
+**How the file is checked.** GitHub publishes a checksum (SHA-256) of each file. Spawnhelm compares it with the
+downloaded file, and deletes the file if they differ. This finds damaged and incomplete downloads. It does not protect
+you if someone gains control over the releases of Spawnhelm, because they could change both the file and its checksum.
+The download comes from GitHub and tells it the same as the check: your IP address and that Spawnhelm is asking.
+
 ## If you used Spawnkeeper
 
 Spawnhelm is the new name of Spawnkeeper, which was used up to version 1.2.0. Stop your servers and close Spawnkeeper,
 then install Spawnhelm. The installer removes Spawnkeeper.
 
-**Your servers and settings.** The first start renames the folder `.spawnkeeper` in your home folder to `.spawnhelm`,
-and the file `spawnkeeper.properties` in it to `spawnhelm.properties`. Your servers stay where they are, also those in
-the folder `Spawnkeeper`. New ones are created in the folder `Spawnhelm`.
+**Your servers and settings.** The first start moves the files from the folder `.spawnkeeper` in your home folder to
+[the new one](#where-your-data-is), and renames `spawnkeeper.properties` to `spawnhelm.properties`. Your servers stay
+where they are, also those in the folder `Spawnkeeper`. New ones are created in the folder `Spawnhelm`.
 
 **Portable version.** Extract Spawnhelm to another place, and move the `data` and `servers` folders from the old version
 to the new one, as for [every update](#portable-version).
@@ -694,19 +806,45 @@ import servers that Spawnhelm has exported. Spawnhelm can import those from Spaw
 
 ## Where your data is
 
-| Data | Installed version | Portable version |
-|---|---|---|
-| List of servers, language, theme, and shortcuts | `.spawnhelm` in your home folder | `data` in the Spawnhelm folder |
-| Log files of Spawnhelm | `.spawnhelm` in your home folder | `data` in the Spawnhelm folder |
-| New servers, unless you choose another place | `Spawnhelm` in your home folder | `servers` in the Spawnhelm folder |
-| Backups | `backups` in the folder of each server | `backups` in the folder of each server |
-| Technical settings, if you create the file | `.spawnhelm` in your home folder | `data` in the Spawnhelm folder |
-| Settings of automatic backups | `.spawnhelm` in your home folder | `data` in the Spawnhelm folder |
+| Data | Windows | Linux | Portable version |
+|---|---|---|---|
+| List of servers, language, theme, and shortcuts | `AppData\Local\Spawnhelm` | `.config/spawnhelm` | `data` |
+| Settings of automatic backups | `AppData\Local\Spawnhelm` | `.config/spawnhelm` | `data` |
+| Technical settings, if you create the file | `AppData\Local\Spawnhelm` | `.config/spawnhelm` | `data` |
+| Log files of Spawnhelm | `AppData\Local\Spawnhelm\logs` | `.local/state/spawnhelm/logs` | `data/logs` |
+| New servers, unless you choose another place | `Spawnhelm` | `Spawnhelm` | `servers` |
+| Backups | `backups` in the folder of each server | `backups` in the folder of each server | `backups` in the folder of each server |
+
+The folders for Windows and Linux are in your home folder, such as `C:\Users\Alex` or `/home/alex`. Those of the
+portable version are in the Spawnhelm folder. Windows hides `AppData`: to open the data, press Windows+R and enter
+`%LOCALAPPDATA%\Spawnhelm`. File managers on Linux hide folders whose name starts with a dot.
+
+On Windows, the application itself is in `AppData\Local\Programs\Spawnhelm`, unless you choose another folder.
+
+Updating or uninstalling Spawnhelm does not touch your data. If you uninstall it and do not need the data anymore,
+delete these folders yourself.
 
 Only one copy of Spawnhelm can use the same data at a time. The installed version and portable versions in different
 folders have separate data, so they can be open together.
 
-Some network drives do not support this check. If your data is on one, do not open Spawnhelm twice.
+Some network drives do not support this check. Spawnhelm still starts there, but shows a warning at the bottom of the
+window. If you see it, do not open Spawnhelm twice: the copies could overwrite each other's changes.
+
+### Update from version 1.2.1 or earlier
+
+Until version 1.2.1, the installed version kept its data in `.spawnhelm` in your home folder. The first start of a newer
+version moves the files to [the new folder](#where-your-data-is). You do not have to do anything, but close the old
+version first. Your servers stay where they are, and the portable version does not change.
+
+- **Do not open the old version again afterwards.** It starts with an empty list of servers, because it does not know the
+  new folder. Your servers are still there, and the new version shows them.
+- **If you install version 1.2.1 again on Windows,** do not uninstall it. It was installed in the folder where newer
+  versions keep their data, and uninstalling it deletes this folder. Install the new version over it instead, which
+  keeps the data.
+- **Settings in both folders.** If `settings.json` or `spawnhelm.properties` is different in the two folders, the one in
+  the new folder counts, and the other one stays where it is.
+- **What stays in the old folder.** Log files and your own files are not moved. You can delete `.spawnhelm` when you do
+  not need them anymore. Look for servers in it first, if you ever created one there.
 
 ## Technical settings
 
@@ -738,13 +876,24 @@ Some values that rarely need a change are not in the window. To change them:
 | `console.lines` | 5000 | How many lines the console shows |
 | `usage.interval-millis` | 1000 | Time between two measurements of the resource usage |
 | `folder.open-timeout-seconds` | 10 | How long to wait on Linux for the program that opens a folder |
-| `logging.file-size-kb` | 1024 | Size of one log file |
-| `logging.files` | 2 | Number of log files |
+| `logging.file-name` | `latest.log` | Name of the current log file |
+| `logging.file-size-kb` | 1024 | Size that the current log file can reach before it is compressed into an archive |
+| `logging.history-days` | 30 | How many days the archives are kept, from 1 to 365 |
+| `logging.total-size-mb` | 20 | Size that all archives can have together, from 10 to 10000. The oldest ones are deleted first |
 | `logging.level` | `INFO` | The lowest level that is written to the log file: `ERROR`, `WARN`, `INFO`, or `DEBUG`. `DEBUG` writes the most |
 
-If a name is wrong or a value cannot be used, Spawnhelm uses the default and writes a warning to its log file. The
-[default file](../src/main/resources/spawnhelm.properties) shows which values are allowed. The names `log.level`,
-`log.files`, and `log.file-size-kb` from version 1.1.0 and earlier still work.
+If a name is wrong or a value cannot be used, Spawnhelm uses the default and writes a warning to its log file. For
+wrong names, the warning contains only their number, because such a line could contain private data. The
+[default file](../src/main/resources/spawnhelm.properties) shows which values are allowed. The names `log.level`
+and `log.file-size-kb` from version 1.1.0 and earlier still work.
+
+The setting `logging.files`, or `log.files`, for the number of log files no longer has an effect. If your file contains
+it, Spawnhelm writes a warning to its log. Remove the line, and use `logging.history-days` and `logging.total-size-mb`
+instead.
+
+The name of the log file must work on Windows and Linux. It cannot contain a folder, or be the name of
+another file of Spawnhelm, such as `servers.json` or a log archive. After you change it, the file with the previous name
+stays, and you can delete it. The names of the archives do not change.
 
 **Only enter addresses you trust.** The services decide which server files are downloaded, and these programs run on
 your computer. Addresses must start with `https://`. Mod files always come from Modrinth's own file server.
@@ -762,20 +911,46 @@ The portable version runs without installation and keeps its data in its own fol
 working, also when the drive letter changes. Those in other places stay where they are. Start scripts contain the full
 path, so create them again. The folder works only on the operating system it was made for.
 
-**Update it.** Close Spawnhelm, extract the new version to another place, and move the `data` and `servers` folders from
-the old version to the new one, along with anything else you added.
+**Update it.** Click [**Update**](#update-spawnhelm). Spawnhelm puts the new version into the `versions` folder and starts
+it from then on, with the same `Spawnhelm.exe` or `bin/Spawnhelm`. It deletes the files of the old version after the
+next start, but only those that came with Spawnhelm. If the update is interrupted, the old version still starts. The
+included Java moves with each update, so create start scripts that use it again.
+
+You can also update by hand: close Spawnhelm, extract the new version to another place, and move the `data` and `servers`
+folders from the old version to the new one, along with anything else you added.
 
 The portable version does not see the servers of an installed version. Click **Add existing** to add them, but do not run
 the same server from both at once.
 
 ## Solve problems
 
-**Report a problem.** Spawnhelm writes what it does and unexpected errors to `spawnhelm.0.log`. Older messages are
-in `spawnhelm.1.log`. [Where your data is](#where-your-data-is) shows the folder. Each file can grow to about 1 MB,
-and the oldest messages are then deleted. Add the part about the problem to your
+**Report a problem.** Spawnhelm writes what it does and unexpected errors to `latest.log`, which you can open with any
+text editor. [Where your data is](#where-your-data-is) shows the folder. Add the part about the problem to your
 [report](https://github.com/justedlev/spawnhelm/issues/new/choose), but check it for private data first, because
 reports are public. Spawnhelm leaves out console commands, server output, player names, IP addresses, server names,
 and folders, but lines from older versions can contain folder names, which often include your user name.
+
+**If there is no log file.** Spawnhelm starts without one if it cannot use the folder, for example because `logs` is a
+file or a link. Remove it or give it another name, then start Spawnhelm again.
+
+**Read older messages.** When `latest.log` reaches about 1 MB, Spawnhelm compresses it into an archive, such as
+`spawnhelm-2026-01-15-1.log.gz`, and starts a new file. The name shows the day on which the file was full, and a number
+that starts at 1 each day. Archives are deleted after 30 days, or earlier if all of them together are larger than 20 MB.
+To read an archive:
+
+- **Windows 11:** double-click it. Current versions open it like a folder. Copy the file inside to another folder, and
+  open it with a text editor.
+- **Windows 10, or if that does not work:** extract it with a program such as [7-Zip](https://www.7-zip.org/).
+- **Linux:** open it with the archive manager, or show it with `zless` in a terminal.
+
+A file such as `spawnhelm-2026-01-15-1.log` without an archive of the same name was not compressed yet, for example
+because Spawnhelm was closed at that moment. The next start does it. Extract archives to another folder if you want to
+keep the text, because Spawnhelm treats a file with such a name as its own once the archive is deleted.
+
+In version 1.2.1, the log files were called `spawnhelm.0.log` and `spawnhelm.1.log`, and in version 1.2.0 and earlier
+`spawnkeeper.0.log` and `spawnkeeper.1.log`. They stay in the folder of the old version, or in `data` for the portable
+version. Spawnhelm no longer uses, compresses, or deletes them. If you do not
+need them to report a problem from before the update, you can delete them.
 
 Each line shows the time, the level, the process ID, the thread, the part of Spawnhelm, and the message:
 
@@ -784,7 +959,14 @@ Each line shows the time, the level, the process ID, the thread, the part of Spa
 ```
 
 A server appears as `Server` with 8 characters, for example `Server 3f2a9c1e`. To find out which one it is, search for
-these characters in `servers.json` in the same folder. The `id` of the server begins with them.
+these characters in [`servers.json`](#where-your-data-is). The `id` of the server begins with them. If you changed the
+`id` by hand to another form, the log shows characters that are calculated from it instead.
+
+If you start Spawnhelm from a terminal, it shows the same lines there. On Linux, the level and the part of Spawnhelm
+have colors. To turn them off, set the environment variable `NO_COLOR` to `1`. The log files never contain colors.
+
+The log leaves out most of the technical details that Spawnhelm shows in its window, because they can contain a path or
+other private data. If you add a screenshot of an error to your report, check it too.
 
 **"This server needs a newer version of Java."** Install the version the server needs, then choose its `java` program
 (`java.exe` on Windows) in **Launch settings**.
@@ -803,27 +985,45 @@ firewall must allow it. Spawnhelm does not set this up. See [Play over the inter
 later, stop the server and back it up then, or [allow more time](#technical-settings). Servers older than Minecraft
 1.5.2, and CraftBukkit for 1.6 and earlier, do not confirm it reliably. Always stop them before a backup.
 
-**Spawnhelm could not read its saved data.** One of the files in the `.spawnhelm` folder, or in `data` for the
-portable version, is damaged. Move `servers.json`, `backups.json`, and `settings.json` out of that folder, start Spawnhelm, and add
-your servers again. Your worlds are not affected.
+**Spawnhelm could not read its saved data.** One of the files in the [data folder](#where-your-data-is) is damaged. Move
+`servers.json`, `backups.json`, and `settings.json` out of that folder, start Spawnhelm, and add your servers again.
+Your worlds are not affected.
 
 **"Spawnkeeper, the previous version of Spawnhelm, is still open."** Spawnhelm cannot take over the data while
 Spawnkeeper uses it. Close Spawnkeeper, and wait until its servers have stopped.
 
-**"Spawnhelm could not take over the data of Spawnkeeper."** Nothing has changed. Close programs that have a file in the
-`.spawnkeeper` folder open, and check that your user account can create folders in your home folder.
+**"Spawnhelm could not take over the data of an older version."** Spawnhelm does not start, because it would show an empty
+list of servers. Nothing is lost: each file is still in one of the two folders that the message shows. Close programs
+that have one of these files open, and check the free disk space and that your user account can change both folders. If
+one of them is a link to another drive, connect that drive. The next start continues.
 
 **"Spawnhelm could not rename the file."** Your servers are safe. Spawnhelm only has to rename the file with the
 [technical settings](#technical-settings), and tries again at every start. Check that your user account can change files
 in the folder that the message shows.
 
-**"There are two folders with data."** Your home folder contains `.spawnkeeper` with a list of servers, and `.spawnhelm`
-without one. Move `.spawnhelm` to another place. The next start then takes over `.spawnkeeper`.
+**"There are two different files with your data."** Usually, an old version was opened again after the update, and a server
+was added there. Open both files in a text editor to see which one has your servers. Move the other one to another
+place, for example `Documents`, and start Spawnhelm. If you need servers from both, add the missing ones with **Add
+existing**.
+
+**"These servers use the same folder."** The list has two or more entries for one folder, for example from an older
+version or through a link. Spawnhelm changes nothing by itself, but you cannot start, back up, or export these servers,
+change their mods, or delete them with their files. Decide which entry has the settings you want to keep, select each of
+the others, and choose **Remove from list**. This does not touch the files. The message appears at every start until
+only one entry is left. Your other servers work as usual.
 
 **Spawnhelm is already open.** Another copy uses the same data. Look for its window, also on other desktops. A copy that
 is still stopping its servers counts as open. If there is no window, end the Spawnhelm process in Task Manager on
 Windows or the system monitor on Linux, or restart the computer. You do not need to delete any file.
 
-**Spawnhelm cannot save its data in this folder.** The portable version is in a protected place, such as
-`Program Files` or a read-only drive. Move its folder to a place where you can create files. For the installed version,
-check that your user account can change the `.spawnhelm` folder and the `spawnhelm.lock` file in it.
+**The update was not installed.** The version you have still works, and your servers and settings have not changed. Click
+**Update** to try again, or open the page of the new version, download the file for your system, and install it yourself.
+On Linux, Spawnhelm needs the program `pkexec` to ask for the password of an administrator. Some systems have it in a
+package of its own, for example `pkexec` or `polkit`.
+
+**"Another program is still using files of Spawnhelm."** Usually, this is a server that was started with a start script
+and uses the Java that Spawnhelm includes. Stop this server, then update again.
+
+**Spawnhelm cannot save its data in this folder.** The portable version is in a protected place, such as `Program Files`
+or a read-only drive. Move its folder to a place where you can create files. For the installed version, check that your
+user account can change the [data folder](#where-your-data-is) and the `spawnhelm.lock` file in it.

@@ -76,7 +76,10 @@ record ConsoleLine(long number, String text, Header header, Kind kind, Kind prob
                 || header.usePattern(STATUS_HEADER).reset().find()) {
             Kind kind = kind(header.group(1));
             return new ConsoleLine(
-                    number, text, new Header(header.start(1), header.end(1), header.end()), kind,
+                    number,
+                    text,
+                    new Header(header.start(1), header.end(1), header.end()),
+                    kind,
                     kind == Kind.ERROR || kind == Kind.WARNING ? kind : Kind.OTHER
             );
         }
@@ -113,7 +116,8 @@ record ConsoleLine(long number, String text, Header header, Kind kind, Kind prob
      */
     static int indexFrom(List<ConsoleLine> lines, long number) {
         int index = Collections.binarySearch(
-                lines, new ConsoleLine(number, "", Header.NONE, Kind.OTHER, Kind.OTHER),
+                lines,
+                new ConsoleLine(number, "", Header.NONE, Kind.OTHER, Kind.OTHER),
                 Comparator.comparingLong(ConsoleLine::number)
         );
         return index < 0 ? -index - 1 : index;

@@ -55,6 +55,7 @@ class JavaVersionTest {
 
     private Optional<String> version(String javaPath) {
         return JavaVersion.of(ServerProfile.create("Test", directory.resolve("server.jar"))
-                .withPaths(directory.toString(), javaPath));
+                .withDirectory(directory.toString())
+                .withJavaPath(javaPath));
     }
 }

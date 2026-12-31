@@ -17,6 +17,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.regex.Matcher;
@@ -39,14 +40,17 @@ public final class ClientFolder {
      * Folders of launchers that have one folder for each instance of the game.
      */
     private static final List<String> INSTANCES = List.of(
-            "PrismLauncher/instances", "multimc/instances",
-            "ModrinthApp/profiles", "com.modrinth.theseus/profiles"
+            "PrismLauncher/instances",
+            "multimc/instances",
+            "ModrinthApp/profiles",
+            "com.modrinth.theseus/profiles"
     );
 
     private static final int MAX_LOG_SIZE = 256 * 1024;
     private static final int MAX_INSTANCE_FILE_SIZE = 16 * 1024 * 1024;
-    private static final Pattern FABRIC_LOG = Pattern.compile("Loading Minecraft (\\S+) with (Fabric|Quilt) Loader");
-    private static final Pattern FORGE_LOG = Pattern.compile("--fml\\.(neoForge|forge)Version, ");
+    private static final Pattern FABRIC_LOG = Pattern.compile(
+            "Loading Minecraft (\\S+) with (Fabric|Quilt) Loader(?: (\\S+))?");
+    private static final Pattern FORGE_LOG = Pattern.compile("--fml\\.(neoForge|forge)Version, ([^,\\]\\s]*)");
     private static final Pattern FORGE_LOG_MINECRAFT = Pattern.compile("--fml\\.mcVersion, ([^,\\]\\s]+)");
 
     /**
@@ -81,7 +85,8 @@ public final class ClientFolder {
      */
     private static Stream<Path> clients(Path home, Map<String, String> environment) {
         List<Path> data = Stream.of(
-                        folder(environment.get("APPDATA")), folder(environment.get("XDG_DATA_HOME")),
+                        folder(environment.get("APPDATA")),
+                        folder(environment.get("XDG_DATA_HOME")),
                         Optional.of(home.resolve(".local/share")),
                         Optional.of(home.resolve(".var/app/org.prismlauncher.PrismLauncher/data"))
                 )
@@ -203,13 +208,18 @@ public final class ClientFolder {
     private static GameSetup curseForge(JsonNode instance) {
         JsonNode loader = instance.path("baseModLoader");
         String name = loader.path("name").asText();
-        String version = instance.path("gameVersion").asText();
+        String gameVersion = instance.path("gameVersion").asText();
+        String minecraft = gameVersion.isEmpty() ? loader.path("minecraftVersion").asText() : gameVersion;
+        // For example "forge-47.4.0" or, for Fabric and Quilt, also "fabric-0.16.9-1.21.1".
+        String version = name.substring(name.indexOf('-') + 1);
+        String suffix = "-" + minecraft;
         return new GameSetup(
                 name.startsWith("fabric-") ? Loader.FABRIC
                         : name.startsWith("quilt-") ? Loader.QUILT
                         : name.startsWith("neoforge-") ? Loader.NEOFORGE
                         : name.startsWith("forge-") ? Loader.FORGE : Loader.UNKNOWN,
-                version.isEmpty() ? loader.path("minecraftVersion").asText() : version
+                minecraft,
+                version.endsWith(suffix) ? version.substring(0, version.length() - suffix.length()) : version
         );
     }
 
@@ -218,19 +228,27 @@ public final class ClientFolder {
      */
     private static GameSetup prism(JsonNode instance) {
         Loader loader = Loader.UNKNOWN;
-        String version = "";
+        String minecraft = "";
+        String loaderVersion = "";
         for (JsonNode component : instance.path("components")) {
-            switch (component.path("uid").asText()) {
-                case "net.minecraft" -> version = component.path("version").asText();
-                case "net.fabricmc.fabric-loader" -> loader = Loader.FABRIC;
-                case "org.quiltmc.quilt-loader" -> loader = Loader.QUILT;
-                case "net.minecraftforge" -> loader = Loader.FORGE;
-                case "net.neoforged" -> loader = Loader.NEOFORGE;
-                default -> {
+            String version = component.path("version").asText();
+            Loader found = switch (component.path("uid").asText()) {
+                case "net.fabricmc.fabric-loader" -> Loader.FABRIC;
+                case "org.quiltmc.quilt-loader" -> Loader.QUILT;
+                case "net.minecraftforge" -> Loader.FORGE;
+                case "net.neoforged" -> Loader.NEOFORGE;
+                case "net.minecraft" -> {
+                    minecraft = version;
+                    yield Loader.UNKNOWN;
                 }
+                default -> Loader.UNKNOWN;
+            };
+            if (found.isKnown()) {
+                loader = found;
+                loaderVersion = version;
             }
         }
-        return new GameSetup(loader, version);
+        return new GameSetup(loader, minecraft, loaderVersion);
     }
 
     private static GameSetup log(Path file) {
@@ -238,14 +256,20 @@ public final class ClientFolder {
         String text = new String(read(file, MAX_LOG_SIZE), StandardCharsets.UTF_8);
         Matcher fabric = FABRIC_LOG.matcher(text);
         if (fabric.find()) {
-            return new GameSetup(fabric.group(2).equals("Quilt") ? Loader.QUILT : Loader.FABRIC, fabric.group(1));
+            return new GameSetup(
+                    fabric.group(2).equals("Quilt") ? Loader.QUILT : Loader.FABRIC,
+                    fabric.group(1),
+                    Objects.requireNonNullElse(fabric.group(3), "")
+            );
         }
         Matcher forge = FORGE_LOG.matcher(text);
         Matcher minecraft = FORGE_LOG_MINECRAFT.matcher(text);
+        boolean found = forge.find();
         return new GameSetup(
-                !forge.find() ? Loader.UNKNOWN
+                !found ? Loader.UNKNOWN
                         : forge.group(1).equals("forge") ? Loader.FORGE : Loader.NEOFORGE,
-                minecraft.find() ? minecraft.group(1) : ""
+                minecraft.find() ? minecraft.group(1) : "",
+                found ? forge.group(2) : ""
         );
     }
 

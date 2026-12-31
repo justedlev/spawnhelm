@@ -1,16 +1,9 @@
 package io.github.justedlev.spawnhelm;
 
 import io.github.justedlev.spawnhelm.download.ReleaseCheck;
-import io.github.justedlev.spawnhelm.download.VersionCatalog;
 import io.github.justedlev.spawnhelm.files.AppStorage;
 import io.github.justedlev.spawnhelm.files.LogSystem;
 import io.github.justedlev.spawnhelm.model.Theme;
-import io.github.justedlev.spawnhelm.mods.catalog.ModCatalog;
-import io.github.justedlev.spawnhelm.mods.catalog.ServerMods;
-import io.github.justedlev.spawnhelm.server.BackupScheduler;
-import io.github.justedlev.spawnhelm.server.Server;
-import io.github.justedlev.spawnhelm.server.ServerManager;
-import io.github.justedlev.spawnhelm.server.UsageMonitor;
 import io.github.justedlev.spawnhelm.ui.Background;
 import io.github.justedlev.spawnhelm.ui.Dialogs;
 import io.github.justedlev.spawnhelm.ui.MainController;
@@ -19,11 +12,10 @@ import io.github.justedlev.spawnhelm.ui.Texts;
 import io.github.justedlev.spawnhelm.ui.Themes;
 import io.github.justedlev.spawnhelm.ui.TitleBars;
 import io.github.justedlev.spawnhelm.ui.UiContext;
+import io.github.justedlev.spawnhelm.update.Relaunch;
+import io.github.justedlev.spawnhelm.update.Updater;
 import io.github.palexdev.materialfx.controls.MFXButton;
 import io.vavr.control.Try;
-import javafx.animation.Animation;
-import javafx.animation.KeyFrame;
-import javafx.animation.Timeline;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.fxml.FXMLLoader;
@@ -35,7 +27,7 @@ import javafx.stage.Stage;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
-import java.time.Clock;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -45,44 +37,37 @@ import java.util.Optional;
 public class SpawnhelmApplication extends Application {
 
     /**
-     * Why the data of an older version could not be taken over, or null. JavaFX creates this class itself, so the
-     * problem cannot be passed to it.
+     * What {@link #main} has prepared, because JavaFX creates this class itself. Null in tests, which do not call it.
      */
-    private static UserException dataProblem;
+    private static ServerRuntime prepared;
 
-    private final AppStorage storage = AppStorage.create();
     /**
-     * Mistakes in the file have already been logged at the start of the program.
+     * Independent of the window content, so a change of the language keeps the servers and their history.
      */
-    private final Configuration configuration = Configuration.load(storage.configurationFile()).configuration();
-    private final VersionCatalog catalog = new VersionCatalog(configuration);
-    private final ServerMods mods = new ServerMods(new ModCatalog(configuration));
-    private final Background background = new Background();
-    private final BackupScheduler scheduler = new BackupScheduler(
-            Clock.systemDefaultZone(),
-            configuration.backupRetryDelay()
-    );
-    private ServerManager manager;
-    private UsageMonitor usage;
+    private final ServerRuntime runtime;
+    private final Background background;
     private MainController controller;
     private ReleaseNotice releaseNotice;
+    private Updater updater;
     private Themes themes;
     private Stage stage;
     private AppStorage.Settings settings;
+
+    public SpawnhelmApplication() {
+        this(prepared == null ? new ServerRuntime(Startup.reserve(AppStorage.create())) : prepared);
+    }
+
+    SpawnhelmApplication(ServerRuntime runtime) {
+        this.runtime = runtime;
+        background = new Background(runtime.workers());
+    }
 
     @Override
     public void start(Stage primaryStage) throws IOException {
         stage = primaryStage;
         try {
-            if (dataProblem != null) {
-                throw dataProblem;
-            }
-            storage.checkWritable();
-            storage.lock();
-            settings = storage.loadSettings();
-            manager = new ServerManager(storage, configuration);
+            settings = runtime.start();
         } catch (IOException e) {
-            LOG.error("The application cannot start", e);
             // Continuing with an empty list would overwrite the saved servers.
             Texts texts = new Texts("en");
             new Dialogs(null, texts, createThemes(Theme.DARK)).error(texts.get("error.startup", e.getMessage()));
@@ -94,26 +79,26 @@ public class SpawnhelmApplication extends Application {
             Platform.exit();
             return;
         }
-        // Independent of the window content, so the history survives a change of the language.
-        usage = new UsageMonitor(configuration.usageInterval(), manager::servers);
-        Runtime.getRuntime().addShutdownHook(new Thread(manager::stopAll));
 
         for (String style : List.of("Regular", "Bold")) {
             Font.loadFont(
                     MFXButton.class.getResourceAsStream(
-                            "/io/github/palexdev/materialfx/fonts/OpenSans/OpenSans-" + style + ".ttf"), 13
+                            "/io/github/palexdev/materialfx/fonts/OpenSans/OpenSans-" + style + ".ttf"),
+                    13
             );
         }
         releaseNotice = new ReleaseNotice(
-                new ReleaseCheck(configuration), background, settings.checkReleases(),
+                new ReleaseCheck(runtime.configuration().downloads()),
+                background,
+                settings.checkReleases(),
                 enabled -> saveOrShowError(settings.withCheckReleases(enabled))
         );
+        updater = Updater.create(runtime.configuration().downloads());
         themes = createThemes(settings.theme());
         TitleBars.extend(stage);
         // Still shown in the task bar.
         stage.setTitle("Spawnhelm");
-        stage.getIcons().add(new Image(Objects.requireNonNull(
-                getClass().getResourceAsStream("/gui/assets/icon.png"))));
+        stage.getIcons().add(new Image(Objects.requireNonNull(getClass().getResourceAsStream("/gui/assets/icon.png"))));
         stage.setMinWidth(980);
         stage.setMinHeight(600);
         stage.setOnCloseRequest(event -> {
@@ -122,22 +107,49 @@ public class SpawnhelmApplication extends Application {
         });
         show(settings.language());
         stage.show();
-        // Runs independently of the window content, which is replaced when the language changes.
-        Timeline backups = new Timeline(new KeyFrame(javafx.util.Duration.seconds(10), event -> checkBackups()));
-        backups.setCycleCount(Animation.INDEFINITE);
-        backups.play();
+        checkFolders();
+        deleteOldVersions();
+        Relaunch.failedVersion(arguments()).ifPresent(version -> Platform.runLater(
+                () -> controller.showFailedUpdate(version)
+        ));
     }
 
-    private void checkBackups() {
-        List<Server> servers = manager.servers();
-        // Failures are kept in the servers, where the window finds them.
+    /**
+     * Empty if a test has created this class, because JavaFX does not know it then.
+     */
+    private List<String> arguments() {
+        return Optional.ofNullable(getParameters())
+                .map(Parameters::getRaw)
+                .orElse(List.of());
+    }
+
+    /**
+     * Not before the window opens, so that the old version is still there if this one cannot start.
+     */
+    private void deleteOldVersions() {
         background.run(
                 () -> {
-                    scheduler.check(servers);
+                    updater.deleteOldVersions(runtime.manager().servers().stream()
+                            .map(server -> server.profile().javaPath())
+                            .filter(path -> !path.isEmpty())
+                            .map(Path::of)
+                            .toList());
                     return null;
-                }, result -> {
-                }, error -> {
-                }
+                },
+                done -> {
+                },
+                error -> LOG.warn("The files of an old version were not deleted", error)
+        );
+    }
+
+    /**
+     * Not before the window opens, because a drive that is not connected can take long to answer.
+     */
+    private void checkFolders() {
+        background.run(
+                runtime.manager()::findSharedFolders,
+                shared -> controller.showSharedFolders(shared),
+                error -> LOG.error("The folders of the servers were not compared", error)
         );
     }
 
@@ -145,7 +157,7 @@ public class SpawnhelmApplication extends Application {
      * The language and the theme for errors that appear before the settings are loaded.
      */
     private AppStorage.Settings savedSettings() {
-        return Try.of(storage::loadSettings)
+        return Try.of(runtime.storage()::loadSettings)
                 .recover(
                         IOException.class,
                         e -> new AppStorage.Settings("en", Map.of(), true, Theme.DARK, true, true, true)
@@ -155,7 +167,8 @@ public class SpawnhelmApplication extends Application {
 
     private Themes createThemes(Theme theme) {
         return new Themes(
-                theme, Platform.getPreferences().colorSchemeProperty(),
+                theme,
+                Platform.getPreferences().colorSchemeProperty(),
                 chosen -> saveOrShowError(settings.withTheme(chosen))
         );
     }
@@ -165,14 +178,33 @@ public class SpawnhelmApplication extends Application {
             controller.dispose();
         }
         Texts texts = new Texts(language);
+        Configuration configuration = runtime.configuration();
         UiContext context = new UiContext(
-                configuration, manager, storage.serversDirectory(), catalog, mods,
-                background, texts, new Dialogs(stage, texts, themes),
-                uri -> getHostServices().showDocument(uri), this::changeLanguage, settings.shortcuts(),
-                shortcuts -> saveOrShowError(settings.withShortcuts(shortcuts)), settings.wrapLines(),
-                wrap -> saveOrShowError(settings.withWrapLines(wrap)), settings.showPlayers(),
-                show -> saveOrShowError(settings.withShowPlayers(show)), settings.showServers(),
-                show -> saveOrShowError(settings.withShowServers(show)), themes, releaseNotice
+                configuration.downloads(),
+                configuration.servers(),
+                configuration.folderTimeout(),
+                runtime.manager(),
+                runtime.backups(),
+                runtime.storage().serversDirectory(),
+                runtime.catalog(),
+                runtime.mods(),
+                background,
+                texts,
+                new Dialogs(stage, texts, themes),
+                uri -> getHostServices().showDocument(uri),
+                this::changeLanguage,
+                settings.shortcuts(),
+                shortcuts -> saveOrShowError(settings.withShortcuts(shortcuts)),
+                settings.wrapLines(),
+                wrap -> saveOrShowError(settings.withWrapLines(wrap)),
+                settings.showPlayers(),
+                show -> saveOrShowError(settings.withShowPlayers(show)),
+                settings.showServers(),
+                show -> saveOrShowError(settings.withShowServers(show)),
+                themes,
+                releaseNotice,
+                updater,
+                runtime.isUnprotected()
         );
         FXMLLoader loader = new FXMLLoader(getClass().getResource("/gui/main.fxml"), texts.bundle());
         loader.setControllerFactory(type -> create(type, context));
@@ -205,22 +237,22 @@ public class SpawnhelmApplication extends Application {
     }
 
     private void save(AppStorage.Settings changed) throws IOException {
-        storage.saveSettings(changed);
+        runtime.storage().saveSettings(changed);
         settings = changed;
     }
 
+    /**
+     * Only begins the shutdown of the servers, so that the window closes at once. {@link #main} waits for it.
+     */
     @Override
     public void stop() {
-        LOG.info("Spawnhelm closes");
-        if (usage != null) {
-            usage.close();
-        }
         if (themes != null) {
             themes.close();
         }
         if (controller != null) {
             controller.dispose();
         }
+        runtime.requestStop();
     }
 
     private static Object create(Class<?> type, UiContext context) {
@@ -232,34 +264,14 @@ public class SpawnhelmApplication extends Application {
     }
 
     public static void main(String[] args) {
-        dataProblem = prepare(AppStorage.create()).orElse(null);
+        LogSystem.startConsole();
+        Startup startup = Startup.reserve(AppStorage.create());
+        // Before JavaFX, so that its failures are in the file too.
+        startup.startLog();
+        prepared = new ServerRuntime(startup);
         launch(args);
-    }
-
-    /**
-     * Takes over the data of an older version and starts the log. The log file needs the data folder, so there is none
-     * if this fails: the new folder would stop the next attempt.
-     *
-     * @return the problem that the window has to show instead of the servers
-     */
-    static Optional<UserException> prepare(AppStorage storage) {
-        try {
-            storage.moveOldData();
-        } catch (UserException e) {
-            return Optional.of(e);
-        }
-        startLog(storage);
-        return Optional.empty();
-    }
-
-    static void startLog(AppStorage storage) {
-        Configuration.Loaded loaded = Configuration.load(storage.configurationFile());
-        LogSystem.start(storage.logDirectory(), loaded.configuration());
-        // Only the packaged jar file knows its version.
-        String version = SpawnhelmApplication.class.getPackage().getImplementationVersion();
-        LOG.info("Spawnhelm " + (version == null ? "(development version)" : version) + " started, Java "
-                + System.getProperty("java.version") + ", " + System.getProperty("os.name") + " "
-                + System.getProperty("os.version"));
-        loaded.problems().forEach(LOG::warn);
+        // Not if JavaFX fails, because the exception is only logged when it leaves this method. The end of the process
+        // then releases the data, after the shutdown hook has stopped the servers.
+        prepared.close();
     }
 }

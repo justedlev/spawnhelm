@@ -12,6 +12,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.slf4j.MDC;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -19,11 +20,14 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.function.BooleanSupplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -47,11 +51,21 @@ class EventLogTest {
     void setUp() throws Exception {
         log = LogFile.start(home.resolve("log"), "logging.level=DEBUG");
         folder = Files.createDirectory(home.resolve("Folder of Anna"));
-        manager = new ServerManager(AppStorage.inHome(home), Configuration.defaults());
+        manager = new ServerManager(AppStorage.inHome(home), Configuration.defaults().servers());
         ServerProfile created = ServerProfile.create("Server of Anna", FakeServer.createJar(folder));
         server = manager.add(new ServerProfile(
-                ID + "-0000-4000-8000-000000000000", created.name(),
-                created.directory(), created.jarName(), 512, 512, "", "-Dtoken=hunter2", "", false, false, true
+                ID + "-0000-4000-8000-000000000000",
+                created.name(),
+                created.directory(),
+                created.jarName(),
+                512,
+                512,
+                "",
+                "-Dtoken=hunter2",
+                "",
+                false,
+                false,
+                true
         ));
         Eula.setAccepted(folder, true);
         Files.writeString(folder.resolve("server.properties"), "rcon.password=hunter2\nserver-ip=\n");
@@ -82,10 +96,15 @@ class EventLogTest {
     }
 
     private void assertLogged(String level, String type, String message) throws IOException {
+        assertLogged(ID, level, type, message);
+    }
+
+    private void assertLogged(String id, String level, String type, String message) throws IOException {
         String text = log.read();
         assertTrue(
                 text.lines().anyMatch(line -> line.contains(" " + level + " ") && line.contains("." + type + " ")
-                        && line.contains(" : Server " + ID + ": " + message)), () -> message + "\n" + text
+                        && line.contains(" : Server " + id + ": " + message)),
+                () -> message + "\n" + text
         );
     }
 
@@ -119,6 +138,88 @@ class EventLogTest {
         assertLogged("INFO", "ServerManager", "deleted with its files");
     }
 
+    /**
+     * Their work shares the only thread of a pool. Each process also has a thread for its output.
+     */
+    @Test
+    void separatesServersThatRunAtTheSameTime() throws Exception {
+        String otherId = "b7d04e52";
+        Path otherFolder = Files.createDirectory(home.resolve("Other folder of Anna"));
+        String jar = FakeServer.createJar(otherFolder).getFileName().toString();
+        Server other = manager.add(new ServerProfile(
+                otherId + "-0000-4000-8000-000000000000",
+                "Other server of Anna",
+                otherFolder.toString(),
+                jar,
+                512,
+                512,
+                "",
+                "",
+                "",
+                false,
+                false,
+                false
+        ));
+        Eula.setAccepted(otherFolder, true);
+        Files.writeString(Files.createDirectory(otherFolder.resolve("world")).resolve("level.dat"), "world");
+        List<Server> both = List.of(server, other);
+        try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
+            for (Server started : both) {
+                pool.submit(() -> {
+                    started.start();
+                    return null;
+                }).get();
+                assertNull(pool.submit(() -> MDC.get("server")).get());
+            }
+            awaitRunning();
+            await(() -> other.process().state() == ServerState.RUNNING);
+            for (Server due : both) {
+                manager.updateBackups(due, new BackupSchedule(1, 1));
+            }
+            BackupScheduler scheduler = new BackupScheduler(Clock.systemDefaultZone(), Duration.ofNanos(1));
+            pool.submit(() -> {
+                scheduler.check(both);
+                return null;
+            }).get();
+            assertNull(pool.submit(() -> MDC.get("server")).get());
+
+            other.process().stop();
+            await(() -> !other.process().state().isActive());
+            Path missing = otherFolder.resolve("backups/missing.zip");
+            pool.submit(() -> assertThrows(
+                    IOException.class,
+                    () -> WorldBackup.restore(other, missing, other.profile()::directoryPath)
+            )).get();
+            // The thread is used again after a failure.
+            assertNull(pool.submit(() -> MDC.get("server")).get());
+        } finally {
+            other.process().kill();
+            await(() -> !other.process().state().isActive());
+        }
+        server.process().send("crash");
+        await(() -> server.process().automaticRestarts() == 1);
+
+        for (String id : List.of(ID, otherId)) {
+            assertLogged(id, "INFO", "ServerProcess", "started, process ");
+            assertLogged(id, "INFO", "ServerProcess", "ready");
+            assertLogged(id, "DEBUG", "ServerProcess", "saved its world");
+            assertLogged(id, "INFO", "WorldBackup", "created the automatic backup auto-");
+        }
+        assertLogged(otherId, "WARN", "WorldBackup", "the backup was not restored: java.nio.file.NoSuchFileException");
+        assertLogged(otherId, "INFO", "ServerProcess", "stopped, exit code 0");
+        assertLogged("WARN", "ServerProcess", "crashed, exit code 3");
+        String text = log.read();
+        assertFalse(text.contains("Server " + otherId + ": crashed"), text);
+        assertFalse(text.contains("Server " + ID + ": stopped"), text);
+        // Every message of these classes belongs to one server, which is named once.
+        assertTrue(
+                text.lines()
+                        .filter(line -> line.matches(".*\\.(ServerProcess|WorldBackup|ServerManager) +: .*"))
+                        .allMatch(line -> line.matches(".* : Server [0-9a-f]{8}: (?!.*Server ).*")),
+                text
+        );
+    }
+
     @Test
     void logsFailedRestart() throws Exception {
         server.start();
@@ -126,6 +227,11 @@ class EventLogTest {
         Eula.setAccepted(folder, false);
         server.process().send("crash");
         await(() -> server.process().state() == ServerState.CRASHED);
+        // The state changes first, and the message follows without the lock of the process.
+        long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+        while (!log.read().contains(": the restart failed") && System.nanoTime() < deadline) {
+            Thread.sleep(20);
+        }
         assertLogged("WARN", "ServerProcess", "the restart failed: error.eula");
     }
 
@@ -134,17 +240,18 @@ class EventLogTest {
         Path backup = WorldBackup.create(server);
         assertLogged("INFO", "WorldBackup", "created the backup " + backup.getFileName());
         Path renamed = Files.move(backup, backup.resolveSibling("World of Anna.zip"));
-        WorldBackup.restore(server, renamed);
+        WorldBackup.restore(server, renamed, server.profile()::directoryPath);
         assertLogged("INFO", "WorldBackup", "restored the backup (name chosen by the user)");
-        WorldBackup.restoreAndDeleteCurrent(server, renamed);
+        WorldBackup.restoreAndDeleteCurrent(server, renamed, server.profile()::directoryPath);
         assertLogged(
-                "INFO", "WorldBackup",
+                "INFO",
+                "WorldBackup",
                 "restored the backup (name chosen by the user) without keeping the replaced world"
         );
         WorldBackup.delete(server, renamed);
         assertLogged("INFO", "WorldBackup", "deleted the backup (name chosen by the user)");
 
-        assertThrows(IOException.class, () -> WorldBackup.restore(server, renamed));
+        assertThrows(IOException.class, () -> WorldBackup.restore(server, renamed, server.profile()::directoryPath));
         assertLogged("WARN", "WorldBackup", "the backup was not restored: java.nio.file.NoSuchFileException");
         assertThrows(UserException.class, () -> WorldBackup.delete(server, folder.resolve("world")));
         assertLogged("WARN", "WorldBackup", "the backup was not deleted: error.backup.unknown");

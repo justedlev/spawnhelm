@@ -2,7 +2,9 @@ package io.github.justedlev.spawnhelm.download;
 
 import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.download.FakeInstaller.Behavior;
+import io.github.justedlev.spawnhelm.download.ServerSource.Build;
 import io.github.justedlev.spawnhelm.download.ServerSource.Version;
+import io.github.justedlev.spawnhelm.files.LocalSystem;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
 import io.github.justedlev.spawnhelm.server.LaunchCommand;
 import org.junit.jupiter.api.AfterEach;
@@ -10,6 +12,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -67,7 +71,8 @@ class ForgeCatalogTest {
         VersionCatalog minecraft = new VersionCatalog(service.uri().resolve("manifest"), TIMEOUT);
         catalog = new ForgeCatalog(service.uri(), service.uri().resolve("promotions"), minecraft, TIMEOUT);
         service.serve(
-                REPOSITORY + "maven-metadata.xml", metadata(
+                REPOSITORY + "maven-metadata.xml",
+                metadata(
                         "1.20.1-47.4.0",
                         "1.9-12.16.1.1938-1.9.0",
                         "1.20.1-47.4.10",
@@ -82,7 +87,8 @@ class ForgeCatalogTest {
                 )
         );
         service.serve(
-                "/promotions", "{'promos':{'1.20.1-recommended':'47.4.0','1.20.1-latest':'47.4.10',"
+                "/promotions",
+                "{'promos':{'1.20.1-recommended':'47.4.0','1.20.1-latest':'47.4.10',"
                         + "'1.17.1-recommended':'37.1.1','1.18.2-recommended':'40.9.9','1.16.5-recommended':'36.2.42'}}"
         );
         serveMinecraft(17);
@@ -108,7 +114,8 @@ class ForgeCatalogTest {
         byte[] jar = FakeInstaller.jar(behavior, FakeInstaller.FORGE);
         service.serve(INSTALLER, jar);
         service.serve(
-                INSTALLER + ".sha256", HexFormat.of()
+                INSTALLER + ".sha256",
+                HexFormat.of()
                         .formatHex(MessageDigest.getInstance("SHA-256").digest(jar)).getBytes(StandardCharsets.UTF_8)
         );
     }
@@ -119,7 +126,7 @@ class ForgeCatalogTest {
 
     private UserException failure(ServerSource.Progress progress) throws Exception {
         Version version = version("1.20.1");
-        return assertThrows(UserException.class, () -> catalog.download(version, directory, progress));
+        return assertThrows(UserException.class, () -> TestBuilds.download(catalog, version, directory, progress));
     }
 
     @Test
@@ -132,14 +139,56 @@ class ForgeCatalogTest {
         );
         // A recommended build that the repository does not have cannot be installed.
         assertEquals(List.of(false, false, true, false, true), versions.stream().map(Version::stable).toList());
-        assertEquals(service.uri().resolve(INSTALLER), versions.get(2).details());
-        assertTrue(versions.get(1).details().toString().endsWith("/1.21-51.0.33/forge-1.21-51.0.33-installer.jar"));
+        assertEquals(service.uri().resolve(INSTALLER), TestBuilds.recommended(versions.get(2).builds()).details());
+        assertTrue(TestBuilds.recommended(versions.get(1).builds()).details().toString()
+                .endsWith("/1.21-51.0.33/forge-1.21-51.0.33-installer.jar"));
+    }
+
+    /**
+     * Forge only marks one build. The newer ones are not recommended yet.
+     */
+    @Test
+    void offersAllBuilds() throws Exception {
+        List<Build> builds = catalog.builds(version("1.20.1"));
+        assertEquals(List.of("47.4.10", "47.4.9", "47.4.0"), TestBuilds.ids(builds));
+        assertEquals(List.of("47.4.0"), TestBuilds.stable(builds));
+        service.serve("/promotions", "{'promos':{'1.20.1-recommended':'47.4.9'}}");
+        assertEquals(List.of("47.4.9", "47.4.0"), TestBuilds.stable(catalog.builds(version("1.20.1"))));
+        assertEquals(List.of(), TestBuilds.stable(catalog.builds(version("1.21"))));
+    }
+
+    @Test
+    void installsChosenBuild() throws Exception {
+        Version version = version("1.20.1");
+        Build build = TestBuilds.find(catalog, version, "47.4.9");
+        // The recommended build is there, but must not be used instead.
+        serveInstaller(Behavior.SUCCEED);
+        UserException failure = assertThrows(
+                UserException.class,
+                () -> catalog.download(version, build, directory, new Steps())
+        );
+        assertEquals("error.download.build-gone", failure.key());
+        assertEquals(List.of("47.4.9", "1.20.1"), List.of(failure.arguments()));
+        assertFalse(Files.exists(directory));
+
+        String installer = REPOSITORY + "1.20.1-47.4.9/forge-1.20.1-47.4.9-installer.jar";
+        byte[] jar = FakeInstaller.jar(Behavior.SUCCEED, "libraries/net/minecraftforge/forge/1.20.1-47.4.9");
+        service.serve(installer, jar);
+        service.serve(
+                installer + ".sha256",
+                HexFormat.of()
+                        .formatHex(MessageDigest.getInstance("SHA-256").digest(jar)).getBytes(StandardCharsets.UTF_8)
+        );
+        catalog.download(version, build, directory, new Steps());
+        assertTrue(Files.exists(directory.resolve("libraries/net/minecraftforge/forge/1.20.1-47.4.9")));
+        assertNull(service.received(INSTALLER));
     }
 
     @Test
     void rejectsMetadataWithDocumentType() {
         service.serve(
-                REPOSITORY + "maven-metadata.xml", ("<!DOCTYPE m [<!ENTITY e SYSTEM \"" + service.uri()
+                REPOSITORY + "maven-metadata.xml",
+                ("<!DOCTYPE m [<!ENTITY e SYSTEM \"" + service.uri()
                         + "secret\">]><metadata><version>&e;</version></metadata>").getBytes(StandardCharsets.UTF_8)
         );
         assertThrows(IOException.class, catalog::versions);
@@ -150,15 +199,15 @@ class ForgeCatalogTest {
     void installsServerThatCanBeStarted() throws Exception {
         serveInstaller(Behavior.SUCCEED);
         Steps steps = new Steps();
-        var download = catalog.download(version("1.20.1"), directory, steps);
-        String script = LaunchCommand.isWindows() ? "run.bat" : "run.sh";
+        var download = TestBuilds.download(catalog, version("1.20.1"), directory, steps);
+        String script = LocalSystem.isWindows() ? "run.bat" : "run.sh";
         assertEquals(directory.resolve(script), download.jar());
         assertEquals(17, download.javaVersion());
         assertTrue(steps.installing);
         try (var files = Files.list(directory)) {
             // The installer and its messages are not needed anymore.
             assertEquals(
-                    List.of("libraries", "run.bat", "run.sh"),
+                    List.of("libraries", "run.bat", "run.sh", "user_jvm_args.txt"),
                     files.map(file -> file.getFileName().toString()).sorted().toList()
             );
         }
@@ -179,7 +228,7 @@ class ForgeCatalogTest {
 
         // The user can try again with the same name.
         serveInstaller(Behavior.SUCCEED);
-        assertTrue(Files.exists(catalog.download(version("1.20.1"), directory, new Steps()).jar()));
+        assertTrue(Files.exists(TestBuilds.download(catalog, version("1.20.1"), directory, new Steps()).jar()));
     }
 
     @Test
@@ -203,14 +252,18 @@ class ForgeCatalogTest {
         }
     }
 
-    @Test
-    void stopsInstallerWhenCanceled() throws Exception {
-        serveInstaller(Behavior.WAIT);
+    /**
+     * A program that the installer has started must not stay either. It would go on to use the deleted folder.
+     */
+    @ParameterizedTest
+    @EnumSource(value = Behavior.class, names = {"WAIT", "WAIT_IN_PROGRAM"})
+    void stopsInstallerWhenCanceled(Behavior behavior) throws Exception {
+        serveInstaller(behavior);
         Version version = version("1.20.1");
         CompletableFuture<Throwable> result = new CompletableFuture<>();
         Thread work = new Thread(() -> {
             try {
-                catalog.download(version, directory, new Steps());
+                TestBuilds.download(catalog, version, directory, new Steps());
                 result.complete(null);
             } catch (Throwable e) {
                 result.complete(e);
@@ -222,10 +275,15 @@ class ForgeCatalogTest {
             assertFalse(result.isDone(), () -> "Ended early: " + result.join());
             Thread.sleep(20);
         }
-        ProcessHandle installer = ProcessHandle.of(Long.parseLong(Files.readString(waiting))).orElseThrow();
+        ProcessHandle process = ProcessHandle.of(Long.parseLong(Files.readString(waiting))).orElseThrow();
         work.interrupt();
         assertInstanceOf(InterruptedException.class, result.get(30, TimeUnit.SECONDS));
-        assertFalse(installer.isAlive());
+        if (behavior == Behavior.WAIT) {
+            assertFalse(process.isAlive());
+        } else {
+            // Only the end of the installer itself is awaited, so its program can take a moment longer.
+            process.onExit().get(30, TimeUnit.SECONDS);
+        }
         assertFalse(Files.exists(directory));
     }
 

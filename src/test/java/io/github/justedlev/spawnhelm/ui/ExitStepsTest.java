@@ -1,6 +1,7 @@
 package io.github.justedlev.spawnhelm.ui;
 
 import io.github.justedlev.spawnhelm.Configuration;
+import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.files.AppStorage;
 import io.github.justedlev.spawnhelm.files.Eula;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
@@ -9,6 +10,7 @@ import io.github.justedlev.spawnhelm.server.FakeServer;
 import io.github.justedlev.spawnhelm.server.Server;
 import io.github.justedlev.spawnhelm.server.ServerManager;
 import io.github.justedlev.spawnhelm.server.ServerState;
+import io.github.justedlev.spawnhelm.server.WorldBackup;
 import javafx.application.ColorScheme;
 import javafx.application.Platform;
 import javafx.beans.property.SimpleObjectProperty;
@@ -28,6 +30,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @ExtendWith(JavaFxExtension.class)
@@ -46,21 +49,26 @@ class ExitStepsTest {
     void setUp() throws Exception {
         ServerManager manager = new ServerManager(
                 AppStorage.inHome(directory.resolve("home")),
-                Configuration.defaults()
+                Configuration.defaults().servers()
         );
         Path jar = FakeServer.createJar(Files.createDirectory(directory.resolve("server")));
         Eula.setAccepted(jar.getParent(), true);
         server = manager.add(ServerProfile.create("First", jar));
         exit = TestWindow.onInterface(() ->
                 new ExitSteps(
-                        manager, new Dialogs(
-                        new Stage(), texts,
-                        new Themes(
-                                Theme.DARK, new SimpleObjectProperty<>(ColorScheme.DARK), theme -> {
-                        }
-                        )
-                ),
-                        texts, ends::incrementAndGet
+                        manager,
+                        new Dialogs(
+                                new Stage(),
+                                texts,
+                                new Themes(
+                                        Theme.DARK,
+                                        new SimpleObjectProperty<>(ColorScheme.DARK),
+                                        theme -> {
+                                        }
+                                )
+                        ),
+                        texts,
+                        ends::incrementAndGet
                 ));
     }
 
@@ -74,14 +82,14 @@ class ExitStepsTest {
     void endsAtOnceIfNothingIsRunning() throws Exception {
         assertFalse(TestWindow.onInterface(exit::request));
         assertEquals(1, ends.get());
-        assertFalse(exit.isAccepted());
+        assertFalse(exit.accepted());
     }
 
     @Test
     void keepsRunningIfCanceled() throws Exception {
         startServer();
         assertFalse(requestAndAnswer("action.cancel"));
-        assertFalse(exit.isAccepted());
+        assertFalse(exit.accepted());
         assertEquals(ServerState.RUNNING, server.process().state());
         assertEquals(0, ends.get());
     }
@@ -90,11 +98,14 @@ class ExitStepsTest {
     void endsOnlyAfterServersHaveStopped() throws Exception {
         startServer();
         assertTrue(requestAndAnswer("exit.stop"));
-        assertTrue(exit.isAccepted());
+        assertTrue(exit.accepted());
         assertEquals(0, ends.get());
+        // Otherwise, a server could start while the others stop.
+        assertEquals("error.closing", assertThrows(UserException.class, () -> WorldBackup.create(server)).key());
 
         TestWindow.awaitTrue(
-                "The application did not end", () -> {
+                "The application did not end",
+                () -> {
                     boolean ended = exit.proceed();
                     assertEquals(ended ? 1 : 0, ends.get());
                     assertFalse(ended && server.process().state().isActive());

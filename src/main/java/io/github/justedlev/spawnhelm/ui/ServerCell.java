@@ -4,7 +4,9 @@ import io.github.justedlev.spawnhelm.server.Server;
 import io.github.justedlev.spawnhelm.server.ServerState;
 import io.github.palexdev.mfxresources.fonts.MFXFontIcon;
 import javafx.css.PseudoClass;
+import javafx.geometry.HPos;
 import javafx.geometry.Pos;
+import javafx.geometry.VPos;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.Tooltip;
@@ -13,13 +15,16 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
 import java.util.Locale;
+import java.util.Optional;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
- * A server in the sidebar, with its state. In the narrow bar, it has only an icon with the initials of its name.
+ * A server in the sidebar, with its type and state. In the narrow bar, it has only an icon with the initials of its
+ * name.
  */
 final class ServerCell extends ListCell<Server> {
 
@@ -31,29 +36,42 @@ final class ServerCell extends ListCell<Server> {
 
     private final Texts texts;
     private final Supplier<Server> menuServer;
+    private final Function<Server, Optional<ServerType>> types;
     private final BooleanSupplier collapsed;
     private final Label name = new Label();
     private final Label status = new Label();
-    private final StackPane icon = new StackPane(new MFXFontIcon("fas-server", 14));
+    private final MFXFontIcon typeIcon = new MFXFontIcon(ServerType.UNKNOWN_ICON, 14);
+    private final StackPane icon = new StackPane(typeIcon);
     private final HBox content = new HBox(10, icon, new VBox(name, status));
     private final Label initials = new Label();
     private final StackPane stateBadge = badge(Pos.BOTTOM_RIGHT);
     private final StackPane backupBadge = badge(Pos.TOP_RIGHT);
-    private final StackPane collapsedIcon = new StackPane(initials, stateBadge, backupBadge);
+    private final MFXFontIcon smallTypeIcon = new MFXFontIcon(ServerType.UNKNOWN_ICON, 10);
+    private final StackPane typeBadge = badge(Pos.TOP_LEFT);
+    private final StackPane collapsedIcon = new StackPane(initials, typeBadge, stateBadge, backupBadge);
     private final Tooltip tooltip = new Tooltip();
 
     /**
      * @param menuServer the server whose menu is open, or null
+     * @param types      the type of a server if it is known. Called for each update, so it must not read files.
      * @param collapsed  whether the list is only a narrow bar
      */
-    ServerCell(Texts texts, Supplier<Server> menuServer, BooleanSupplier collapsed) {
+    ServerCell(
+            Texts texts,
+            Supplier<Server> menuServer,
+            Function<Server, Optional<ServerType>> types,
+            BooleanSupplier collapsed
+    ) {
         this.texts = texts;
         this.menuServer = menuServer;
+        this.types = types;
         this.collapsed = collapsed;
         content.setAlignment(Pos.CENTER_LEFT);
         name.getStyleClass().add("section");
         initials.getStyleClass().add("section");
         initials.setMinWidth(USE_PREF_SIZE);
+        typeBadge.getStyleClass().add("type");
+        typeBadge.getChildren().setAll(smallTypeIcon);
         backupBadge.getStyleClass().add("warning");
         backupBadge.getChildren().setAll(new MFXFontIcon("fas-triangle-exclamation", 9));
         setPrefWidth(0);
@@ -91,8 +109,8 @@ final class ServerCell extends ListCell<Server> {
         StackPane badge = new StackPane();
         badge.getStyleClass().add("server-badge");
         StackPane.setAlignment(badge, corner);
-        badge.setTranslateX(5);
-        badge.setTranslateY(corner == Pos.TOP_RIGHT ? -5 : 5);
+        badge.setTranslateX(corner.getHpos() == HPos.LEFT ? -5 : 5);
+        badge.setTranslateY(corner.getVpos() == VPos.TOP ? -5 : 5);
         return badge;
     }
 
@@ -128,10 +146,19 @@ final class ServerCell extends ListCell<Server> {
             stateBadge.getChildren().setAll(new MFXFontIcon(badgeIcon(state), 9));
             backupBadge.setVisible(backupProblem);
             collapsedIcon.getStyleClass().setAll("tile", "server-icon", styleClass(state));
-            String description = texts.get("sidebar.server", server.profile().name(), statusText);
+            Optional<ServerType> type = types.apply(server);
+            String symbol = type.map(ServerType::icon).orElse(ServerType.UNKNOWN_ICON);
+            typeIcon.setDescription(symbol);
+            smallTypeIcon.setDescription(symbol);
+            String description = texts.get(
+                    "sidebar.server",
+                    server.profile().name(),
+                    type.map(known -> known.title(texts)).orElse(texts.get("type.unknown")),
+                    statusText
+            );
             setAccessibleText(description);
             tooltip.setText(description);
-            setTooltip(collapsed.getAsBoolean() ? tooltip : null);
+            setTooltip(tooltip);
             setGraphic(collapsed.getAsBoolean() ? collapsedIcon : content);
         }
     }

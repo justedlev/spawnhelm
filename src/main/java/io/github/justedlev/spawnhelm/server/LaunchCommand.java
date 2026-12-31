@@ -2,17 +2,15 @@ package io.github.justedlev.spawnhelm.server;
 
 import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.files.ForgeFiles;
+import io.github.justedlev.spawnhelm.files.LocalSystem;
 import io.github.justedlev.spawnhelm.model.Arguments;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Stream;
 
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class LaunchCommand {
@@ -21,7 +19,7 @@ public final class LaunchCommand {
      * Builds the command as separate arguments, so no shell quoting is involved.
      */
     public static List<String> of(ServerProfile profile) throws UserException, IOException {
-        return of(profile, isWindows());
+        return of(profile, LocalSystem.isWindows());
     }
 
     /**
@@ -30,7 +28,7 @@ public final class LaunchCommand {
     public static List<String> of(ServerProfile profile, boolean windows) throws UserException, IOException {
         boolean forge = ForgeFiles.isRunScript(profile.jarName());
         List<String> command = new ArrayList<>();
-        command.add(profile.javaPath().isEmpty() ? defaultJava() : profile.javaPath());
+        command.add(profile.javaPath().isEmpty() ? LocalSystem.defaultJava() : profile.javaPath());
         if (forge) {
             // Comes first, so that the memory and other settings of this application win.
             ForgeFiles.userArgumentFile(profile.directoryPath()).ifPresent(file -> command.add("@" + file));
@@ -57,21 +55,5 @@ public final class LaunchCommand {
         }
         command.addAll(Arguments.split(profile.serverArguments()));
         return command;
-    }
-
-    public static boolean isWindows() {
-        return System.getProperty("os.name").startsWith("Windows");
-    }
-
-    /**
-     * The Java running this application, or the one on the PATH when the runtime has no launcher.
-     */
-    public static String defaultJava() {
-        return Stream.of("java", "java.exe")
-                .map(executable -> Path.of(System.getProperty("java.home"), "bin", executable))
-                .filter(Files::isRegularFile)
-                .findFirst()
-                .map(Path::toString)
-                .orElse("java");
     }
 }

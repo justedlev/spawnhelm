@@ -49,35 +49,38 @@ class ConsoleLineTest {
      */
     @ParameterizedTest
     @CsvSource(
-            delimiter = '|', ignoreLeadingAndTrailingWhitespace = false, value = {
-            // Vanilla, Fabric, Quilt, and early Forge
-            "[12:00:00] [Server thread/|INFO|]: |Hi: [a] b",
-            "[12:00:00] [User Authenticator #1/|WARN|]: |Hi",
-            "[12:00:00] [Server thread/|INFO|] [FML]: |Hi",
-            // Paper, Folia, and Purpur
-            "[12:00:00 |INFO|]: |Hi",
-            "[12:00:00 |ERROR|]: |[Plugin] Hi",
-            // Forge and NeoForge: in the console, without a marker, and in the log files
-            "[12:00:00] [main/|INFO|] [cp.mo.mo.Launcher/MODLAUNCHER]: |Hi",
-            "[12:00:00.123] [main/|INFO|] [Launcher/MODLAUNCHER]: |Hi",
-            "[12:00:00] [Server thread/|DEBUG|] [minecraft/DedicatedServer]: |Hi",
-            "[12:00:00] [main/|FATAL|] [ne.mi.Main/]: |Hi",
-            "[25Dec2026 12:00:00.123] [main/|TRACE|] [net.minecraft.Main/]: |Hi",
-            // Fabric and Quilt while they start
-            "[12:00:00] [|INFO|] [FabricLoader/GameProvider]: |Hi",
-            // Log4j itself, for example when Paper starts
-            "2026-12-25T12:00:00.123456789Z ServerMain |WARN|' '|Hi",
-            "2026-12-25 12:00:00,123 Server thread |ERROR|' '|Hi",
-            // Minecraft 1.6 and earlier, also in CraftBukkit and with Forge
-            "2013-10-01 12:00:00 [|INFO|] |Hi",
-            "12:00:00 [|SEVERE|] |Hi",
-            "2013-10-01 12:00:00 [|FINER|] |[ForgeModLoader] Hi"}
+            delimiter = '|',
+            ignoreLeadingAndTrailingWhitespace = false,
+            value = {
+                    // Vanilla, Fabric, Quilt, and early Forge
+                    "[12:00:00] [Server thread/|INFO|]: |Hi: [a] b",
+                    "[12:00:00] [User Authenticator #1/|WARN|]: |Hi",
+                    "[12:00:00] [Server thread/|INFO|] [FML]: |Hi",
+                    // Paper, Folia, and Purpur
+                    "[12:00:00 |INFO|]: |Hi",
+                    "[12:00:00 |ERROR|]: |[Plugin] Hi",
+                    // Forge and NeoForge: in the console, without a marker, and in the log files
+                    "[12:00:00] [main/|INFO|] [cp.mo.mo.Launcher/MODLAUNCHER]: |Hi",
+                    "[12:00:00.123] [main/|INFO|] [Launcher/MODLAUNCHER]: |Hi",
+                    "[12:00:00] [Server thread/|DEBUG|] [minecraft/DedicatedServer]: |Hi",
+                    "[12:00:00] [main/|FATAL|] [ne.mi.Main/]: |Hi",
+                    "[25Dec2026 12:00:00.123] [main/|TRACE|] [net.minecraft.Main/]: |Hi",
+                    // Fabric and Quilt while they start
+                    "[12:00:00] [|INFO|] [FabricLoader/GameProvider]: |Hi",
+                    // Log4j itself, for example when Paper starts
+                    "2026-12-25T12:00:00.123456789Z ServerMain |WARN|' '|Hi",
+                    "2026-12-25 12:00:00,123 Server thread |ERROR|' '|Hi",
+                    // Minecraft 1.6 and earlier, also in CraftBukkit and with Forge
+                    "2013-10-01 12:00:00 [|INFO|] |Hi",
+                    "12:00:00 [|SEVERE|] |Hi",
+                    "2013-10-01 12:00:00 [|FINER|] |[ForgeModLoader] Hi"}
     )
     void separatesParts(String before, String level, String after, String message) {
         String text = before + level + after + message;
         ConsoleLine line = ConsoleLine.after(null, text);
         assertEquals(
-                List.of(before, level, after, message), List.of(
+                List.of(before, level, after, message),
+                List.of(
                         text.substring(0, line.header().levelStart()),
                         text.substring(line.header().levelStart(), line.header().levelEnd()),
                         text.substring(line.header().levelEnd(), line.header().end()),
@@ -178,10 +181,14 @@ class ConsoleLineTest {
         ).stream().filter(ConsoleLine::isProblem).map(ConsoleLine::text).toList();
         assertEquals(
                 List.of(
-                        "[12:00:01] [main/ERROR]: Broken", "Something without a level",
-                        "\tat com.example.Main.main(Main.java:1)", "\t... 3 more", "[12:00:03 WARN]: Careful",
+                        "[12:00:01] [main/ERROR]: Broken",
+                        "Something without a level",
+                        "\tat com.example.Main.main(Main.java:1)",
+                        "\t... 3 more",
+                        "[12:00:03 WARN]: Careful",
                         "  because of this"
-                ), problems
+                ),
+                problems
         );
     }
 

@@ -31,7 +31,7 @@ class ServerPortsTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        manager = new ServerManager(AppStorage.inHome(directory.resolve("home")), Configuration.defaults());
+        manager = new ServerManager(AppStorage.inHome(directory.resolve("home")), Configuration.defaults().servers());
     }
 
     @AfterEach

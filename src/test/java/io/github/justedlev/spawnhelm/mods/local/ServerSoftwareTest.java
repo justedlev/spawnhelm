@@ -25,9 +25,12 @@ class ServerSoftwareTest {
     @CsvSource({"paper, Paper, true", "folia, Folia, false", "purpur, Purpur, true", "another, '', true"})
     void tellsServersBasedOnPaperApart(String file, String type, boolean savesOnRequest) throws Exception {
         ServerSoftware software = detect(Map.of(
-                "META-INF/MANIFEST.MF", manifest("io.papermc.paperclip.Main"),
-                "META-INF/versions.list", "c64fb7db\t1.21.8\t1.21.8/" + file + "-1.21.8.jar",
-                "version.json", "{\"id\": \"1.21.8\"}"
+                "META-INF/MANIFEST.MF",
+                manifest("io.papermc.paperclip.Main"),
+                "META-INF/versions.list",
+                "c64fb7db\t1.21.8\t1.21.8/" + file + "-1.21.8.jar",
+                "version.json",
+                "{\"id\": \"1.21.8\"}"
         ));
         assertEquals(new ServerSoftware(type, "1.21.8"), software);
         assertEquals(savesOnRequest, software.savesOnRequest());
@@ -36,9 +39,12 @@ class ServerSoftwareTest {
     @Test
     void knowsOnlyVersionOfOldPaper() throws Exception {
         assertEquals(
-                new ServerSoftware("", "1.16.5"), detect(Map.of(
-                        "META-INF/MANIFEST.MF", manifest("io.papermc.paperclip.Paperclip"),
-                        "patch.properties", "#Comment\npatch=paperMC.patch\nversion=1.16.5\n"
+                new ServerSoftware("", "1.16.5"),
+                detect(Map.of(
+                        "META-INF/MANIFEST.MF",
+                        manifest("io.papermc.paperclip.Paperclip"),
+                        "patch.properties",
+                        "#Comment\npatch=paperMC.patch\nversion=1.16.5\n"
                 ))
         );
     }
@@ -46,10 +52,14 @@ class ServerSoftwareTest {
     @Test
     void detectsOfficialServerAndLoaders() throws Exception {
         assertEquals(
-                new ServerSoftware("Vanilla", "1.21.8"), detect(Map.of(
-                        "META-INF/MANIFEST.MF", manifest("net.minecraft.bundler.Main"),
-                        "META-INF/versions.list", "2bee159e\t1.21.8\t1.21.8/server-1.21.8.jar",
-                        "version.json", "{\"id\": \"1.21.8\"}"
+                new ServerSoftware("Vanilla", "1.21.8"),
+                detect(Map.of(
+                        "META-INF/MANIFEST.MF",
+                        manifest("net.minecraft.bundler.Main"),
+                        "META-INF/versions.list",
+                        "2bee159e\t1.21.8\t1.21.8/server-1.21.8.jar",
+                        "version.json",
+                        "{\"id\": \"1.21.8\"}"
                 ))
         );
         assertEquals(
@@ -58,7 +68,8 @@ class ServerSoftwareTest {
         );
         write(directory.resolve("quilt/server.jar"), jar(Map.of("version.json", "{\"id\": \"1.20.1\"}")));
         Path quilt = write(
-                directory.resolve("quilt/quilt-server-launch.jar"), jar(Map.of(
+                directory.resolve("quilt/quilt-server-launch.jar"),
+                jar(Map.of(
                         "META-INF/MANIFEST.MF",
                         manifest("org.quiltmc.loader.impl.launch.server.QuiltServerLauncher")
                 ))

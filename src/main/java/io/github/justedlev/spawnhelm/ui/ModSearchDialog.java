@@ -85,7 +85,8 @@ final class ModSearchDialog extends Dialog<List<ModProject>> {
         query.setMaxWidth(Double.MAX_VALUE);
         // Enter searches here. Without the filter, it would also press the default button of the dialog.
         query.addEventFilter(
-                KeyEvent.KEY_PRESSED, event -> {
+                KeyEvent.KEY_PRESSED,
+                event -> {
                     if (event.getCode() == KeyCode.ENTER) {
                         search();
                         event.consume();
@@ -126,14 +127,16 @@ final class ModSearchDialog extends Dialog<List<ModProject>> {
         String text = query.getText();
         Future<?>[] started = new Future<?>[1];
         started[0] = context.background().run(
-                () -> context.mods().catalog().search(overview.target(), text), found -> {
+                () -> context.mods().catalog().search(overview.target(), text),
+                found -> {
                     // An earlier search may end later.
                     if (work == started[0]) {
                         results.getItems().setAll(found);
                         results.scrollTo(0);
                         status.setText(found.isEmpty() ? texts.get("catalog.search.none") : "");
                     }
-                }, error -> {
+                },
+                error -> {
                     if (work == started[0]) {
                         status.setText(texts.describe(error));
                     }

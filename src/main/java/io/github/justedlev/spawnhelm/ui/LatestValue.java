@@ -1,6 +1,9 @@
 package io.github.justedlev.spawnhelm.ui;
 
+import io.github.justedlev.spawnhelm.server.LogScope;
 import io.github.justedlev.spawnhelm.server.Server;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import java.time.Duration;
@@ -12,6 +15,7 @@ import java.util.concurrent.Future;
  * All methods belong to the interface thread.
  */
 @Slf4j
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class LatestValue<T> {
 
     /**
@@ -30,6 +34,9 @@ final class LatestValue<T> {
     }
 
     private final Background background;
+    /**
+     * The time between the end of one reading and the beginning of the next.
+     */
     private final Duration pause;
     private final Reader<T> reader;
     /**
@@ -46,15 +53,6 @@ final class LatestValue<T> {
     private Reading reading;
     private boolean outdated = true;
     private long readAt;
-
-    /**
-     * @param pause the time between the end of one reading and the beginning of the next
-     */
-    LatestValue(Background background, Duration pause, Reader<T> reader) {
-        this.background = background;
-        this.pause = pause;
-        this.reader = reader;
-    }
 
     /**
      * Reads the value if it is time for it. Call this regularly.
@@ -94,9 +92,13 @@ final class LatestValue<T> {
         Server target = server;
         reading = started;
         started.task = background.run(
-                () -> reader.read(target), result -> finish(started, result), error -> {
+                () -> reader.read(target),
+                result -> finish(started, result),
+                error -> {
                     if (reading == started) {
-                        LOG.error("The value of the server was not read", error);
+                        try (var _ = LogScope.of(target.profile())) {
+                            LOG.error("The value of the server was not read", error);
+                        }
                     }
                     finish(started, null);
                 }

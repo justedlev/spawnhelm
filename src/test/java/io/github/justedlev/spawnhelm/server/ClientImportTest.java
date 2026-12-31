@@ -50,6 +50,8 @@ class ClientImportTest {
     private Path client;
     private Path target;
     private ServerManager manager;
+    private static final ServerSource.Build BUILD = new ServerSource.Build("0.16.9", true, true, null);
+
     private final Source source = new Source();
 
     /**
@@ -62,6 +64,10 @@ class ClientImportTest {
         }
 
         private int downloads;
+        /**
+         * Name of the file that starts the server. Null for the downloaded one.
+         */
+        private String serverFile;
         private Action action = () -> {
         };
 
@@ -71,9 +77,10 @@ class ClientImportTest {
         }
 
         @Override
-        public Download download(Version version, Path directory, Progress progress)
+        public Download download(Version version, Build build, Path directory, Progress progress)
                 throws IOException, InterruptedException {
             downloads++;
+            assertEquals(BUILD, build);
             progress.accept(0.5);
             Path jar = FakeServer.createJar(directory);
             action.run();
@@ -81,7 +88,7 @@ class ClientImportTest {
                 throw new InterruptedException();
             }
             progress.installing();
-            return new Download(jar, 21);
+            return new Download(serverFile == null ? jar : jar.resolveSibling(serverFile), 21);
         }
     }
 
@@ -126,7 +133,7 @@ class ClientImportTest {
     void setUp() throws Exception {
         client = temporary.resolve("client");
         target = temporary.resolve("servers/Survival");
-        manager = new ServerManager(AppStorage.inHome(temporary.resolve("home")), Configuration.defaults());
+        manager = new ServerManager(AppStorage.inHome(temporary.resolve("home")), Configuration.defaults().servers());
         TestMods.fabricLog(client, "1.21.4");
         Files.writeString(client.resolve("options.txt"), "");
         TestMods.fabric(client.resolve("mods"), "both", BOTH);
@@ -144,7 +151,7 @@ class ClientImportTest {
     }
 
     private ClientImport work(String version, ClientWorld world) throws Exception {
-        return new ClientImport(client, source, new ServerSource.Version(version, true, null), mods(), world);
+        return new ClientImport(client, source, new ServerSource.Version(version, true, null), BUILD, mods(), world);
     }
 
     private ClientImport.Result create(String version, Steps steps) throws Exception {
@@ -164,10 +171,7 @@ class ClientImportTest {
     }
 
     private String refusal(ClientImport work) {
-        return assertThrows(
-                UserException.class,
-                () -> work.create(manager, "Survival", target, new Steps())
-        ).key();
+        return assertThrows(UserException.class, () -> work.create(manager, "Survival", target, new Steps())).key();
     }
 
     @Test
@@ -183,9 +187,18 @@ class ClientImportTest {
         assertEquals(21, result.javaVersion());
         assertEquals(
                 Map.of(
-                        "level-name", "world", "level-seed", "-42", "gamemode", "creative", "difficulty", "hard",
-                        "hardcore", "false"
-                ), properties()
+                        "level-name",
+                        "world",
+                        "level-seed",
+                        "-42",
+                        "gamemode",
+                        "creative",
+                        "difficulty",
+                        "hard",
+                        "hardcore",
+                        "false"
+                ),
+                properties()
         );
         assertEquals("blocks", Files.readString(target.resolve("world/region/r.0.0.mca")));
         assertFalse(Files.exists(target.resolve("world/session.lock")));
@@ -195,6 +208,16 @@ class ClientImportTest {
         assertFalse(Files.exists(target.resolve("eula.txt")));
         assertEquals(ServerState.STOPPED, result.server().process().state());
         assertEquals(before, TestWorlds.state(client));
+    }
+
+    @Test
+    void takesOverMemoryOfForge() throws Exception {
+        source.serverFile = "run.sh";
+        source.action = () -> Files.writeString(target.resolve("user_jvm_args.txt"), "-Xms3G -Xmx4G");
+        ServerProfile profile = create("1.21.4", new Steps()).server().profile();
+        assertEquals("run.sh", profile.jarName());
+        assertEquals(3072, profile.minRamMb());
+        assertEquals(4096, profile.maxRamMb());
     }
 
     @Test
@@ -240,7 +263,9 @@ class ClientImportTest {
         ClientImport work = work("1.21.4", world());
         try (
                 FileChannel channel = FileChannel.open(
-                        client.resolve("saves/World/session.lock"), StandardOpenOption.WRITE);
+                        client.resolve("saves/World/session.lock"),
+                        StandardOpenOption.WRITE
+                );
                 FileLock lock = channel.lock()
         ) {
             assertEquals("error.world.open", refusal(work));
@@ -254,7 +279,9 @@ class ClientImportTest {
     void refusesWorldThatWasOpenedDuringDownload() throws Exception {
         try (
                 FileChannel channel = FileChannel.open(
-                        client.resolve("saves/World/session.lock"), StandardOpenOption.WRITE)
+                        client.resolve("saves/World/session.lock"),
+                        StandardOpenOption.WRITE
+                )
         ) {
             source.action = channel::lock;
             assertEquals("error.world.open", refusal(work("1.21.4", world())));
@@ -274,8 +301,7 @@ class ClientImportTest {
                 Files.writeString(client.resolve("saves/World/region/r.0.0.mca"), "more blocks");
             }
         };
-        UserException error = assertThrows(
-                UserException.class, () -> work.create(manager, "Survival", target, steps));
+        UserException error = assertThrows(UserException.class, () -> work.create(manager, "Survival", target, steps));
         assertEquals("error.world.changed", error.key());
         assertNothingCreated();
     }

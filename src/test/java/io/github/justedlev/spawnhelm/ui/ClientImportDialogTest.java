@@ -4,13 +4,16 @@ import io.github.justedlev.spawnhelm.Configuration;
 import io.github.justedlev.spawnhelm.download.FakeInstaller;
 import io.github.justedlev.spawnhelm.download.FakeInstaller.Behavior;
 import io.github.justedlev.spawnhelm.download.FakeService;
+import io.github.justedlev.spawnhelm.download.ServerSource.Build;
 import io.github.justedlev.spawnhelm.download.ServerSource.Version;
+import io.github.justedlev.spawnhelm.download.DownloadSettings;
 import io.github.justedlev.spawnhelm.download.VersionCatalog;
 import io.github.justedlev.spawnhelm.files.AppStorage;
 import io.github.justedlev.spawnhelm.files.PropertiesFile;
 import io.github.justedlev.spawnhelm.model.Theme;
 import io.github.justedlev.spawnhelm.mods.local.TestMods;
 import io.github.justedlev.spawnhelm.server.ServerManager;
+import io.github.justedlev.spawnhelm.server.Workers;
 import io.github.justedlev.spawnhelm.worlds.TestWorlds;
 import io.github.palexdev.materialfx.controls.MFXTextField;
 import io.github.palexdev.materialfx.controls.MFXToggleButton;
@@ -39,6 +42,7 @@ import java.time.Duration;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -65,17 +69,19 @@ class ClientImportDialogTest {
     @BeforeEach
     void setUp() throws Exception {
         client = Files.createDirectory(temporary.resolve("My client"));
-        manager = new ServerManager(AppStorage.inHome(temporary.resolve("home")), Configuration.defaults());
+        manager = new ServerManager(AppStorage.inHome(temporary.resolve("home")), Configuration.defaults().servers());
         service = new FakeService();
         service.serve(
-                "/manifest", "{'versions':[{'id':'1.21.4','type':'release','url':'B/minecraft'},"
+                "/manifest",
+                "{'versions':[{'id':'1.21.4','type':'release','url':'B/minecraft'},"
                         + "{'id':'24w45a','type':'snapshot','url':'B/minecraft'},"
                         + "{'id':'1.21.1','type':'release','url':'B/minecraft'},"
                         + "{'id':'1.20.1','type':'release','url':'B/minecraft'}]}"
         );
         byte[] server = "minecraft content".getBytes(StandardCharsets.UTF_8);
         service.serve(
-                "/minecraft", "{'javaVersion':{'majorVersion':21},'downloads':{'server':{'url':'B/server.jar','sha1':'"
+                "/minecraft",
+                "{'javaVersion':{'majorVersion':21},'downloads':{'server':{'url':'B/server.jar','sha1':'"
                         + hash("SHA-1", server) + "'}}}"
         );
         service.serve("/server.jar", server);
@@ -88,14 +94,31 @@ class ClientImportDialogTest {
     private void serveQuilt(Behavior behavior) throws Exception {
         byte[] installer = FakeInstaller.jar(behavior, FakeInstaller.QUILT);
         service.serve(
-                "/v3/versions/game", "[{'version':'1.21.4','stable':true},{'version':'1.21.1','stable':true},"
+                "/v3/versions/game",
+                "[{'version':'1.21.4','stable':true},{'version':'1.21.1','stable':true},"
                         + "{'version':'1.20.1','stable':true}]"
         );
         service.serve(
-                "/v3/versions/installer", "[{'version':'0.15.1','url':'B/quilt.jar','hashes':{'sha256':'"
+                "/v3/versions/installer",
+                "[{'version':'0.15.1','url':'B/quilt.jar','hashes':{'sha256':'"
                         + hash("SHA-256", installer) + "'}}]"
         );
         service.serve("/quilt.jar", installer);
+        // The newest one first.
+        service.serve(
+                "/v3/versions/loader",
+                "[{'version':'0.31.0'},{'version':'0.30.2'},{'version':'0.30.0-beta.1'},{'version':'0.29.0'}]"
+        );
+        for (String minecraft : List.of("1.21.4", "1.21.1", "1.20.1")) {
+            service.serve(
+                    "/v3/versions/loader/" + minecraft,
+                    "[{'loader':{'version':'0.29.0'}},{'loader':{'version':'0.30.0-beta.1'}},"
+                            + "{'loader':{'version':'0.30.2'}},{'loader':{'version':'0.31.0'}}]"
+            );
+            for (String loader : List.of("0.31.0", "0.30.2", "0.30.0-beta.1", "0.29.0")) {
+                service.serve("/v3/versions/loader/" + minecraft + "/" + loader, "{}");
+            }
+        }
     }
 
     @AfterEach
@@ -110,36 +133,71 @@ class ClientImportDialogTest {
     }
 
     private void writeQuiltLog(String minecraft) throws Exception {
+        writeQuiltLog(minecraft, "0.30.2");
+    }
+
+    private void writeQuiltLog(String minecraft, String loader) throws Exception {
         TestMods.write(
                 client.resolve("logs/latest.log"),
-                "[12:00:00] [main/INFO]: Loading Minecraft " + minecraft + " with Quilt Loader 0.30.2\n"
+                "[12:00:00] [main/INFO]: Loading Minecraft " + minecraft + " with Quilt Loader " + loader + "\n"
         );
     }
 
     private void open(Texts texts) throws Exception {
         Configuration defaults = Configuration.defaults();
-        Configuration configuration = new Configuration(
-                service.uri().resolve("manifest"), service.uri(),
-                service.uri(), service.uri(), service.uri(), service.uri(), service.uri().resolve("promotions"),
-                service.uri(), service.uri(), service.uri(), Duration.ofSeconds(30), defaults.releaseCheckTimeout(),
-                defaults.saveTimeout(), defaults.backupRetryDelay(), defaults.automaticRestarts(),
-                defaults.stableUptime(), defaults.consoleLines(), defaults.usageInterval(), defaults.folderTimeout(),
-                defaults.logFileSize(), defaults.logFiles(), defaults.logLevel()
+        DownloadSettings downloads = new DownloadSettings(
+                service.uri().resolve("manifest"),
+                service.uri(),
+                service.uri(),
+                service.uri(),
+                service.uri(),
+                service.uri(),
+                service.uri().resolve("promotions"),
+                service.uri(),
+                service.uri(),
+                service.uri(),
+                Duration.ofSeconds(30),
+                defaults.downloads().releaseCheckTimeout()
         );
         TestWindow.onInterface(() -> {
             Themes themes = new Themes(
-                    Theme.DARK, new SimpleObjectProperty<>(ColorScheme.DARK), theme -> {
-            }
+                    Theme.DARK,
+                    new SimpleObjectProperty<>(ColorScheme.DARK),
+                    theme -> {
+                    }
             );
             dialog = new ClientImportDialog(new UiContext(
-                    configuration, manager, temporary.resolve("servers"), new VersionCatalog(configuration), null,
-                    new Background(), texts, new Dialogs(null, texts, themes), address -> {
-            }, language -> {
-            }, Map.of(), shortcuts -> {
-            }, true, wrap -> {
-            }, true, show -> {
-            }, true, show -> {
-            }, themes, null
+                    downloads,
+                    defaults.servers(),
+                    defaults.folderTimeout(),
+                    manager,
+                    null,
+                    temporary.resolve("servers"),
+                    new VersionCatalog(downloads),
+                    null,
+                    new Background(new Workers()),
+                    texts,
+                    new Dialogs(null, texts, themes),
+                    address -> {
+                    },
+                    language -> {
+                    },
+                    Map.of(),
+                    shortcuts -> {
+                    },
+                    true,
+                    wrap -> {
+                    },
+                    true,
+                    show -> {
+                    },
+                    true,
+                    show -> {
+                    },
+                    themes,
+                    null,
+                    null,
+                    false
             ));
             dialog.show();
             dialog.useClient(client);
@@ -168,14 +226,21 @@ class ClientImportDialogTest {
 
     private void awaitVersion(String id) throws Exception {
         TestWindow.awaitTrue(
-                "The version is not " + id, () -> find("clientVersion", ComboBox.class).getValue()
+                "The version is not " + id,
+                () -> find("clientVersion", ComboBox.class).getValue()
                         instanceof Version version && version.id().equals(id)
+        );
+        TestWindow.awaitTrue(
+                "The builds were not loaded",
+                () -> !build().isVisible() || build().getValue() != null
         );
     }
 
     private void awaitStatus(String text) throws Exception {
         TestWindow.awaitTrue(
-                "The status is not " + text, () -> find("transferStatus", Label.class).getText().equals(text));
+                "The status is not " + text,
+                () -> find("transferStatus", Label.class).getText().equals(text)
+        );
     }
 
     private List<String> versions() throws Exception {
@@ -296,7 +361,8 @@ class ClientImportDialogTest {
                 List.of(
                         texts.get("mods.missing", "nowhere (both mod)"),
                         texts.get("mods.warning.version.different", "1.21.1", "1.21.4")
-                ), notices()
+                ),
+                notices()
         );
         TestWindow.onInterface(() -> {
             find("clientMods", MFXToggleButton.class).setSelected(false);
@@ -305,6 +371,7 @@ class ClientImportDialogTest {
         assertEquals(List.of(), notices());
         // The only version that the imitation of the installer knows.
         select("clientVersion", 1);
+        awaitVersion("1.21.1");
         press(ButtonBar.ButtonData.OK_DONE);
         assertFalse(Files.exists(created().resolve("mods")));
         assertNull(dialog.getResult().undecided());
@@ -426,5 +493,139 @@ class ClientImportDialogTest {
         assertNull(dialog.getResult());
         assertEquals(List.of(), manager.servers());
         assertFalse(Files.exists(temporary.resolve("servers")));
+    }
+
+    @SuppressWarnings("unchecked")
+    private ComboBox<Build> build() {
+        return (ComboBox<Build>) dialog.getDialogPane().lookup("#build");
+    }
+
+    private String chosenBuild() throws Exception {
+        return TestWindow.onInterface(() -> build().getValue() == null ? null : build().getValue().id());
+    }
+
+    private List<String> builds() throws Exception {
+        return TestWindow.onInterface(() -> build().getItems().stream()
+                .map(item -> build().getConverter().toString(item))
+                .toList());
+    }
+
+    private void openWithLoader(Texts texts, String loader) throws Exception {
+        writeQuiltLog("1.21.1", loader);
+        TestMods.fabric(client.resolve("mods"), "both", BOTH);
+        serveQuilt(Behavior.SUCCEED);
+        open(texts);
+        awaitVersion("1.21.1");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "ru"})
+    void installsLoaderOfTheClient(String language) throws Exception {
+        Texts texts = new Texts(language);
+        openWithLoader(texts, "0.29.0");
+        assertEquals(ServerType.QUILT, type());
+        assertEquals("0.29.0", chosenBuild());
+        assertEquals(List.of(texts.get("create.build.recommended", "0.31.0"), "0.30.2", "0.29.0"), builds());
+        press(ButtonBar.ButtonData.OK_DONE);
+        assertTrue(Files.exists(created().resolve("libraries/org/quiltmc/quilt-loader/0.29.0")));
+    }
+
+    /**
+     * The mods may need it, so it is suggested even if other beta versions are hidden.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "ru"})
+    void marksUnstableLoaderOfTheClient(String language) throws Exception {
+        Texts texts = new Texts(language);
+        openWithLoader(texts, "0.30.0-beta.1");
+        assertEquals("0.30.0-beta.1", chosenBuild());
+        assertTrue(builds().contains(texts.get("client.unstable", "0.30.0-beta.1")));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0.1.0", "../../etc", ""})
+    void recommendsLoaderIfTheOneOfTheClientIsNotOffered(String loader) throws Exception {
+        openWithLoader(new Texts("en"), loader);
+        assertEquals("0.31.0", chosenBuild());
+        assertEquals(List.of("0.31.0 (recommended)", "0.30.2", "0.29.0"), builds());
+        TestWindow.onInterface(() -> {
+            find("clientUnstableBuilds", MFXToggleButton.class).setSelected(true);
+            return null;
+        });
+        assertEquals("0.31.0", chosenBuild());
+        assertEquals(4, builds().size());
+    }
+
+    /**
+     * The version of Fabric says nothing about Quilt.
+     */
+    @Test
+    void ignoresVersionOfAnotherLoader() throws Exception {
+        TestMods.write(
+                client.resolve("logs/latest.log"),
+                "[12:00:00] [main/INFO]: Loading Minecraft 1.21.1 with Fabric Loader 0.29.0\n"
+        );
+        TestMods.fabric(client.resolve("mods"), "both", BOTH);
+        serveQuilt(Behavior.SUCCEED);
+        service.fail("/v2/versions/game", 500);
+        open(new Texts("en"));
+        TestWindow.awaitTrue("The error is not shown", this::isPossibleWithoutVersion);
+        select("clientType", 2);
+        awaitVersion("1.21.1");
+        assertEquals("0.31.0", chosenBuild());
+        select("clientType", 0);
+        awaitVersion("1.21.1");
+        assertFalse(TestWindow.onInterface(() -> build().isVisible()));
+        assertNull(chosenBuild());
+        assertTrue(isPossible());
+    }
+
+    @Test
+    void ignoresLateBuildsOfEarlierVersion() throws Exception {
+        writeQuiltLog("1.21.1");
+        TestMods.fabric(client.resolve("mods"), "both", BOTH);
+        serveQuilt(Behavior.SUCCEED);
+        service.serve("/v3/versions/loader/1.21.4", "[{'loader':{'version':'0.29.0'}}]");
+        CountDownLatch late = service.delay("/v3/versions/loader/1.21.1");
+        open(new Texts("en"));
+        TestWindow.awaitTrue("Nothing was requested", () -> service.requests().contains("/v3/versions/loader/1.21.1"));
+        assertFalse(isPossible());
+        select("clientVersion", 0);
+        awaitVersion("1.21.4");
+        assertEquals(List.of("0.29.0 (recommended)"), builds());
+        late.countDown();
+        Thread.sleep(500);
+        assertEquals(List.of("0.29.0 (recommended)"), builds());
+        assertTrue(isPossible());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "ru"})
+    void repeatsFailedListOfBuilds(String language) throws Exception {
+        Texts texts = new Texts(language);
+        writeQuiltLog("1.21.1");
+        TestMods.fabric(client.resolve("mods"), "both", BOTH);
+        serveQuilt(Behavior.SUCCEED);
+        service.serve("/v3/versions/loader/1.21.1", "[]");
+        open(texts);
+        awaitStatus(texts.get("error.download.no-build", "1.21.1"));
+        assertNull(chosenBuild());
+        assertTrue(isPossible());
+        serveQuilt(Behavior.SUCCEED);
+        press(ButtonBar.ButtonData.OK_DONE);
+        awaitVersion("1.21.1");
+        awaitStatus("");
+        assertEquals("0.30.2", chosenBuild());
+        assertEquals(List.of(), manager.servers());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "ru"})
+    @SuppressWarnings("unchecked")
+    void showsIconsOfTypes(String language) throws Exception {
+        Texts texts = new Texts(language);
+        open(texts);
+        ComboBox<ServerType> types = TestWindow.onInterface(() -> find("clientType", ComboBox.class));
+        TypeLists.assertIcons(types, texts);
     }
 }

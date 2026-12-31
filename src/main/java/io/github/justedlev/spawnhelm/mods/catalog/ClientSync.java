@@ -5,6 +5,7 @@ import io.github.justedlev.spawnhelm.mods.catalog.InstallPlan.Notice;
 import io.github.justedlev.spawnhelm.mods.catalog.ModSide.ClientNeed;
 import io.github.justedlev.spawnhelm.mods.catalog.ModVersion.Dependency;
 import io.github.justedlev.spawnhelm.mods.local.ClientFolder;
+import io.github.justedlev.spawnhelm.server.LogScope;
 import io.github.justedlev.spawnhelm.server.Server;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
@@ -85,13 +86,7 @@ public final class ClientSync {
      * @param folder     the {@code mods} folder of the client
      * @param serverOnly the names of the mods that are left out because players do not need them
      */
-    public record Plan(
-            Path folder,
-            ModTarget target,
-            List<Item> items,
-            List<String> serverOnly,
-            List<Notice> notices
-    ) {
+    public record Plan(Path folder, ModTarget target, List<Item> items, List<String> serverOnly, List<Notice> notices) {
     }
 
     /**
@@ -165,10 +160,7 @@ public final class ClientSync {
     /**
      * Adds mods that are needed only in the game, so the server does not have them.
      */
-    private void addDependencies(
-            Map<String, Draft> drafts, Set<String> settled, ModTarget target,
-            ModLookup lookup
-    )
+    private void addDependencies(Map<String, Draft> drafts, Set<String> settled, ModTarget target, ModLookup lookup)
             throws IOException, InterruptedException, UserException {
         Deque<Draft> open = new ArrayDeque<>(drafts.values());
         while (!open.isEmpty()) {
@@ -238,13 +230,21 @@ public final class ClientSync {
                 .toList();
         State state = present ? State.PRESENT : replaced.isEmpty() ? State.NEW : State.CONFLICT;
         return new Item(
-                key, draft.title, draft.source, draft.version, draft.need, state, replaced,
+                key,
+                draft.title,
+                draft.source,
+                draft.version,
+                draft.need,
+                state,
+                replaced,
                 Set.copyOf(draft.requires)
         );
     }
 
     private static void addWarnings(
-            List<Item> items, List<InstalledMod> clientMods, ModTarget target,
+            List<Item> items,
+            List<InstalledMod> clientMods,
+            ModTarget target,
             ModLookup lookup
     ) {
         Set<InstalledMod> replaced = items.stream()
@@ -300,8 +300,9 @@ public final class ClientSync {
             }
             new ModFolder(plan.folder()).change(List.copyOf(removals), additions, kept);
         }
-        LOG.info(server.profile().logName() + ": mods copied to a client: " + additions.size() + ", replaced there: "
-                + removals.size());
+        try (var _ = LogScope.of(server.profile())) {
+            LOG.info("mods copied to a client: {}, replaced there: {}", additions.size(), removals.size());
+        }
         return Optional.of(kept).filter(folder -> !removals.isEmpty());
     }
 

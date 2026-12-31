@@ -47,9 +47,10 @@ public record ServerSoftware(String type, String minecraftVersion) {
             }
             // Before Minecraft 1.18, nothing in the files of Paper and Purpur tells them apart.
             return new ServerSoftware(
-                    "", knownVersion.isEmpty()
-                    ? ServerSetup.load(text(jar, "patch.properties").getBytes(StandardCharsets.ISO_8859_1))
-                    .getProperty("version", "").trim() : knownVersion
+                    "",
+                    knownVersion.isEmpty()
+                            ? ServerSetup.load(text(jar, "patch.properties").getBytes(StandardCharsets.ISO_8859_1))
+                            .getProperty("version", "").trim() : knownVersion
             );
         } catch (IOException | IllegalArgumentException e) {
             return new ServerSoftware("", knownVersion);

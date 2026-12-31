@@ -35,6 +35,8 @@ options=(
     --main-jar "spawnhelm-$version.jar"
     --main-class io.github.justedlev.spawnhelm.SpawnhelmLauncher
     --java-options --enable-native-access=ALL-UNNAMED
+    # Tells Spawnhelm which file of a release it can install as an update.
+    --java-options "-Dspawnhelm.package=$type"
     --add-modules "$modules"
     --jlink-options "--strip-java-debug-attributes --no-man-pages --no-header-files"
 )
@@ -55,10 +57,20 @@ if [ "$type" = zip ] || [ "$type" = tar.gz ]; then
         --java-options '-Djna.tmpdir=$ROOTDIR/cache'
     )
 elif [ "$type" = exe ]; then
+    # jpackage uses the files in this folder instead of its own templates, if they have the right names.
+    resources=target/installer-resources
+    "$JAVA_HOME/bin/jimage" extract --dir "$resources/jdk" --include "**/main.wxs" "$JAVA_HOME/lib/modules"
+    find "$resources/jdk" -name main.wxs -exec packaging/keep-data.sh {} "$resources/main.wxs" \;
+    test -s "$resources/main.wxs"
+    # The usual place for applications of one user. The data is in AppData/Local/Spawnhelm.
+    # Without --verbose, jpackage does not show why WiX has failed.
     # The upgrade UUID must never change: Windows uses it to replace the previous version.
     options+=(
         --type exe
+        --verbose
         --dest target/installer
+        --resource-dir "$resources"
+        --install-dir Programs/Spawnhelm
         --license-file LICENSE
         --win-per-user-install
         --win-dir-chooser
@@ -90,13 +102,49 @@ fi
 
 "${JAVA_HOME:?Set JAVA_HOME to a JDK 25}/bin/jpackage" "${options[@]}"
 
-mkdir -p target/installer
+# Puts a portable version into an archive.
+# Usage: archive <folder with the application> <folder for the archive> <version>
+archive() {
+    mkdir -p "$2"
+    # An update deletes the files in this list when the version is not used anymore, and nothing else.
+    local app=app
+    [ "$type" = tar.gz ] && app=lib/app
+    : > "$1/Spawnhelm/$app/portable-files.txt"
+    (cd "$1/Spawnhelm" && find . ! -type d | sed 's:^\./::' | sort) > "$1/files.txt"
+    mv "$1/files.txt" "$1/Spawnhelm/$app/portable-files.txt"
+    case "$type" in
+        # The jar program creates zip files, and Git Bash has no zip program.
+        zip) "$JAVA_HOME/bin/jar" --create --no-manifest \
+            --file "$2/Spawnhelm-$3-portable-windows.zip" -C "$1" Spawnhelm ;;
+        # USB drives often have a file system without links, so tar replaces the links in the runtime with copies.
+        # PortableArchive reads this format.
+        tar.gz) tar --format=gnu -czhf "$2/Spawnhelm-$3-portable-linux.tar.gz" --owner=0 --group=0 \
+            -C "$1" Spawnhelm ;;
+    esac
+}
+
 case "$type" in
-    # The jar program creates zip files, and Git Bash has no zip program.
-    zip) "$JAVA_HOME/bin/jar" --create --no-manifest \
-        --file "target/installer/Spawnhelm-$version-portable-windows.zip" -C target/portable Spawnhelm ;;
-    # USB drives often have a file system without links, so tar replaces the links in the runtime with copies.
-    tar.gz) tar -czhf "target/installer/Spawnhelm-$version-portable-linux.tar.gz" --owner=0 --group=0 \
-        -C target/portable Spawnhelm ;;
+    zip | tar.gz) archive target/portable target/installer "$version" ;;
 esac
+
+# Only for the test of an update: the same application as a newer version.
+if [ -n "${UPDATE_TEST_VERSION:-}" ]; then
+    packages=target/update-test
+    case "$type" in
+        zip | tar.gz) packages=target/update-test-portable ;;
+    esac
+    # Spawnhelm reads its own version from its jar file.
+    printf 'Implementation-Version: %s\n' "$UPDATE_TEST_VERSION" > target/update-test.mf
+    "$JAVA_HOME/bin/jar" --update --file "$input/spawnhelm-$version.jar" --manifest target/update-test.mf
+    for i in "${!options[@]}"; do
+        case "${options[i]}" in
+            --app-version) options[i + 1]="$UPDATE_TEST_VERSION" ;;
+            --dest) options[i + 1]="$packages" ;;
+        esac
+    done
+    "$JAVA_HOME/bin/jpackage" "${options[@]}"
+    case "$type" in
+        zip | tar.gz) archive "$packages" target/update-test "$UPDATE_TEST_VERSION" ;;
+    esac
+fi
 ls -l target/installer

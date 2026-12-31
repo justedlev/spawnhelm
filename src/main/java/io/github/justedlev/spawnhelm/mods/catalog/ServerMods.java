@@ -2,6 +2,7 @@ package io.github.justedlev.spawnhelm.mods.catalog;
 
 import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.files.ServerLayout;
+import io.github.justedlev.spawnhelm.server.LogScope;
 import io.github.justedlev.spawnhelm.server.Server;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -62,9 +63,12 @@ public final class ServerMods {
         } catch (IOException | UserException e) {
             // Without a connection, the files can still be shown and removed.
             return new Overview(
-                    target, entries.stream()
-                    .map(entry -> new InstalledMod(entry, null, entry.fileName()))
-                    .toList(), Map.of(), e
+                    target,
+                    entries.stream()
+                            .map(entry -> new InstalledMod(entry, null, entry.fileName()))
+                            .toList(),
+                    Map.of(),
+                    e
             );
         }
     }
@@ -102,7 +106,9 @@ public final class ServerMods {
      * that is only made for another one.
      */
     private Map<String, ModVersion> latest(
-            ModTarget target, Map<String, InstalledMod> known, Set<String> checksums,
+            ModTarget target,
+            Map<String, InstalledMod> known,
+            Set<String> checksums,
             boolean onlyReleases
     )
             throws IOException, InterruptedException, UserException {
@@ -147,7 +153,8 @@ public final class ServerMods {
                         .dependencies(ModVersion.Dependency.Type.REQUIRED).stream()
                         .anyMatch(needed -> mod.isProject(needed.projectId()) || needed.matches(mod.version())
                                 || QuiltLibraries.replaces(
-                                overview.target(), mod.version().projectId(),
+                                overview.target(),
+                                mod.version().projectId(),
                                 needed.projectId()
                         )))
                 .toList();
@@ -177,13 +184,21 @@ public final class ServerMods {
                 return null;
             });
         }
-        for (InstallPlan.Change change : plan.changes()) {
-            String name = change.version().file().name();
-            LOG.info(server.profile().logName() + (change.replaced().isEmpty() ? ": installed the mod " + name
-                    : ": updated a mod to " + name + " from " + change.replaced().stream()
-                    .map(ServerMods::logName)
-                    .collect(Collectors.joining(", "))));
+        try (var _ = LogScope.of(server.profile())) {
+            plan.changes().forEach(ServerMods::log);
         }
+    }
+
+    private static void log(InstallPlan.Change change) {
+        String name = change.version().file().name();
+        if (change.replaced().isEmpty()) {
+            LOG.info("installed the mod {}", name);
+            return;
+        }
+        String replaced = change.replaced().stream()
+                .map(ServerMods::logName)
+                .collect(Collectors.joining(", "));
+        LOG.info("updated a mod to {} from {}", name, replaced);
     }
 
     public void remove(Server server, InstalledMod mod) throws Exception {
@@ -191,7 +206,9 @@ public final class ServerMods {
             folder(server).change(List.of(mod.entry()), List.of(), null);
             return null;
         });
-        LOG.info(server.profile().logName() + ": removed the mod " + logName(mod));
+        try (var _ = LogScope.of(server.profile())) {
+            LOG.info("removed the mod {}", logName(mod));
+        }
     }
 
     /**
@@ -227,7 +244,9 @@ public final class ServerMods {
             // The name from the internet is not used here, so it does not have to be valid yet.
             Path target = next();
             catalog.download(
-                    file, target, count -> {
+                    file,
+                    target,
+                    count -> {
                         received += count;
                         progress.accept(Math.min(1.0, (double) received / Math.max(1, size)));
                     }

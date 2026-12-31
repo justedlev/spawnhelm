@@ -1,5 +1,9 @@
 package io.github.justedlev.spawnhelm;
 
+import io.github.justedlev.spawnhelm.download.DownloadSettings;
+import io.github.justedlev.spawnhelm.files.LogFileName;
+import io.github.justedlev.spawnhelm.files.LogSettings;
+import io.github.justedlev.spawnhelm.server.ServerSettings;
 import lombok.RequiredArgsConstructor;
 
 import java.io.IOException;
@@ -18,7 +22,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Properties;
-import java.util.TreeSet;
 import java.util.function.Function;
 
 /**
@@ -27,43 +30,19 @@ import java.util.function.Function;
  *
  * <p>Rules that protect data or check downloads do not belong here.
  *
- * @param stableUptime after this time without a crash, the automatic restarts are counted from the beginning
- * @param logFileSize  in bytes
- * @param logLevel     the lowest level that is written to the log file
+ * <p>Only the start of the application uses this record. Everything else receives the group or the single values that
+ * it needs. The groups are in the packages that use them.
+ *
+ * @param folderTimeout how long to wait on Linux for the program that opens a folder
  */
 public record Configuration(
-        URI mojang,
-        URI paper,
-        URI purpur,
-        URI fabric,
-        URI quilt,
-        URI forge,
-        URI forgePromotions,
-        URI neoForge,
-        URI modrinth,
-        URI releases,
-        Duration stallTimeout,
-        Duration releaseCheckTimeout,
-        Duration saveTimeout,
-        Duration backupRetryDelay,
-        int automaticRestarts,
-        Duration stableUptime,
-        int consoleLines,
-        Duration usageInterval,
+        DownloadSettings downloads,
+        ServerSettings servers,
         Duration folderTimeout,
-        int logFileSize,
-        int logFiles,
-        LogLevel logLevel
+        LogSettings logging
 ) {
 
     public static final String FILE = "spawnhelm.properties";
-
-    /**
-     * The levels of the log file. Log4j has levels with the same names.
-     */
-    public enum LogLevel {
-        ERROR, WARN, INFO, DEBUG
-    }
 
     /**
      * @param problems why some values of the user are not used, for the log
@@ -86,8 +65,9 @@ public record Configuration(
             return parse(Files.readString(file));
         } catch (IOException e) {
             return new Loaded(
-                    defaults(), List.of(FILE + " cannot be read, so the defaults are used: "
-                    + e.getClass().getSimpleName())
+                    defaults(),
+                    List.of(FILE + " cannot be read, so the defaults are used: "
+                            + e.getClass().getSimpleName())
             );
         }
     }
@@ -125,6 +105,10 @@ public record Configuration(
     private static final class Values {
 
         private static final Properties DEFAULTS = readDefaults();
+        /**
+         * Until version 1.2.1, the number of log files. It cannot be converted to an age or a size.
+         */
+        private static final String REMOVED = "logging.files";
 
         private final Properties custom;
         private final List<String> problems = new ArrayList<>();
@@ -143,10 +127,28 @@ public record Configuration(
         }
 
         private Configuration configuration() {
-            new TreeSet<>(custom.stringPropertyNames()).stream()
-                    .filter(key -> !DEFAULTS.containsKey(key))
-                    .forEach(key -> problems.add(FILE + ": unknown setting " + key));
+            if (custom.containsKey(REMOVED)) {
+                problems.add(FILE + ": " + REMOVED
+                        + " has no effect anymore, use logging.history-days and logging.total-size-mb");
+            }
+            // The names are not reported, because a line without a separator becomes a name with everything in it.
+            long unknown = custom.stringPropertyNames().stream()
+                    .filter(key -> !DEFAULTS.containsKey(key) && !key.equals(REMOVED))
+                    .count();
+            if (unknown > 0) {
+                problems.add(FILE + ": " + unknown + (unknown == 1 ? " unknown setting" : " unknown settings"));
+            }
+            // Mistakes are reported in this order.
             return new Configuration(
+                    downloads(),
+                    servers(),
+                    Duration.ofSeconds(number("folder.open-timeout-seconds", 1, 60)),
+                    logging()
+            );
+        }
+
+        private DownloadSettings downloads() {
+            return new DownloadSettings(
                     address("service.mojang.url"),
                     folder("service.paper.url"),
                     folder("service.purpur.url"),
@@ -158,26 +160,44 @@ public record Configuration(
                     folder("service.modrinth.url"),
                     address("service.releases.url"),
                     Duration.ofSeconds(number("download.stall-timeout-seconds", 1, 3600)),
-                    Duration.ofSeconds(number("release-check.timeout-seconds", 1, 3600)),
+                    Duration.ofSeconds(number("release-check.timeout-seconds", 1, 3600))
+            );
+        }
+
+        private ServerSettings servers() {
+            return new ServerSettings(
                     Duration.ofSeconds(number("backup.save-timeout-seconds", 1, 3600)),
                     Duration.ofMinutes(number("backup.retry-delay-minutes", 1, 1440)),
                     number("server.automatic-restarts", 0, 100),
                     Duration.ofMinutes(number("server.stable-uptime-minutes", 1, 1440)),
                     number("console.lines", 100, 100_000),
-                    Duration.ofMillis(number("usage.interval-millis", 250, 60_000)),
-                    Duration.ofSeconds(number("folder.open-timeout-seconds", 1, 60)),
-                    number("logging.file-size-kb", 64, 102_400) * 1024,
-                    number("logging.files", 1, 20),
+                    Duration.ofMillis(number("usage.interval-millis", 250, 60_000))
+            );
+        }
+
+        private LogSettings logging() {
+            return new LogSettings(
                     value(
-                            "logging.level", "ERROR, WARN, INFO, or DEBUG",
-                            text -> Optional.of(LogLevel.valueOf(text.toUpperCase(Locale.ROOT)))
+                            "logging.file-name",
+                            "a plain file name for Windows and Linux that Spawnhelm does not use for another file",
+                            LogFileName::parse
+                    ),
+                    number("logging.file-size-kb", 64, 102_400) * 1024,
+                    number("logging.history-days", 1, 365),
+                    number("logging.total-size-mb", 10, 10_000) * 1024L * 1024,
+                    value(
+                            "logging.level",
+                            "ERROR, WARN, INFO, or DEBUG",
+                            text -> Optional.of(LogSettings.Level.valueOf(text.toUpperCase(Locale.ROOT)))
                     )
             );
         }
 
         private int number(String key, int lowest, int highest) {
             return value(
-                    key, "a whole number from " + lowest + " to " + highest, text -> Optional.of(Integer.parseInt(text))
+                    key,
+                    "a whole number from " + lowest + " to " + highest,
+                    text -> Optional.of(Integer.parseInt(text))
                             .filter(number -> number >= lowest && number <= highest)
             );
         }
@@ -187,7 +207,9 @@ public record Configuration(
          */
         private URI address(String key) {
             return value(
-                    key, "an address that starts with https://", text -> Optional.of(URI.create(text))
+                    key,
+                    "an address that starts with https://",
+                    text -> Optional.of(URI.create(text))
                             .filter(uri -> "https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null)
             );
         }

@@ -76,7 +76,8 @@ final class ShortcutsPane extends VBox {
         getChildren().addAll(hint, scroll, footer);
         // As a filter, so the pressed keys do not click buttons or close the dialog.
         addEventFilter(
-                KeyEvent.KEY_PRESSED, event -> {
+                KeyEvent.KEY_PRESSED,
+                event -> {
                     if (waiting != null) {
                         event.consume();
                         receive(event);
@@ -130,8 +131,12 @@ final class ShortcutsPane extends VBox {
             status.setText(texts.get("shortcuts.invalid"));
         } else {
             assign(new KeyCodeCombination(
-                    code, modifier(event.isShiftDown()), ModifierValue.UP,
-                    modifier(event.isAltDown()), ModifierValue.UP, modifier(event.isShortcutDown())
+                    code,
+                    modifier(event.isShiftDown()),
+                    ModifierValue.UP,
+                    modifier(event.isAltDown()),
+                    ModifierValue.UP,
+                    modifier(event.isShortcutDown())
             ));
         }
     }

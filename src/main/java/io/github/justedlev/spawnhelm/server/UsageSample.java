@@ -34,7 +34,9 @@ record UsageSample(
                 .mapToDouble(millis -> Math.min(1, millis / 1000.0 / seconds / processors))
                 .findFirst();
         return new ResourceUsage(
-                cpuShare, memory, perSecond(growth(previous.received, received), seconds),
+                cpuShare,
+                memory,
+                perSecond(growth(previous.received, received), seconds),
                 perSecond(growth(previous.sent, sent), seconds)
         );
     }

@@ -1,6 +1,8 @@
 package io.github.justedlev.spawnhelm.ui;
 
 import io.github.justedlev.spawnhelm.server.UsageHistory;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -10,12 +12,10 @@ import java.util.function.Function;
 /**
  * Calculates what a chart draws.
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class ChartLines {
 
     private static final double[] STEPS = {1, 2, 4, 6, 10};
-
-    private ChartLines() {
-    }
 
     /**
      * One position of a line.
@@ -30,8 +30,10 @@ final class ChartLines {
      * value. The steps do not depend on the current time. Otherwise, old parts of the chart would flicker.
      */
     static List<List<Position>> of(
-            List<UsageHistory.Point> points, Function<UsageHistory.Point, OptionalDouble> value,
-            long from, long step
+            List<UsageHistory.Point> points,
+            Function<UsageHistory.Point, OptionalDouble> value,
+            long from,
+            long step
     ) {
         List<List<Position>> lines = new ArrayList<>();
         List<Position> line = null;

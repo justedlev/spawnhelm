@@ -3,6 +3,7 @@ package io.github.justedlev.spawnhelm.server;
 import io.github.justedlev.spawnhelm.Configuration;
 import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.files.AppStorage;
+import io.github.justedlev.spawnhelm.files.DataFolder;
 import io.github.justedlev.spawnhelm.files.Eula;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
 import org.junit.jupiter.api.Test;
@@ -196,8 +197,8 @@ class ServerCoreTest {
         );
         // NeoForge ends the color of a line at the start of the next one.
         assertEquals(
-                "[12:00:00.123] [main/INFO] [Launcher/MODLAUNCHER]: Hi", LogEvents.clean(
-                        "\u001B[m\u001B[32m[12:00:00.123] [main/INFO] [Launcher/MODLAUNCHER]: Hi")
+                "[12:00:00.123] [main/INFO] [Launcher/MODLAUNCHER]: Hi",
+                LogEvents.clean("\u001B[m\u001B[32m[12:00:00.123] [main/INFO] [Launcher/MODLAUNCHER]: Hi")
         );
         // Links, titles, and short codes
         assertEquals("a link b", LogEvents.clean("a \u001B]8;;https://example.com\u001B\\link\u001B]8;;\u001B\\ b"));
@@ -243,24 +244,28 @@ class ServerCoreTest {
     @Test
     void savesServersAndRejectsSharedDirectory(@TempDir Path directory) throws Exception {
         AppStorage storage = AppStorage.inHome(directory);
-        ServerManager manager = new ServerManager(storage, Configuration.defaults());
+        ServerManager manager = new ServerManager(storage, Configuration.defaults().servers());
         Server first = manager.add(ServerProfile.create("Выживание", directory.resolve("a/server.jar")));
         manager.add(ServerProfile.create("Second", directory.resolve("b/server.jar")));
-        assertThrows(
-                UserException.class,
-                () -> manager.add(ServerProfile.create("Copy", directory.resolve("a/other.jar")))
-        );
+        for (String jar : List.of("a/other.jar", "b/../a/server.jar")) {
+            UserException error = assertThrows(
+                    UserException.class,
+                    () -> manager.add(ServerProfile.create("Copy", directory.resolve(jar)))
+            );
+            assertEquals("error.server.duplicate", error.key());
+        }
 
         assertEquals(manager.servers().stream().map(Server::profile).toList(), storage.loadServers());
         manager.remove(first);
-        assertEquals(1, new ServerManager(storage, Configuration.defaults()).servers().size());
+        assertEquals(1, new ServerManager(storage, Configuration.defaults().servers()).servers().size());
     }
 
     @Test
     void loadsServersSavedWithoutArguments(@TempDir Path directory) throws Exception {
-        Path file = Files.createDirectories(directory.resolve(".spawnhelm")).resolve("servers.json");
+        Path file = Files.createDirectories(DataFolder.of(directory)).resolve("servers.json");
         Files.writeString(
-                file, """
+                file,
+                """
                         [ {
                           "id" : "1", "name" : "Old", "directory" : "dir", "jarName" : "a.jar",
                           "minRamMb" : 1024, "maxRamMb" : 2048, "javaPath" : "",
@@ -269,10 +274,8 @@ class ServerCoreTest {
                         """
         );
         assertEquals(
-                List.of(new ServerProfile(
-                        "1", "Old", "dir", "a.jar", 1024, 2048, "", "", "",
-                        false, true, true
-                )), AppStorage.inHome(directory).loadServers()
+                List.of(new ServerProfile("1", "Old", "dir", "a.jar", 1024, 2048, "", "", "", false, true, true)),
+                AppStorage.inHome(directory).loadServers()
         );
     }
 
@@ -332,9 +335,9 @@ class ServerCoreTest {
         Path outside = directory.resolve("outside/server.jar");
         AppStorage storage = AppStorage.portable(root);
         storage.checkWritable();
-        ServerManager manager = new ServerManager(storage, Configuration.defaults());
+        ServerManager manager = new ServerManager(storage, Configuration.defaults().servers());
         ServerProfile inside = ServerProfile.create("Inside", storage.serversDirectory().resolve("a/server.jar"));
-        manager.add(inside.withPaths(inside.directory(), java.toString()));
+        manager.add(inside.withJavaPath(java.toString()));
         manager.add(ServerProfile.create("Outside", outside));
         assertEquals(manager.servers().stream().map(Server::profile).toList(), storage.loadServers());
 
@@ -350,17 +353,14 @@ class ServerCoreTest {
     void portableVersionReportsFolderWithoutAccess(@TempDir Path directory) throws Exception {
         // A file in place of the folder fails on every system, also for administrators.
         AppStorage storage = AppStorage.portable(Files.createFile(directory.resolve("file")));
-        assertEquals(
-                "error.portable.read-only",
-                assertThrows(UserException.class, storage::checkWritable).key()
-        );
+        assertEquals("error.portable.read-only", assertThrows(UserException.class, storage::checkWritable).key());
     }
 
     @Test
     void keepsServerWhoseWorldIsInUse(@TempDir Path directory) throws Exception {
         ServerManager manager = new ServerManager(
                 AppStorage.inHome(directory.resolve("home")),
-                Configuration.defaults()
+                Configuration.defaults().servers()
         );
         Server server = manager.add(ServerProfile.create("A", directory.resolve("a/server.jar")));
         assertFalse(manager.hasUnfinishedWork());
@@ -380,7 +380,7 @@ class ServerCoreTest {
     void stopsServerOnlyAfterItsBackup(@TempDir Path directory) throws Exception {
         ServerManager manager = new ServerManager(
                 AppStorage.inHome(directory.resolve("home")),
-                Configuration.defaults()
+                Configuration.defaults().servers()
         );
         Eula.setAccepted(directory, true);
         Server server = manager.add(ServerProfile.create("A", FakeServer.createJar(directory)));
@@ -410,8 +410,18 @@ class ServerCoreTest {
 
     private static void assertInvalid(String key, String name, int min, int max, String java) {
         ServerProfile profile = new ServerProfile(
-                "id", name, "dir", "a.jar", min, max, java, "", "",
-                false, false, false
+                "id",
+                name,
+                "dir",
+                "a.jar",
+                min,
+                max,
+                java,
+                "",
+                "",
+                false,
+                false,
+                false
         );
         assertEquals(key, assertThrows(UserException.class, profile::validate).key());
     }

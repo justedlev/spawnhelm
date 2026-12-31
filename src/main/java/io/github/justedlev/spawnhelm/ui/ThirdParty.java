@@ -39,56 +39,69 @@ final class ThirdParty {
      * Libraries by the group ID of their developer.
      */
     private static final Map<String, Component> LIBRARIES = Map.of(
-            "org.openjfx", new Component("JavaFX", GPL, "https://openjfx.io/", null, List.of()),
-            "io.github.palexdev", new Component(
-                    "MaterialFX", "GNU LGPL 3.0",
-                    "https://github.com/palexdev/MaterialFX", null, List.of()
-            ),
-            "com.fasterxml.jackson.dataformat", new Component(
-                    "Jackson TOML", APACHE,
-                    "https://github.com/FasterXML/jackson-dataformats-text", null, List.of()
-            ),
-            "com.fasterxml.jackson.core", new Component(
-                    "Jackson", APACHE,
-                    "https://github.com/FasterXML/jackson", null, List.of()
-            ),
-            "com.github.oshi", new Component("OSHI", MIT, "https://github.com/oshi/oshi", null, List.of()),
-            "net.java.dev.jna", new Component(
-                    "Java Native Access (JNA)", APACHE,
-                    "https://github.com/java-native-access/jna", null, List.of()
-            ),
-            "org.apache.logging.log4j", new Component(
-                    "Apache Log4j", APACHE,
-                    "https://logging.apache.org/log4j/2.x/", null, List.of()
-            ),
-            "org.slf4j", new Component("SLF4J", MIT, "https://www.slf4j.org/", null, List.of()),
-            "io.vavr", new Component("Vavr", APACHE, "https://github.com/vavr-io/vavr", null, List.of()),
-            "org.jspecify", new Component(
-                    "JSpecify", APACHE, "https://github.com/jspecify/jspecify", null,
+            "org.openjfx",
+            new Component("JavaFX", GPL, "https://openjfx.io/", null, List.of()),
+            "io.github.palexdev",
+            new Component("MaterialFX", "GNU LGPL 3.0", "https://github.com/palexdev/MaterialFX", null, List.of()),
+            "com.fasterxml.jackson.dataformat",
+            new Component(
+                    "Jackson TOML",
+                    APACHE,
+                    "https://github.com/FasterXML/jackson-dataformats-text",
+                    null,
                     List.of()
-            )
+            ),
+            "com.fasterxml.jackson.core",
+            new Component("Jackson", APACHE, "https://github.com/FasterXML/jackson", null, List.of()),
+            "com.github.oshi",
+            new Component("OSHI", MIT, "https://github.com/oshi/oshi", null, List.of()),
+            "net.java.dev.jna",
+            new Component(
+                    "Java Native Access (JNA)",
+                    APACHE,
+                    "https://github.com/java-native-access/jna",
+                    null,
+                    List.of()
+            ),
+            "ch.qos.logback",
+            new Component("Logback", "Eclipse Public License 2.0", "https://logback.qos.ch/", null, List.of()),
+            "org.slf4j",
+            new Component("SLF4J", MIT, "https://www.slf4j.org/", null, List.of()),
+            "io.vavr",
+            new Component("Vavr", APACHE, "https://github.com/vavr-io/vavr", null, List.of()),
+            "org.jspecify",
+            new Component("JSpecify", APACHE, "https://github.com/jspecify/jspecify", null, List.of())
     );
 
     private static final List<Component> OTHER = List.of(
+            new Component("Font Awesome Free", FONT, "https://fontawesome.com/", "third-party.icons", List.of()),
             new Component(
-                    "Font Awesome Free", FONT, "https://fontawesome.com/",
-                    "third-party.icons", List.of()
+                    "Open Sans",
+                    APACHE,
+                    "https://github.com/googlefonts/opensans",
+                    "third-party.font",
+                    List.of()
             ),
             new Component(
-                    "Open Sans", APACHE, "https://github.com/googlefonts/opensans",
-                    "third-party.font", List.of()
+                    "Roboto",
+                    APACHE,
+                    "https://github.com/googlefonts/roboto-2",
+                    "third-party.included-font",
+                    List.of()
             ),
             new Component(
-                    "Roboto", APACHE, "https://github.com/googlefonts/roboto-2",
-                    "third-party.included-font", List.of()
+                    "Comfortaa",
+                    FONT,
+                    "https://github.com/googlefonts/comfortaa",
+                    "third-party.included-font",
+                    List.of()
             ),
             new Component(
-                    "Comfortaa", FONT, "https://github.com/googlefonts/comfortaa",
-                    "third-party.included-font", List.of()
-            ),
-            new Component(
-                    "Button by Voxybuns", MIT, "https://uiverse.io/Voxybuns/lucky-fireant-71",
-                    "third-party.button", List.of()
+                    "Button by Voxybuns",
+                    MIT,
+                    "https://uiverse.io/Voxybuns/lucky-fireant-71",
+                    "third-party.button",
+                    List.of()
             ),
             new Component("Eclipse Temurin", GPL, "https://adoptium.net/", "third-party.java", List.of())
     );
@@ -121,7 +134,9 @@ final class ThirdParty {
                 .map(LIBRARY::matcher)
                 .filter(Matcher::matches)
                 .collect(Collectors.groupingBy(
-                        line -> line.group(1), TreeMap::new, Collectors.mapping(
+                        line -> line.group(1),
+                        TreeMap::new,
+                        Collectors.mapping(
                                 line -> line.group(2) + " " + line.group(3),
                                 Collectors.toCollection(LinkedHashSet::new)
                         )

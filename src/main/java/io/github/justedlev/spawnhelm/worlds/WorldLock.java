@@ -1,6 +1,6 @@
 package io.github.justedlev.spawnhelm.worlds;
 
-import io.github.justedlev.spawnhelm.server.LaunchCommand;
+import io.github.justedlev.spawnhelm.files.LocalSystem;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
@@ -33,7 +33,7 @@ public final class WorldLock {
         if (!Files.isRegularFile(file)) {
             return false;
         }
-        return LaunchCommand.isWindows() ? isReadingRefused(file) : isListed(file);
+        return LocalSystem.isWindows() ? isReadingRefused(file) : isListed(file);
     }
 
     /**

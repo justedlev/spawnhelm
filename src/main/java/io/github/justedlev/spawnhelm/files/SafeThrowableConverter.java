@@ -1,34 +1,34 @@
 package io.github.justedlev.spawnhelm.files;
 
+import ch.qos.logback.classic.pattern.ThrowableHandlingConverter;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.spi.ThrowableProxy;
 import io.github.justedlev.spawnhelm.UserException;
-import org.apache.logging.log4j.core.LogEvent;
-import org.apache.logging.log4j.core.config.plugins.Plugin;
-import org.apache.logging.log4j.core.pattern.ConverterKeys;
-import org.apache.logging.log4j.core.pattern.LogEventPatternConverter;
-import org.apache.logging.log4j.core.pattern.PatternConverter;
+import lombok.RequiredArgsConstructor;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.file.FileSystemException;
 import java.util.IdentityHashMap;
+import java.util.Locale;
 import java.util.Map;
-import java.util.MissingResourceException;
 import java.util.Optional;
+import java.util.ResourceBundle;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
- * Writes the error of a log entry, as {@code %safeEx} in {@code log4j2-spawnhelm.xml}. Unlike {@code %ex} of Log4j,
- * it leaves out the messages of errors, because users attach the log to public reports, and a message can contain
- * private data, such as a path or a line of a file. Only messages that are known to be harmless stay.
+ * Writes the error of a log entry, as {@code %safeEx} in {@code logback.xml}. Unlike {@code %ex} of Logback, it leaves
+ * out the messages of errors, because users attach the log to public reports, and a message can contain private data,
+ * such as a path or a line of a file. Only codes and texts that are listed here stay. The type of an error is not
+ * enough to keep its message, because it does not tell who wrote the message.
  *
  * <p>A problem that the user can solve needs no stack trace. Its text key and the place that found it are added to the
  * message.
  */
-@Plugin(name = "SafeThrowableConverter", category = PatternConverter.CATEGORY)
-@ConverterKeys("safeEx")
-public final class SafeThrowableConverter extends LogEventPatternConverter {
+public final class SafeThrowableConverter extends ThrowableHandlingConverter {
 
     /**
      * The status of a service, or the number that the system gives when a program cannot be started.
@@ -37,51 +37,45 @@ public final class SafeThrowableConverter extends LogEventPatternConverter {
             "(?:HTTP \\d{3}|(?:CreateProcess |Exec failed, )?error(?:=|: )\\d{1,5})\\b"
     );
     /**
-     * Frequent messages of the operating system.
+     * Frequent messages of the operating system and of Java, which are always the same.
      */
-    private static final Set<String> SYSTEM = Set.of(
+    private static final Set<String> FIXED = Set.of(
             "No space left on device",
-            "There is not enough space on the disk", "Input/output error", "Read-only file system",
-            "Too many open files", "Connection reset", "Broken pipe"
+            "There is not enough space on the disk",
+            "Input/output error",
+            "Read-only file system",
+            "Too many open files",
+            "Permission denied",
+            "Operation not permitted",
+            "Device or resource busy",
+            "Is a directory",
+            "Not a directory",
+            "File name too long",
+            "The process cannot access the file because it is being used by another process",
+            "Connection reset",
+            "Broken pipe",
+            "Java heap space",
+            "GC overhead limit exceeded",
+            "Metaspace"
     );
-
-    private SafeThrowableConverter() {
-        super("SafeThrowable", "throwable");
-    }
-
-    /**
-     * Log4j calls this for each use in a pattern.
-     */
-    public static SafeThrowableConverter newInstance(String[] options) {
-        return new SafeThrowableConverter();
-    }
-
-    /**
-     * Otherwise Log4j would add the complete error itself.
-     */
-    @Override
-    public boolean handlesThrowable() {
-        return true;
-    }
+    private static final ResourceBundle TEXTS = ResourceBundle.getBundle("i18n.messages", Locale.ROOT);
 
     @Override
-    public void format(LogEvent event, StringBuilder output) {
-        Throwable error = event.getThrown();
-        if (error instanceof UserException user) {
-            output.append(": ").append(user.key());
-            StackTraceElement[] trace = user.getStackTrace();
-            if (trace.length > 0) {
-                output.append(" (")
-                        .append(trace[0].getFileName())
-                        .append(':')
-                        .append(trace[0].getLineNumber())
-                        .append(')');
-            }
-        } else if (error != null) {
-            StringWriter text = new StringWriter();
-            copy(error, new IdentityHashMap<>()).printStackTrace(new PrintWriter(text));
-            output.append(System.lineSeparator()).append(text.toString().stripTrailing());
+    public String convert(ILoggingEvent event) {
+        // Logback has another type only for errors that come from another process.
+        if (!(event.getThrowableProxy() instanceof ThrowableProxy proxy)) {
+            return "";
         }
+        Throwable error = proxy.getThrowable();
+        if (error instanceof UserException user) {
+            return ": " + describe(user) + Stream.of(user.getStackTrace())
+                    .findFirst()
+                    .map(place -> " (" + place.getFileName() + ":" + place.getLineNumber() + ")")
+                    .orElse("");
+        }
+        StringWriter text = new StringWriter();
+        copy(error, new IdentityHashMap<>()).printStackTrace(new PrintWriter(text));
+        return System.lineSeparator() + text.toString().stripTrailing();
     }
 
     private static Trace copy(Throwable error, Map<Throwable, Trace> known) {
@@ -102,50 +96,41 @@ public final class SafeThrowableConverter extends LogEventPatternConverter {
     }
 
     /**
-     * Names an error in one line: its type, and its message only if that cannot contain private data.
+     * Names an error in one line: its type, and the part of its message that cannot contain private data. A problem that
+     * the user can solve has a text key instead.
      */
     public static String describe(Throwable error) {
         if (error instanceof UserException user) {
-            return user.key();
+            return Optional.ofNullable(user.key())
+                    .filter(TEXTS::containsKey)
+                    .orElse(UserException.class.getName());
         }
         String type = error.getClass().getName();
-        String message = error.getMessage();
-        if (message == null) {
+        if (error.getMessage() == null) {
             return type;
         }
-        return type + harmless(error, message)
-                .map(text -> ": " + text.replaceAll("\\p{Cntrl}+", " "))
+        // The message of a file error begins with the path, which can look like a code.
+        String message = error instanceof FileSystemException file ? file.getReason() : error.getMessage();
+        return type + Optional.ofNullable(message)
+                .flatMap(SafeThrowableConverter::harmless)
+                .map(text -> ": " + text)
                 .orElse(" (message left out)");
     }
 
-    private static Optional<String> harmless(Throwable error, String message) {
-        return switch (error) {
-            // The rest of the message is the path.
-            case FileSystemException file -> Optional.ofNullable(file.getReason());
-            // These describe the code and not the data.
-            case NullPointerException e -> Optional.of(message);
-            case IndexOutOfBoundsException e -> Optional.of(message);
-            case ClassCastException e -> Optional.of(message);
-            case MissingResourceException e -> Optional.of(message);
-            case NoClassDefFoundError e -> Optional.of(message);
-            case OutOfMemoryError e -> Optional.of(message);
-            default -> Optional.of(CODE.matcher(message))
-                    .filter(Matcher::lookingAt)
-                    .map(Matcher::group)
-                    .or(() -> Optional.of(message).filter(SYSTEM::contains));
-        };
+    private static Optional<String> harmless(String message) {
+        return Optional.of(CODE.matcher(message))
+                .filter(Matcher::lookingAt)
+                .map(Matcher::group)
+                .or(() -> Optional.of(message).filter(FIXED::contains));
     }
 
     /**
      * Has the same stack trace as an error, but another description. Java prints the trace in its usual form.
      */
+    @RequiredArgsConstructor
     private static final class Trace extends Throwable {
 
         private final String description;
-
-        private Trace(String description) {
-            this.description = description;
-        }
 
         @Override
         public synchronized Throwable fillInStackTrace() {

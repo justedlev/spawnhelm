@@ -17,15 +17,29 @@ import java.util.jar.Manifest;
  */
 public class FakeServer {
 
-    public static void main(String[] args) throws IOException {
+    public static void main(String[] args) throws IOException, InterruptedException {
         System.out.println("[12:00:00] [main/INFO]: Starting минкрафт");
         System.out.println("[12:00:01] [Server thread/INFO]: Done (1.234s)! For help, type \"help\"");
         BufferedReader input = new BufferedReader(new InputStreamReader(System.in));
         boolean saves = true;
+        boolean stops = true;
         String line;
         while ((line = input.readLine()) != null) {
-            if (line.equals("stop")) {
+            if (line.equals("stop") && !stops) {
+                continue;
+            } else if (line.equals("stop")) {
                 return;
+            } else if (line.equals("ignore stop")) {
+                stops = false;
+            } else if (line.equals("block input")) {
+                System.out.println("Input blocked");
+                // Does not end by itself soon, but a broken test must not leave it behind forever.
+                Thread.sleep(120_000);
+                return;
+            } else if (line.equals("save later")) {
+                Thread.ofVirtual().start(FakeServer::saveLater);
+            } else if (line.equals("print many brackets")) {
+                System.out.println("[mod] ".repeat(20_000));
             } else if (line.equals("crash")) {
                 System.exit(3);
             } else if (line.equals("ignore saves")) {
@@ -38,6 +52,16 @@ public class FakeServer {
                 System.out.println("[12:00:02] [Server thread/INFO]: " + line);
             }
         }
+    }
+
+    private static void saveLater() {
+        try {
+            Thread.sleep(1000);
+        } catch (InterruptedException e) {
+            return;
+        }
+        System.out.println("[12:00:02] [Server thread/INFO]: Saved the game");
+        System.out.println("[12:00:02] [Server thread/INFO]: Saving has ended");
     }
 
     public static Path createJar(Path directory) throws IOException {

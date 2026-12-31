@@ -1,14 +1,12 @@
 package io.github.justedlev.spawnhelm.download;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import io.github.justedlev.spawnhelm.Configuration;
 import io.github.justedlev.spawnhelm.UserException;
 
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
@@ -16,6 +14,7 @@ import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 /**
  * Installs Forge servers with the official installers from the
@@ -40,8 +39,8 @@ public final class ForgeCatalog implements ServerSource {
     /**
      * @param minecraft tells which Java version the Minecraft server needs, because Forge does not
      */
-    public ForgeCatalog(Configuration configuration, VersionCatalog minecraft) {
-        this(configuration.forge(), configuration.forgePromotions(), minecraft, configuration.stallTimeout());
+    public ForgeCatalog(DownloadSettings settings, VersionCatalog minecraft) {
+        this(settings.forge(), settings.forgePromotions(), minecraft, settings.stallTimeout());
     }
 
     ForgeCatalog(URI repository, URI promotions, VersionCatalog minecraft, Duration stallTimeout) {
@@ -52,7 +51,8 @@ public final class ForgeCatalog implements ServerSource {
     }
 
     /**
-     * Each version stands for its recommended build, or for its newest build if none is recommended.
+     * The repository lists all builds at once, so the versions already contain them. A version is stable if it has a
+     * recommended build.
      */
     @Override
     public List<Version> versions() throws IOException, InterruptedException, UserException {
@@ -61,7 +61,8 @@ public final class ForgeCatalog implements ServerSource {
                 .filter(Matcher::matches)
                 .filter(build -> MavenInstallers.BY_NUMBER.compare(build.group(1), OLDEST) >= 0)
                 .collect(Collectors.groupingBy(
-                        build -> build.group(1), () -> new TreeMap<>(MavenInstallers.BY_NUMBER),
+                        build -> build.group(1),
+                        () -> new TreeMap<>(MavenInstallers.BY_NUMBER),
                         Collectors.mapping(build -> build.group(2), Collectors.toList())
                 ));
         JsonNode promoted = downloader.json(promotions).path("promos");
@@ -70,17 +71,26 @@ public final class ForgeCatalog implements ServerSource {
 
     private Version version(Map.Entry<String, List<String>> builds, JsonNode promoted) {
         String id = builds.getKey();
-        String recommended = promoted.path(id + "-recommended").asText();
-        boolean stable = builds.getValue().contains(recommended);
         // The repository lists the builds in no particular order.
-        String build = stable ? recommended : Collections.max(builds.getValue(), MavenInstallers.BY_NUMBER);
-        return new Version(id, stable, installers.installer(id + "-" + build));
+        List<String> sorted = builds.getValue().stream().sorted(MavenInstallers.BY_NUMBER.reversed()).toList();
+        // Forge only marks one build. Newer ones are not recommended yet, and nothing speaks against the older ones.
+        int recommended = sorted.indexOf(promoted.path(id + "-recommended").asText());
+        boolean stable = recommended >= 0;
+        List<Build> offered = IntStream.range(0, sorted.size())
+                .mapToObj(index -> new Build(
+                        sorted.get(index),
+                        stable && index >= recommended,
+                        index == Math.max(recommended, 0),
+                        installers.installer(id + "-" + sorted.get(index))
+                ))
+                .toList();
+        return new Version(id, stable, null, offered);
     }
 
     @Override
-    public Download download(Version version, Path directory, Progress progress)
+    public Download download(Version version, Build build, Path directory, Progress progress)
             throws IOException, InterruptedException, UserException {
         int javaVersion = minecraft.javaVersion(version.id());
-        return new Download(installers.install(version.details(), directory, javaVersion, progress), javaVersion);
+        return new Download(installers.install(version, build, directory, javaVersion, progress), javaVersion);
     }
 }

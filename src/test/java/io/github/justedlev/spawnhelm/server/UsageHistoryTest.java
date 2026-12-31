@@ -18,10 +18,14 @@ class UsageHistoryTest {
 
     private void add(long nanos, double cpu, long memory) {
         history.add(new UsageHistory.Point(
-                nanos, OptionalInt.of(0), new ResourceUsage(
-                OptionalDouble.of(cpu),
-                OptionalLong.of(memory), OptionalDouble.empty(), OptionalDouble.empty()
-        )
+                nanos,
+                OptionalInt.of(0),
+                new ResourceUsage(
+                        OptionalDouble.of(cpu),
+                        OptionalLong.of(memory),
+                        OptionalDouble.empty(),
+                        OptionalDouble.empty()
+                )
         ));
     }
 

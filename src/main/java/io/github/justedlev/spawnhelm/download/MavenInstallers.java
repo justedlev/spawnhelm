@@ -1,8 +1,10 @@
 package io.github.justedlev.spawnhelm.download;
 
 import io.github.justedlev.spawnhelm.UserException;
+import io.github.justedlev.spawnhelm.download.ServerSource.Build;
+import io.github.justedlev.spawnhelm.download.ServerSource.Version;
 import io.github.justedlev.spawnhelm.files.ForgeFiles;
-import io.github.justedlev.spawnhelm.server.LaunchCommand;
+import io.github.justedlev.spawnhelm.files.LocalSystem;
 import org.w3c.dom.Document;
 import org.w3c.dom.NodeList;
 import org.xml.sax.SAXException;
@@ -69,7 +71,7 @@ final class MavenInstallers {
     }
 
     /**
-     * Returns the address of the installer for a version.
+     * Returns the address of the installer for a version of the artifact.
      */
     URI installer(String version) {
         String encoded = Downloader.encode(version);
@@ -83,7 +85,12 @@ final class MavenInstallers {
      * @param javaVersion major Java version the server needs, or 0 if unknown
      * @return the run script that starts the server on this system
      */
-    Path install(URI installer, Path directory, int javaVersion, ServerSource.Progress progress)
+    Path install(Version version, Build build, Path directory, int javaVersion, ServerSource.Progress progress)
+            throws IOException, InterruptedException, UserException {
+        return Builds.request(version, build, () -> install(build.details(), directory, javaVersion, progress));
+    }
+
+    private Path install(URI installer, Path directory, int javaVersion, ServerSource.Progress progress)
             throws IOException, InterruptedException, UserException {
         // The installer also runs programs that can need the same Java as the server.
         int current = Runtime.version().feature();
@@ -91,7 +98,8 @@ final class MavenInstallers {
             throw new UserException("error.install.java", javaVersion, current);
         }
         return Installation.create(
-                directory, installation -> {
+                directory,
+                installation -> {
                     String checksum = new String(
                             downloader.content(URI.create(installer + ".sha256")),
                             StandardCharsets.UTF_8
@@ -106,7 +114,7 @@ final class MavenInstallers {
                     progress.installing();
                     return installation.run(
                             List.of("--installServer"),
-                            () -> ForgeFiles.installedServer(directory, LaunchCommand.isWindows())
+                            () -> ForgeFiles.installedServer(directory, LocalSystem.isWindows())
                     );
                 }
         );

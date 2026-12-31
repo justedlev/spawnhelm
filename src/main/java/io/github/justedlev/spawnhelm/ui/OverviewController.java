@@ -1,6 +1,7 @@
 package io.github.justedlev.spawnhelm.ui;
 
 import io.github.justedlev.spawnhelm.server.LocalNetwork;
+import io.github.justedlev.spawnhelm.server.LogScope;
 import io.github.justedlev.spawnhelm.server.PlayerAddress;
 import io.github.justedlev.spawnhelm.server.ResourceUsage;
 import io.github.justedlev.spawnhelm.server.Server;
@@ -47,7 +48,7 @@ public class OverviewController {
     private final Texts texts;
     private final UsageTexts usageTexts;
     private final long interval;
-    private String maxPlayers = "";
+    private String maxPlayers = UNKNOWN;
     /**
      * The server in the charts, or null if they are not up to date.
      */
@@ -103,7 +104,7 @@ public class OverviewController {
         this.context = context;
         texts = context.texts();
         usageTexts = new UsageTexts(texts);
-        interval = context.configuration().usageInterval().toNanos();
+        interval = context.serverSettings().usageInterval().toNanos();
     }
 
     @FXML
@@ -116,19 +117,35 @@ public class OverviewController {
         copyAddressButton.disableProperty().bind(address.valueProperty().isNull());
         address.disableProperty().bind(address.valueProperty().isNull());
         playersChart.configure(
-                texts, OverviewController::whole, OverviewController::whole, ChartLines::roundUp, 4,
+                texts,
+                OverviewController::whole,
+                OverviewController::whole,
+                ChartLines::roundUp,
+                4,
                 new UsageChart.Series("", point -> point.players().stream().asDoubleStream().findFirst())
         );
         cpuChart.configure(
-                texts, share -> usageTexts.cpu(OptionalDouble.of(share)), share -> whole(share * 100) + "%",
-                ChartLines::roundUp, 0.1, new UsageChart.Series("", point -> point.usage().cpu())
+                texts,
+                share -> usageTexts.cpu(OptionalDouble.of(share)),
+                share -> whole(share * 100) + "%",
+                ChartLines::roundUp,
+                0.1,
+                new UsageChart.Series("", point -> point.usage().cpu())
         );
         memoryChart.configure(
-                texts, this::megabytes, this::megabytes, ChartLines::roundUpBytes, 64 * MB,
+                texts,
+                this::megabytes,
+                this::megabytes,
+                ChartLines::roundUpBytes,
+                64 * MB,
                 new UsageChart.Series("", point -> point.usage().memory().stream().asDoubleStream().findFirst())
         );
         networkChart.configure(
-                texts, this::speed, this::speed, ChartLines::roundUpBytes, 16 * 1024,
+                texts,
+                this::speed,
+                this::speed,
+                ChartLines::roundUpBytes,
+                16 * 1024,
                 new UsageChart.Series("\u2193 ", point -> point.usage().computerDownload()),
                 new UsageChart.Series("\u2191 ", point -> point.usage().computerUpload())
         );
@@ -136,9 +153,11 @@ public class OverviewController {
 
     /**
      * Uses the values of {@code server.properties}, or their defaults.
+     *
+     * @param properties null while they are not known yet
      */
     void showProperties(Map<String, String> properties) {
-        maxPlayers = properties.getOrDefault("max-players", "20");
+        maxPlayers = properties == null ? UNKNOWN : properties.getOrDefault("max-players", "20");
     }
 
     @FXML
@@ -174,7 +193,9 @@ public class OverviewController {
         Duration uptime = server.process().uptime();
         uptimeValue.setText(active ? String.format(
                 "%d:%02d:%02d",
-                uptime.toHours(), uptime.toMinutesPart(), uptime.toSecondsPart()
+                uptime.toHours(),
+                uptime.toMinutesPart(),
+                uptime.toSecondsPart()
         ) : UNKNOWN);
         ResourceUsage used = active ? server.usage().latest() : ResourceUsage.UNKNOWN;
         cpuValue.setText(usageTexts.cpu(used.cpu()));
@@ -204,7 +225,8 @@ public class OverviewController {
         findingAddresses = true;
         context.background().run(
                 () -> new Addresses(
-                        server, ServerAddress.of(server.profile().directoryPath()),
+                        server,
+                        ServerAddress.of(server.profile().directoryPath()),
                         // Without a list of adapters, players on this computer can still join.
                         Try.of(LocalNetwork::find)
                                 .recover(SocketException.class, e -> List.of())
@@ -214,9 +236,12 @@ public class OverviewController {
                 found -> {
                     findingAddresses = false;
                     addresses = found;
-                }, error -> {
+                },
+                error -> {
                     findingAddresses = false;
-                    LOG.error("The addresses of the server were not found", error);
+                    try (var _ = LogScope.of(server.profile())) {
+                        LOG.error("The addresses of the server were not found", error);
+                    }
                 }
         );
     }

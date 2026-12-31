@@ -1,10 +1,10 @@
 package io.github.justedlev.spawnhelm.files;
 
 import io.github.justedlev.spawnhelm.UserException;
-import io.github.justedlev.spawnhelm.server.LaunchCommand;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.BufferedReader;
@@ -16,7 +16,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Uses real processes, because locks belong to a process and must disappear with it.
@@ -59,18 +62,87 @@ class AppStorageLockTest {
     }
 
     @Test
+    void releasesDataWhileProcessContinues() throws Exception {
+        AppStorage storage = AppStorage.inHome(directory);
+        // Nothing to release yet.
+        storage.unlock();
+        storage.lock();
+        assertNull(storage.lockProblem());
+        assertEquals("error.already-open", answer(start("home", directory)));
+
+        storage.unlock();
+        Process other = start("home", directory);
+        assertEquals(LOCKED, answer(other));
+        assertEquals("error.already-open", assertThrows(UserException.class, storage::lock).key());
+        kill(other);
+        // Neither the refusal nor the release prevents another attempt.
+        storage.lock();
+        storage.unlock();
+        assertTrue(Files.exists(DataFolder.of(directory).resolve("spawnhelm.lock")));
+    }
+
+    @Test
+    void refusalInSameProcessKeepsLock() throws Exception {
+        AppStorage first = AppStorage.inHome(directory);
+        first.lock();
+        AppStorage second = AppStorage.inHome(directory);
+        assertEquals("error.already-open", assertThrows(UserException.class, second::lock).key());
+        second.unlock();
+        assertEquals("error.already-open", answer(start("home", directory)));
+        first.unlock();
+    }
+
+    @Test
+    void driveWithoutLocksCanBeUsed() throws Exception {
+        AppStorage storage = UnlockableDrive.storage(directory);
+        storage.lock();
+        assertNotNull(storage.lockProblem());
+        storage.saveServers(List.of());
+        assertEquals(List.of(), storage.loadServers());
+        storage.unlock();
+    }
+
+    @Test
+    void driveWithoutLocksStillNeedsLockFile() throws IOException {
+        Files.createDirectories(DataFolder.of(directory).resolve("spawnhelm.lock"));
+        assertEquals(
+                "error.data.read-only",
+                assertThrows(UserException.class, UnlockableDrive.storage(directory)::lock).key()
+        );
+    }
+
+    @Test
     void reportsFolderThatCannotBeUsed() throws IOException {
-        Files.writeString(directory.resolve(".spawnhelm"), "a file instead of a folder");
+        Path parent = DataFolder.of(directory).getParent();
+        Files.createDirectories(parent.getParent());
+        Files.writeString(parent, "a file instead of a folder");
         assertEquals(
                 "error.data.read-only",
                 assertThrows(UserException.class, AppStorage.inHome(directory)::lock).key()
         );
     }
 
+    @Test
+    void relativeHomeGivesAbsoluteFolders() {
+        AppStorage storage = AppStorage.inHome(Path.of("target", "test-home"));
+        Path home = Path.of("").toAbsolutePath().resolve("target").resolve("test-home");
+        assertEquals(
+                AppStorage.installedDirectory(home, OS.WINDOWS.isCurrentOs()).resolve("spawnhelm.properties"),
+                storage.configurationFile()
+        );
+        assertEquals(home.resolve(".config/spawnhelm"), AppStorage.installedDirectory(home, false));
+        assertEquals(home.resolve("AppData/Local/Spawnhelm"), AppStorage.installedDirectory(home, true));
+        assertEquals(home.resolve("Spawnhelm"), storage.serversDirectory());
+    }
+
     private Process start(String version, Path folder) throws IOException {
         Process copy = new ProcessBuilder(
-                LaunchCommand.defaultJava(), "-cp", System.getProperty("java.class.path"),
-                Copy.class.getName(), version, folder.toString()
+                LocalSystem.defaultJava(),
+                "-cp",
+                System.getProperty("java.class.path"),
+                Copy.class.getName(),
+                version,
+                folder.toString()
         )
                 .redirectError(ProcessBuilder.Redirect.INHERIT)
                 .start();

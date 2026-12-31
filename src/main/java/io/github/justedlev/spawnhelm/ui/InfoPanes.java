@@ -25,13 +25,19 @@ final class InfoPanes {
         String version = ReleaseNotice.currentVersion();
         // Twice the shown size, so it stays sharp on high-resolution screens.
         ImageView logo = new ImageView(new Image(
-                InfoPanes.class.getResource("/gui/assets/icon.png").toExternalForm(), 96, 96, true, true));
+                InfoPanes.class.getResource("/gui/assets/icon.png").toExternalForm(),
+                96,
+                96,
+                true,
+                true
+        ));
         logo.setFitWidth(48);
         logo.setFitHeight(48);
         Label name = new Label("Spawnhelm");
         name.getStyleClass().add("brand-name");
         VBox title = new VBox(
-                name, caption(texts.get("app.tagline")),
+                name,
+                caption(texts.get("app.tagline")),
                 caption(version == null ? texts.get("about.development")
                         : texts.get("about.version", version))
         );
@@ -42,7 +48,10 @@ final class InfoPanes {
         Hyperlink thirdParty = new Hyperlink(texts.get("help.third-party"));
         thirdParty.setOnAction(event -> showThirdParty.run());
         return new VBox(
-                14, header, text(texts.get("about.description")), text(texts.get("about.features")),
+                14,
+                header,
+                text(texts.get("about.description")),
+                text(texts.get("about.features")),
                 caption(texts.get("about.copyright")),
                 new HBox(12, site, license, thirdParty)
         );

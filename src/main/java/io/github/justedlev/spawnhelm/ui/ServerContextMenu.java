@@ -14,14 +14,16 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
+import lombok.AccessLevel;
+import lombok.Getter;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
-import java.util.function.Predicate;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -35,26 +37,36 @@ final class ServerContextMenu {
 
     private final ListView<Server> list;
     private final BiPredicate<MenuItem, Server> available;
-    private final Predicate<Server> show;
+    private final BiConsumer<Server, Runnable> show;
     private final ContextMenu menu = new ContextMenu();
     /**
      * The items of the Server menu by their copies in this menu.
      */
     private final Map<MenuItem, MenuItem> actions = new LinkedHashMap<>();
+    /**
+     * The server whose menu is open, or null.
+     */
+    @Getter(AccessLevel.PACKAGE)
     private Server server;
 
     /**
      * @param available whether an item of the Server menu is possible for a server now
-     * @param show      shows a server, and returns false if the user wants to stay on the current one
+     * @param show      shows a server and then runs the action, or does nothing if the user wants to stay on the
+     *                  current one
      */
-    ServerContextMenu(ListView<Server> list, BiPredicate<MenuItem, Server> available, Predicate<Server> show) {
+    ServerContextMenu(
+            ListView<Server> list,
+            BiPredicate<MenuItem, Server> available,
+            BiConsumer<Server, Runnable> show
+    ) {
         this.list = list;
         this.available = available;
         this.show = show;
         menu.setOnHidden(event -> setServer(null));
         // Selecting could ask about unsaved changes, and that question would appear together with the menu.
         list.addEventFilter(
-                MouseEvent.MOUSE_PRESSED, event -> {
+                MouseEvent.MOUSE_PRESSED,
+                event -> {
                     if (event.getButton() == MouseButton.SECONDARY) {
                         event.consume();
                     }
@@ -93,13 +105,6 @@ final class ServerContextMenu {
     }
 
     /**
-     * The server whose menu is open, or null.
-     */
-    Server server() {
-        return server;
-    }
-
-    /**
      * Follows the state of the server while the menu is open.
      */
     void refresh() {
@@ -125,10 +130,18 @@ final class ServerContextMenu {
         // Hiding the menu forgets the server.
         Server target = server;
         menu.hide();
-        // The state can change while the user answers the question about unsaved changes.
-        if (target != null && show.test(target) && available.test(item, target)) {
-            item.fire();
+        if (target == null) {
+            return;
         }
+        show.accept(
+                target,
+                () -> {
+                    // The state can change while the user decides about unsaved changes and while they are saved.
+                    if (available.test(item, target)) {
+                        item.fire();
+                    }
+                }
+        );
     }
 
     private void open(ContextMenuEvent event) {
