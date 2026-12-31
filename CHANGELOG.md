@@ -1,5 +1,60 @@
 # Changelog
 
+## [1.3.0](https://github.com/justedlev/spawnhelm/compare/v1.2.1...v1.3.0) (2026-12-31)
+
+
+### 🚀 Features
+
+* choose the loader version or build when creating a server ([#307](https://github.com/justedlev/spawnhelm/issues/307)) ([ed55892](https://github.com/justedlev/spawnhelm/commit/ed558921f20e9c4f4f2ff0451849e9c4273d3c12)), refs [#288](https://github.com/justedlev/spawnhelm/issues/288)
+* compress application logs and limit archive age and size ([#273](https://github.com/justedlev/spawnhelm/issues/273)) ([9b9cb03](https://github.com/justedlev/spawnhelm/commit/9b9cb036d95a5f9fa50990cd59c2c5738fc0bfea)), refs [#213](https://github.com/justedlev/spawnhelm/issues/213)
+* keep the server list and settings in .config/spawnhelm ([#282](https://github.com/justedlev/spawnhelm/issues/282)) ([ad5ef2b](https://github.com/justedlev/spawnhelm/commit/ad5ef2b9fa0a9685ae47da8db92e820674688c36)), refs [#216](https://github.com/justedlev/spawnhelm/issues/216)
+* limit how much heavy work runs at the same time ([91591b7](https://github.com/justedlev/spawnhelm/commit/91591b74caa24b626a6c9bb4a28430f115cf61fd))
+* limit how much heavy work runs at the same time ([30b7b73](https://github.com/justedlev/spawnhelm/commit/30b7b73e20e398fb6d03c35b879c017d21652f00)), refs [#221](https://github.com/justedlev/spawnhelm/issues/221)
+* name the current log file latest.log ([#268](https://github.com/justedlev/spawnhelm/issues/268)) ([43c5bba](https://github.com/justedlev/spawnhelm/commit/43c5bba044044e6e3e063d90bf128842dd2a5a34)), refs [#212](https://github.com/justedlev/spawnhelm/issues/212)
+* separate the application, its data, and its log files ([#285](https://github.com/justedlev/spawnhelm/issues/285)) ([778e130](https://github.com/justedlev/spawnhelm/commit/778e13024ce740e120f77474d7dea788943f3ceb))
+* show an icon for the type of each server ([#309](https://github.com/justedlev/spawnhelm/issues/309)) ([9fb4957](https://github.com/justedlev/spawnhelm/commit/9fb4957110334eba41682268f4efa5cc5df9ea71))
+* show colors in the terminal log and name the server in more messages ([b1b346d](https://github.com/justedlev/spawnhelm/commit/b1b346d8b4567037c937357cdb6a1aafa52adc11))
+* show colors in the terminal log and name the server in more messages ([7afcaeb](https://github.com/justedlev/spawnhelm/commit/7afcaeb2525ff1e2dc134274f2f87f169e4e743d)), refs [#224](https://github.com/justedlev/spawnhelm/issues/224)
+* update Spawnhelm from inside the application ([#304](https://github.com/justedlev/spawnhelm/issues/304)) ([c9b22ed](https://github.com/justedlev/spawnhelm/commit/c9b22edecd3db0715dc0d807701b585b55048708))
+
+
+### 🐛 Bug Fixes
+
+* explain when the secure connection to a download service is lost ([#302](https://github.com/justedlev/spawnhelm/issues/302)) ([79cb01e](https://github.com/justedlev/spawnhelm/commit/79cb01e3ff5aee594a74f78863705254619dea13)), refs [#252](https://github.com/justedlev/spawnhelm/issues/252)
+* keep automatic backups running after an unexpected error ([#283](https://github.com/justedlev/spawnhelm/issues/283)) ([9852e0e](https://github.com/justedlev/spawnhelm/commit/9852e0e915d10ef4a51c39c1a919548655a75ba4))
+* keep private details out of the application log ([#278](https://github.com/justedlev/spawnhelm/issues/278)) ([22f74a0](https://github.com/justedlev/spawnhelm/commit/22f74a0ee8ac920135830cdeb44e9e68dcc8818b))
+* keep reading the console after a very long line with brackets ([#308](https://github.com/justedlev/spawnhelm/issues/308)) ([0900137](https://github.com/justedlev/spawnhelm/commit/090013715a1eb25f69688ed2e1efcefa70b48e16))
+* keep the server list when saving is interrupted ([#264](https://github.com/justedlev/spawnhelm/issues/264)) ([bdd907d](https://github.com/justedlev/spawnhelm/commit/bdd907d6b12062330356b711d1e1d077ec206aa2)), refs [#217](https://github.com/justedlev/spawnhelm/issues/217)
+* keep the window responsive while a server or drive does not answer ([#284](https://github.com/justedlev/spawnhelm/issues/284)) ([0cb9c22](https://github.com/justedlev/spawnhelm/commit/0cb9c22db3dd0b62b09d841915120bb84cd72ecf))
+* keep the window responsive while server settings are read or saved ([#286](https://github.com/justedlev/spawnhelm/issues/286)) ([96dbd39](https://github.com/justedlev/spawnhelm/commit/96dbd393b88de351558925a30379a1f1bc83fdc7))
+* let servers stop and backups finish however Spawnhelm is closed ([#274](https://github.com/justedlev/spawnhelm/issues/274)) ([0cf83f1](https://github.com/justedlev/spawnhelm/commit/0cf83f164ab9e477c77242b3f6ad6daaf5e829f3)), refs [#220](https://github.com/justedlev/spawnhelm/issues/220)
+* lock the data folder before opening log files ([#266](https://github.com/justedlev/spawnhelm/issues/266)) ([efffca9](https://github.com/justedlev/spawnhelm/commit/efffca95f7f47627e95a227a60b5d780c1de25c4)), refs [#218](https://github.com/justedlev/spawnhelm/issues/218)
+* refuse a restore if the server changes just before it begins ([#289](https://github.com/justedlev/spawnhelm/issues/289)) ([7c497dc](https://github.com/justedlev/spawnhelm/commit/7c497dcba843b7ad7b12dcd66cfe671be2cddefa))
+* refuse a server folder that is already in the list under another path ([#269](https://github.com/justedlev/spawnhelm/issues/269)) ([d3afdaf](https://github.com/justedlev/spawnhelm/commit/d3afdaf8686431432d89a249b74f5d678a6ebd74))
+* show a server as deleted only after the list is saved ([#267](https://github.com/justedlev/spawnhelm/issues/267)) ([adf753e](https://github.com/justedlev/spawnhelm/commit/adf753ef55cbf594ae2d7871e3f8801b3d8ae5c7))
+* stop restoring a backup before it fills the disk, and read large world files faster ([#279](https://github.com/justedlev/spawnhelm/issues/279)) ([7c445ef](https://github.com/justedlev/spawnhelm/commit/7c445ef95476c204c8a726f9d00f57abddaacae7)), refs [#233](https://github.com/justedlev/spawnhelm/issues/233)
+
+
+### ♻️ Refactoring
+
+* always keep the log files in the logs folder ([#306](https://github.com/justedlev/spawnhelm/issues/306)) ([b6fec81](https://github.com/justedlev/spawnhelm/commit/b6fec811034b2f7f940c2dc624fc34cc947a214b)), refs [#214](https://github.com/justedlev/spawnhelm/issues/214)
+* copy mods to a server without a cycle between packages ([#297](https://github.com/justedlev/spawnhelm/issues/297)) ([d87b093](https://github.com/justedlev/spawnhelm/commit/d87b09358f649ea0e6c9bc13c98f42b633e39fdc)), refs [#230](https://github.com/justedlev/spawnhelm/issues/230)
+* create the copy methods of records with Lombok ([#270](https://github.com/justedlev/spawnhelm/issues/270)) ([1df9ce3](https://github.com/justedlev/spawnhelm/commit/1df9ce37356c38dfbabee6917ad039a1ca870544))
+* give each service only the technical settings it uses ([#281](https://github.com/justedlev/spawnhelm/issues/281)) ([333cab5](https://github.com/justedlev/spawnhelm/commit/333cab5e6d73f437e98a06d99cc058526312401d)), refs [#227](https://github.com/justedlev/spawnhelm/issues/227)
+* let Lombok create simple accessors and constructors ([#277](https://github.com/justedlev/spawnhelm/issues/277)) ([522750f](https://github.com/justedlev/spawnhelm/commit/522750fb90cbd8793ae51e438f1efa9fc62eb314))
+* lock the data folder without a separate interface ([#271](https://github.com/justedlev/spawnhelm/issues/271)) ([28e5ea6](https://github.com/justedlev/spawnhelm/commit/28e5ea66a6fbc4b0e6fcfd109ad5656dd97341e4))
+* read the memory of new Forge servers outside the model ([#295](https://github.com/justedlev/spawnhelm/issues/295)) ([acb34ab](https://github.com/justedlev/spawnhelm/commit/acb34ab8f520eecb6e090ce8790f905f20fd5e47)), refs [#230](https://github.com/justedlev/spawnhelm/issues/230)
+* remove the dependencies of lower packages on the launch command ([#296](https://github.com/justedlev/spawnhelm/issues/296)) ([bc5f3d0](https://github.com/justedlev/spawnhelm/commit/bc5f3d0d964a99378d1a8c18128586dcdd918ab7)), refs [#230](https://github.com/justedlev/spawnhelm/issues/230)
+* separate the start and restart of a server from the main window ([85197c3](https://github.com/justedlev/spawnhelm/commit/85197c35e22fc69fb16708cc32d5e71553bd323f))
+* separate the start and restart of a server from the main window ([edf54ef](https://github.com/justedlev/spawnhelm/commit/edf54efadfdcfa78a22160855a4fa475d65a02f7)), refs [#232](https://github.com/justedlev/spawnhelm/issues/232)
+* separate the state and restart rules from the server process ([#298](https://github.com/justedlev/spawnhelm/issues/298)) ([b44940c](https://github.com/justedlev/spawnhelm/commit/b44940cf71c889533d4140d3c8dcb96e01e6d63f)), refs [#231](https://github.com/justedlev/spawnhelm/issues/231)
+
+
+### ⚙️ Build
+
+* **deps:** Bump com.github.oshi:oshi-core from 7.9.0 to 7.9.1 ([#305](https://github.com/justedlev/spawnhelm/issues/305)) ([ce55de2](https://github.com/justedlev/spawnhelm/commit/ce55de2b75a29240bc051d889a576ad516950dfb))
+* remove the build number plugin ([#287](https://github.com/justedlev/spawnhelm/issues/287)) ([5d6448a](https://github.com/justedlev/spawnhelm/commit/5d6448a7cb445c6c6b8f70cd6c08bb26d3bd6ad0))
+
 ## [1.2.1](https://github.com/justedlev/spawnhelm/compare/v1.2.0...v1.2.1) (2026-12-27)
 
 
