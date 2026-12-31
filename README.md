@@ -34,6 +34,8 @@ creates a server that fits:
 It finds the usual folders of the official launcher, Prism Launcher, MultiMC, the Modrinth App, and CurseForge.
 [How it works, and what is not copied](docs/user-guide.md#import-from-a-minecraft-client)
 
+![Import from client: the world, the version, and the mods are filled in, and a new Fabric server is created](docs/images/import.gif)
+
 ## What else it does
 
 - **Eight server types.** Create a Vanilla, Paper, Folia, Purpur, Fabric, Quilt, Forge, or NeoForge server, or add
