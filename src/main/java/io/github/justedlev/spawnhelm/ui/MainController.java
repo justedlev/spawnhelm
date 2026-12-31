@@ -7,6 +7,7 @@ import io.github.justedlev.spawnhelm.files.NewProfile;
 import io.github.justedlev.spawnhelm.files.ServerArchive;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
 import io.github.justedlev.spawnhelm.model.Theme;
+import io.github.justedlev.spawnhelm.mods.local.ServerSoftware;
 import io.github.justedlev.spawnhelm.server.Server;
 import io.github.justedlev.spawnhelm.server.ServerPorts;
 import io.github.justedlev.spawnhelm.server.ServerState;
@@ -65,8 +66,10 @@ public class MainController {
     private final Timeline refresh = new Timeline(new KeyFrame(Duration.millis(200), event -> refresh()));
     private final ExitSteps exit;
     private final UpdateSteps updates;
+    private final ServerTypes types;
     private List<ServerState> shownStates = List.of();
     private List<Boolean> shownBackupProblems = List.of();
+    private List<Optional<ServerType>> shownTypes = List.of();
     /**
      * The server in the forms. The selection in the list can differ until the user decides about unsaved changes.
      */
@@ -215,6 +218,7 @@ public class MainController {
         this.texts = context.texts();
         this.exit = new ExitSteps(context.manager(), context.dialogs(), texts, Platform::exit);
         this.updates = new UpdateSteps(context, this::isBusy, Platform::exit);
+        this.types = new ServerTypes(context.background(), ServerSoftware::detect);
     }
 
     @FXML
@@ -270,7 +274,7 @@ public class MainController {
         showNewVersion();
         unprotectedNotice.setVisible(context.unprotected());
         unprotectedNotice.setManaged(context.unprotected());
-        serverList.setCellFactory(list -> new ServerCell(texts, contextMenu::server, () -> !serversShown));
+        serverList.setCellFactory(list -> new ServerCell(texts, contextMenu::server, types::get, () -> !serversShown));
         showServers(context.showServers());
         serverList.getSelectionModel().selectedItemProperty().addListener((property, old, server) -> select(server));
         overview.visibleProperty().bind(dashboardButton.selectedProperty());
@@ -1050,6 +1054,8 @@ public class MainController {
 
     private void refreshProfile() {
         ServerProfile profile = selected().profile();
+        // The user may have replaced the file, or connected the drive again.
+        types.outdate(selected());
         serverName.setText(profile.name());
         serverList.refresh();
     }
@@ -1084,6 +1090,12 @@ public class MainController {
                 .toList();
         if (!backupProblems.equals(shownBackupProblems)) {
             shownBackupProblems = backupProblems;
+            serverList.refresh();
+        }
+        types.refresh(serverList.getItems());
+        List<Optional<ServerType>> known = serverList.getItems().stream().map(types::get).toList();
+        if (!known.equals(shownTypes)) {
+            shownTypes = known;
             serverList.refresh();
         }
         Server server = selected();

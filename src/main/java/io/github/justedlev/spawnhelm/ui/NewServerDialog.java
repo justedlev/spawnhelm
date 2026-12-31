@@ -97,7 +97,7 @@ final class NewServerDialog extends Dialog<ServerProfile> {
         }
         type.getItems().setAll(ServerType.values());
         type.getSelectionModel().selectFirst();
-        type.setConverter(new DisplayConverter<>(item -> texts.get(item.key("create.type"))));
+        ServerTypeCell.showIn(type, texts);
         type.setMaxWidth(Double.MAX_VALUE);
         type.setOnAction(event -> {
             snapshots.setSelected(false);

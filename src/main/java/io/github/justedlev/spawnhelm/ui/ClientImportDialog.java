@@ -143,7 +143,7 @@ final class ClientImportDialog extends TransferDialog<ClientImportDialog.Importe
         notices.setId("clientNotices");
         type.getItems().setAll(TYPES);
         type.setValue(ServerType.VANILLA);
-        type.setConverter(new DisplayConverter<>(item -> texts.get(item.key("create.type"))));
+        ServerTypeCell.showIn(type, texts);
         version.setConverter(new DisplayConverter<>(
                 item -> item.stable() ? item.id() : texts.get("client.unstable", item.id())));
         world.setConverter(new DisplayConverter<>(this::describe));

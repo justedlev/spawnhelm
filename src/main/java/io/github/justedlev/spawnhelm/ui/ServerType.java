@@ -7,9 +7,11 @@ import io.github.justedlev.spawnhelm.download.PaperCatalog;
 import io.github.justedlev.spawnhelm.download.PurpurCatalog;
 import io.github.justedlev.spawnhelm.download.QuiltCatalog;
 import io.github.justedlev.spawnhelm.download.ServerSource;
+import io.github.justedlev.spawnhelm.mods.local.ServerSoftware;
 
 import java.util.Locale;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 /**
  * The types of servers that can be created. The names are part of the text keys.
@@ -17,6 +19,42 @@ import java.util.Optional;
 enum ServerType {
 
     VANILLA, PAPER, FOLIA, PURPUR, FABRIC, QUILT, FORGE, NEOFORGE;
+
+    /**
+     * For a server whose type is not known. It says nothing about the type.
+     */
+    static final String UNKNOWN_ICON = "fas-server";
+
+    /**
+     * Returns the type that was found in the files of a server, or nothing if they do not tell it.
+     */
+    static Optional<ServerType> of(ServerSoftware software) {
+        return Stream.of(values()).filter(type -> type.name().equalsIgnoreCase(software.type())).findFirst();
+    }
+
+    /**
+     * The name of an icon with a shape of its own, because colors alone are not enough. These are general symbols on
+     * purpose, because the logos belong to the projects.
+     */
+    String icon() {
+        return switch (this) {
+            case VANILLA -> "fas-cube";
+            case PAPER -> "fas-file";
+            case FOLIA -> "fas-tree";
+            case PURPUR -> "fas-gem";
+            case FABRIC -> "fas-shirt";
+            case QUILT -> "fas-scissors";
+            case FORGE -> "fas-hammer";
+            case NEOFORGE -> "fas-fire";
+        };
+    }
+
+    /**
+     * The name as the user sees it.
+     */
+    String title(Texts texts) {
+        return texts.get(key("create.type"));
+    }
 
     /**
      * Adds the name of this type to a text key.

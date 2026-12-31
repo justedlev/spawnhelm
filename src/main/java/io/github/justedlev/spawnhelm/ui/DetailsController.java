@@ -8,9 +8,11 @@ import io.github.justedlev.spawnhelm.server.Server;
 import io.github.justedlev.spawnhelm.server.ServerBackups;
 import io.github.justedlev.spawnhelm.server.ServerProcess;
 import io.github.justedlev.spawnhelm.server.ServerState;
+import io.github.palexdev.mfxresources.fonts.MFXFontIcon;
 import io.vavr.control.Try;
 import javafx.fxml.FXML;
 import javafx.scene.control.Label;
+import javafx.scene.control.Tooltip;
 
 import java.io.IOException;
 import java.time.Clock;
@@ -45,6 +47,8 @@ public class DetailsController {
     private final Clock clock = Clock.systemDefaultZone();
     private final LatestValue<Facts> facts;
     private final LatestValue<StorageUse> storage;
+    private final MFXFontIcon typeIcon = new MFXFontIcon(ServerType.UNKNOWN_ICON, 14);
+    private final Tooltip typeName = new Tooltip();
 
     @FXML
     private Label lastStart;
@@ -85,6 +89,12 @@ public class DetailsController {
         );
     }
 
+    @FXML
+    void initialize() {
+        serverType.setGraphic(typeIcon);
+        serverType.setTooltip(typeName);
+    }
+
     private Facts readFacts(Server server) {
         return new Facts(
                 ServerSoftware.detect(server.profile()),
@@ -112,7 +122,7 @@ public class DetailsController {
         }
         showStatus(server.process());
         ServerSoftware software = facts.get().map(Facts::software).orElse(new ServerSoftware("", ""));
-        serverType.setText(orDash(software.type()));
+        showType(software);
         minecraftVersion.setText(orDash(software.minecraftVersion()));
         javaVersion.setText(orDash(facts.get().map(Facts::java).orElse("")));
         StorageUse used = storage.get().orElse(StorageUse.UNKNOWN);
@@ -123,6 +133,16 @@ public class DetailsController {
         ServerBackups.Snapshot current = backups.snapshot(server);
         showLastBackup(current.result(), facts.get().map(Facts::lastBackup).orElse(null));
         nextBackup.setText(describeNext(current));
+    }
+
+    private void showType(ServerSoftware software) {
+        Optional<ServerType> type = ServerType.of(software);
+        String name = type.map(known -> known.title(texts)).orElse(texts.get("type.unknown"));
+        typeIcon.setDescription(type.map(ServerType::icon).orElse(ServerType.UNKNOWN_ICON));
+        typeName.setText(name);
+        serverType.setText(orDash(software.type()));
+        // A screen reader would read a dash, or nothing.
+        serverType.setAccessibleText(name);
     }
 
     private void showStatus(ServerProcess process) {

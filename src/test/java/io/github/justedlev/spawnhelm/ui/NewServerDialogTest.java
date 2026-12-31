@@ -797,4 +797,15 @@ class NewServerDialogTest {
                                 && build.id().equals("21.1.100"))
         );
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "ru"})
+    @SuppressWarnings("unchecked")
+    void showsIconsOfTypes(String language) throws Exception {
+        Texts texts = new Texts(language);
+        open(texts);
+        ComboBox<ServerType> types =
+                TestWindow.onInterface(() -> (ComboBox<ServerType>) comboBoxes().findFirst().orElseThrow());
+        TypeLists.assertIcons(types, texts);
+    }
 }

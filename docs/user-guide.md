@@ -243,6 +243,30 @@ While it closes, you cannot start servers or begin other work with them. Downloa
 Close Spawnhelm before you shut down the computer or log out. Otherwise, Spawnhelm tries to stop the servers in the same
 way, but the system may not give it enough time.
 
+### Type of a server
+
+The icon next to a server in the list shows its type. [New server](#create-a-server), **Import from client**, and the
+dashboard use the same icons:
+
+| Type | Icon |
+|---|---|
+| Vanilla | A cube |
+| Paper | A sheet of paper |
+| Folia | A tree |
+| Purpur | A gem |
+| Fabric | A shirt |
+| Quilt | Scissors |
+| Forge | A hammer |
+| NeoForge | A flame |
+| Unknown | Two stacked server cases |
+
+You do not have to remember them: point to a server to see its name, type, and state. Screen readers read the same text.
+The color of the icon shows the state of the server.
+
+The type is unknown if the server file does not tell it, for example for Paper and Purpur before Minecraft 1.18, or if
+the file cannot be read. Spawnhelm looks at the file again when you select the server, start it, or save its **Launch
+settings**. If you choose another server file there, the icon changes too.
+
 ### Menu of a server
 
 To use a server without selecting it first, right-click it in the list. With the keyboard, press the context menu key or
@@ -258,10 +282,11 @@ To make more room for the console and the settings, click the arrow button above
 **View** > **Collapse the list of servers**. A narrow bar stays with one icon for each server:
 
 - The letters are the first ones of the first two words of its name, for example `SW` for "Survival world". Point to the
-  icon to see the whole name and the state.
-- The small icon in the lower corner shows the state: a triangle for running, a square for stopped, an arrow up for
-  starting, an arrow down for stopping, and a cross for crashed.
-- A warning sign in the upper corner means that there is a problem with the automatic backups.
+  icon to see the whole name, the [type](#type-of-a-server), and the state.
+- The small icon in the upper left corner shows the type.
+- The small icon in the lower right corner shows the state: a triangle for running, a square for stopped, an arrow up
+  for starting, an arrow down for stopping, and a cross for crashed.
+- A warning sign in the upper right corner means that there is a problem with the automatic backups.
 
 You can select a server and open its menu as in the full list. The buttons below, such as **New server**, show only
 their icons, and so does the link to a [new version](#new-versions). Click the arrow button again to expand the list.
