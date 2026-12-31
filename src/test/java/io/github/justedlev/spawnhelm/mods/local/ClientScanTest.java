@@ -67,7 +67,7 @@ class ClientScanTest {
         assertEquals(1, scan.existing().size());
         assertFalse(scan.existing().get(0).sameVersion());
         assertEquals(List.of(), scan.warnings());
-        assertEquals(new GameSetup(Loader.FABRIC, "1.20.1"), scan.client());
+        assertEquals(new GameSetup(Loader.FABRIC, "1.20.1", "0.15.11"), scan.client());
     }
 
     @Test
@@ -301,16 +301,20 @@ class ClientScanTest {
         write(
                 prism.resolve("mmc-pack.json"),
                 """
-                        {"components": [{"uid": "net.minecraft", "version": "1.21.1"}, {"uid": "net.neoforged"}]}"""
+                        {"components": [{"uid": "net.minecraft", "version": "1.21.1"},
+                         {"uid": "net.neoforged", "version": "21.1.206"}]}"""
         );
-        assertEquals(new GameSetup(Loader.NEOFORGE, "1.21.1"), ClientFolder.setup(prism.resolve(".minecraft/mods")));
+        assertEquals(
+                new GameSetup(Loader.NEOFORGE, "1.21.1", "21.1.206"),
+                ClientFolder.setup(prism.resolve(".minecraft/mods"))
+        );
 
         Path curseForge = directory.resolve("curseforge");
         write(
                 curseForge.resolve("minecraftinstance.json"),
                 "{\"gameVersion\": \"1.20.1\", \"baseModLoader\": {\"name\": \"forge-47.2.0\"}}"
         );
-        assertEquals(new GameSetup(Loader.FORGE, "1.20.1"), ClientFolder.setup(curseForge.resolve("mods")));
+        assertEquals(new GameSetup(Loader.FORGE, "1.20.1", "47.2.0"), ClientFolder.setup(curseForge.resolve("mods")));
 
         write(
                 prism.resolve("mmc-pack.json"),
@@ -321,12 +325,15 @@ class ClientScanTest {
         assertEquals(new GameSetup(Loader.QUILT, "1.20.1"), ClientFolder.setup(prism.resolve(".minecraft/mods")));
         write(
                 curseForge.resolve("minecraftinstance.json"),
-                "{\"gameVersion\": \"1.20.1\", \"baseModLoader\": {\"name\": \"quilt-0.30.2\"}}"
+                "{\"gameVersion\": \"1.20.1\", \"baseModLoader\": {\"name\": \"quilt-0.20.0-beta.9-1.20.1\"}}"
         );
-        assertEquals(new GameSetup(Loader.QUILT, "1.20.1"), ClientFolder.setup(curseForge.resolve("mods")));
+        assertEquals(
+                new GameSetup(Loader.QUILT, "1.20.1", "0.20.0-beta.9"),
+                ClientFolder.setup(curseForge.resolve("mods"))
+        );
 
         write(client.resolve("logs/latest.log"), "args [--fml.neoForgeVersion, 21.1.77, --fml.mcVersion, 1.21.1]");
-        assertEquals(new GameSetup(Loader.NEOFORGE, "1.21.1"), ClientFolder.setup(mods));
+        assertEquals(new GameSetup(Loader.NEOFORGE, "1.21.1", "21.1.77"), ClientFolder.setup(mods));
     }
 
     @Test
@@ -334,7 +341,31 @@ class ClientScanTest {
         write(client.resolve("minecraftinstance.json"), "{\"gameVersion\": ");
         write(directory.resolve("mmc-pack.json"), "not JSON");
         write(client.resolve("logs/latest.log"), "Loading Minecraft 1.20.1 with Fabric Loader 0.15.0");
-        assertEquals(new GameSetup(Loader.FABRIC, "1.20.1"), ClientFolder.setup(mods));
+        assertEquals(new GameSetup(Loader.FABRIC, "1.20.1", "0.15.0"), ClientFolder.setup(mods));
+    }
+
+    /**
+     * The version of the loader must come from the same loader. A log can be older than the files of the launcher.
+     */
+    @Test
+    void neverMixesVersionsOfLoaders() throws IOException {
+        write(client.resolve("logs/latest.log"), "Loading Minecraft 1.20.1 with Fabric Loader 0.15.0");
+        write(client.resolve("minecraftinstance.json"), "{\"baseModLoader\": {\"name\": \"other-7\"}}");
+        assertEquals(new GameSetup(Loader.FABRIC, "1.20.1", "0.15.0"), ClientFolder.setup(mods));
+        write(
+                directory.resolve("mmc-pack.json"),
+                """
+                        {"components": [{"uid": "net.minecraft", "version": "1.20.1"},
+                         {"uid": "net.minecraftforge"}]}"""
+        );
+        assertEquals(new GameSetup(Loader.FORGE, "1.20.1", ""), ClientFolder.setup(mods));
+        write(
+                directory.resolve("mmc-pack.json"),
+                """
+                        {"components": [{"uid": "net.minecraft", "version": "1.21"},
+                         {"uid": "net.fabricmc.fabric-loader"}]}"""
+        );
+        assertEquals(new GameSetup(Loader.FABRIC, "1.21", "0.15.0"), ClientFolder.setup(mods));
     }
 
     @Test
@@ -404,7 +435,7 @@ class ClientScanTest {
         assertEquals(List.of("both"), ids(scan.recommended()));
         assertEquals(List.of("twice", "twice", "unclear"), ids(scan.undecided()).stream().sorted().toList());
         assertEquals(List.of(), scan.existing());
-        assertEquals(new GameSetup(Loader.FABRIC, "1.20.1"), scan.client());
+        assertEquals(new GameSetup(Loader.FABRIC, "1.20.1", "0.15.11"), scan.client());
         assertEquals(List.of(), ClientScan.of(client, new GameSetup(Loader.FORGE, "")).recommended());
     }
 

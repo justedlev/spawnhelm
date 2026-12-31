@@ -131,7 +131,12 @@ class VersionCatalogTest {
         var versions = catalog.versions();
         assertFalse(versions.get(0).stable());
         double[] progress = new double[1];
-        var download = catalog.download(versions.get(1), directory.resolve("new"), value -> progress[0] = value);
+        var download = TestBuilds.download(
+                catalog,
+                versions.get(1),
+                directory.resolve("new"),
+                value -> progress[0] = value
+        );
         assertArrayEquals(JAR, Files.readAllBytes(download.jar()));
         assertEquals(25, download.javaVersion());
         assertEquals(1.0, progress[0]);
@@ -145,7 +150,8 @@ class VersionCatalogTest {
                 "error.download.checksum",
                 assertThrows(
                         UserException.class,
-                        () -> catalog.download(
+                        () -> TestBuilds.download(
+                                catalog,
                                 versions.get(0),
                                 directory,
                                 value -> {
@@ -157,7 +163,8 @@ class VersionCatalogTest {
                 "error.download.no-server",
                 assertThrows(
                         UserException.class,
-                        () -> catalog.download(
+                        () -> TestBuilds.download(
+                                catalog,
                                 versions.get(2),
                                 directory,
                                 value -> {
@@ -180,7 +187,8 @@ class VersionCatalogTest {
                         "error.download.timeout",
                         assertThrows(
                                 UserException.class,
-                                () -> catalog.download(
+                                () -> TestBuilds.download(
+                                        catalog,
                                         version,
                                         directory,
                                         value -> {
@@ -232,6 +240,7 @@ class VersionCatalogTest {
         long start = System.nanoTime();
         var download = catalog(stallTimeout).download(
                 version,
+                null,
                 directory,
                 value -> {
                 }
@@ -266,7 +275,8 @@ class VersionCatalogTest {
                 "error.download.connection",
                 assertThrows(
                         UserException.class,
-                        () -> catalog.download(
+                        () -> TestBuilds.download(
+                                catalog,
                                 version,
                                 directory,
                                 value -> {
@@ -290,7 +300,7 @@ class VersionCatalogTest {
             // The dialog cancels its work in the same way.
             Future<?> work = executor.submit(() -> {
                 try {
-                    catalog.download(version, directory, value -> started.countDown());
+                    TestBuilds.download(catalog, version, directory, value -> started.countDown());
                 } catch (Exception e) {
                     error.set(e);
                 } finally {

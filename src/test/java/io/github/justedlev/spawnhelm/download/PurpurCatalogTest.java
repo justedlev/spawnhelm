@@ -1,6 +1,7 @@
 package io.github.justedlev.spawnhelm.download;
 
 import io.github.justedlev.spawnhelm.UserException;
+import io.github.justedlev.spawnhelm.download.ServerSource.Build;
 import io.github.justedlev.spawnhelm.download.ServerSource.Version;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,6 +20,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -45,9 +47,19 @@ class PurpurCatalogTest {
         service.serve("/minecraft", "{'javaVersion':{'majorVersion':21}}");
         service.serve(VERSIONS, "{'metadata':{'current':'2.0'},'versions':['1.9','1.10','2.0','3.0']}");
         String md5 = HexFormat.of().formatHex(MessageDigest.getInstance("MD5").digest(JAR));
-        service.serve(VERSIONS + "/2.0/latest", build("SUCCESS", md5));
+        service.serve(
+                VERSIONS + "/2.0",
+                "{'builds':{'all':[{'build':'4','result':'SUCCESS','metadata':{'type':'experimental'}},"
+                        + "{'build':'5','result':'SUCCESS','metadata':{}},{'build':'6','result':'FAILURE'},"
+                        + "{'build':'7','result':'SUCCESS'},{'build':'8','result':'FAILURE','md5':'00'}]}}"
+        );
+        service.serve(
+                VERSIONS + "/3.0",
+                "{'builds':{'all':[{'build':'7','result':'SUCCESS','metadata':{'type':'experimental'}}]}}"
+        );
+        service.serve(VERSIONS + "/2.0/7", build("SUCCESS", md5));
         service.serve(VERSIONS + "/2.0/7/download", JAR);
-        service.serve(VERSIONS + "/3.0/latest", build("SUCCESS", md5));
+        service.serve(VERSIONS + "/3.0/7", build("SUCCESS", md5));
         service.serve(VERSIONS + "/3.0/7/download", JAR);
     }
 
@@ -99,7 +111,7 @@ class PurpurCatalogTest {
     @Test
     void downloadsNewestBuild() throws Exception {
         List<Double> progress = new ArrayList<>();
-        var download = catalog.download(version("2.0"), directory, progress::add);
+        var download = TestBuilds.download(catalog, version("2.0"), directory, progress::add);
         assertEquals(directory.resolve("server.jar"), download.jar());
         assertArrayEquals(JAR, Files.readAllBytes(download.jar()));
         assertEquals(21, download.javaVersion());
@@ -110,7 +122,8 @@ class PurpurCatalogTest {
     void acceptsUnknownJavaVersion() throws Exception {
         assertEquals(
                 0,
-                catalog.download(
+                TestBuilds.download(
+                        catalog,
                         version("3.0"),
                         directory,
                         value -> {
@@ -121,13 +134,14 @@ class PurpurCatalogTest {
 
     @Test
     void rejectsDamagedDownload() throws Exception {
-        service.serve(VERSIONS + "/2.0/latest", build("SUCCESS", "00"));
+        service.serve(VERSIONS + "/2.0/7", build("SUCCESS", "00"));
         Version version = version("2.0");
         assertEquals(
                 "error.download.checksum",
                 assertThrows(
                         UserException.class,
-                        () -> catalog.download(
+                        () -> TestBuilds.download(
+                                catalog,
                                 version,
                                 directory,
                                 value -> {
@@ -140,11 +154,12 @@ class PurpurCatalogTest {
 
     @Test
     void rejectsBuildWithoutChecksum() throws Exception {
-        service.serve(VERSIONS + "/2.0/latest", "{'build':'7','result':'SUCCESS','md5':null}");
+        service.serve(VERSIONS + "/2.0/7", "{'build':'7','result':'SUCCESS','md5':null}");
         Version version = version("2.0");
         assertTrue(assertThrows(
                 IOException.class,
-                () -> catalog.download(
+                () -> TestBuilds.download(
+                        catalog,
                         version,
                         directory,
                         value -> {
@@ -165,7 +180,8 @@ class PurpurCatalogTest {
                 "error.download.no-build",
                 assertThrows(
                         UserException.class,
-                        () -> catalog.download(
+                        () -> TestBuilds.download(
+                                catalog,
                                 missing,
                                 directory,
                                 value -> {
@@ -173,13 +189,14 @@ class PurpurCatalogTest {
                         )
                 ).key()
         );
-        service.serve(VERSIONS + "/1.10/latest", build("FAILURE", ""));
+        service.serve(VERSIONS + "/1.10", "{'builds':{'latest':null,'all':[{'build':'7','result':'FAILURE'}]}}");
         Version failed = version("1.10");
         assertEquals(
                 "error.download.no-build",
                 assertThrows(
                         UserException.class,
-                        () -> catalog.download(
+                        () -> TestBuilds.download(
+                                catalog,
                                 failed,
                                 directory,
                                 value -> {
@@ -187,6 +204,57 @@ class PurpurCatalogTest {
                         )
                 ).key()
         );
+        assertNoFiles();
+    }
+
+    @Test
+    void offersSuccessfulBuilds() throws Exception {
+        Version version = version("2.0");
+        assertNull(service.received(VERSIONS + "/2.0"));
+        List<Build> builds = catalog.builds(version);
+        assertEquals(List.of("7", "5", "4"), TestBuilds.ids(builds));
+        assertEquals(List.of("7", "5"), TestBuilds.stable(builds));
+        assertEquals("7", TestBuilds.recommended(builds).id());
+        assertNull(service.received(VERSIONS + "/3.0"));
+        List<Build> experimental = catalog.builds(version("3.0"));
+        assertEquals(List.of(), TestBuilds.stable(experimental));
+        assertEquals("7", TestBuilds.recommended(experimental).id());
+    }
+
+    @Test
+    void downloadsChosenBuildOrNothing() throws Exception {
+        Version version = version("2.0");
+        Build build = TestBuilds.find(catalog, version, "5");
+        assertGone(version, build);
+        service.serve(VERSIONS + "/2.0/5", build("FAILURE", ""));
+        assertGone(version, build);
+        String md5 = HexFormat.of().formatHex(MessageDigest.getInstance("MD5").digest(JAR));
+        service.serve(VERSIONS + "/2.0/5", build("SUCCESS", md5));
+        assertGone(version, build);
+        service.serve(VERSIONS + "/2.0/5/download", JAR);
+        catalog.download(
+                version,
+                build,
+                directory,
+                value -> {
+                }
+        );
+        assertNull(service.received(VERSIONS + "/2.0/7"));
+    }
+
+    private void assertGone(Version version, Build build) throws IOException {
+        UserException failure = assertThrows(
+                UserException.class,
+                () -> catalog.download(
+                        version,
+                        build,
+                        directory,
+                        value -> {
+                        }
+                )
+        );
+        assertEquals("error.download.build-gone", failure.key());
+        assertEquals(List.of("5", "2.0"), List.of(failure.arguments()));
         assertNoFiles();
     }
 }

@@ -50,6 +50,8 @@ class ClientImportTest {
     private Path client;
     private Path target;
     private ServerManager manager;
+    private static final ServerSource.Build BUILD = new ServerSource.Build("0.16.9", true, true, null);
+
     private final Source source = new Source();
 
     /**
@@ -75,9 +77,10 @@ class ClientImportTest {
         }
 
         @Override
-        public Download download(Version version, Path directory, Progress progress)
+        public Download download(Version version, Build build, Path directory, Progress progress)
                 throws IOException, InterruptedException {
             downloads++;
+            assertEquals(BUILD, build);
             progress.accept(0.5);
             Path jar = FakeServer.createJar(directory);
             action.run();
@@ -148,7 +151,7 @@ class ClientImportTest {
     }
 
     private ClientImport work(String version, ClientWorld world) throws Exception {
-        return new ClientImport(client, source, new ServerSource.Version(version, true, null), mods(), world);
+        return new ClientImport(client, source, new ServerSource.Version(version, true, null), BUILD, mods(), world);
     }
 
     private ClientImport.Result create(String version, Steps steps) throws Exception {

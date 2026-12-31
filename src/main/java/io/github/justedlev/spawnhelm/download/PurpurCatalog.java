@@ -33,8 +33,8 @@ public final class PurpurCatalog implements ServerSource {
     }
 
     /**
-     * Each version stands for its newest successful build. Versions after the current one of the project are not
-     * stable. Only the builds themselves are marked as experimental, which would take a request for each version.
+     * Versions after the current one of the project are not stable. Only the builds themselves are marked as
+     * experimental, which would take a request for each version.
      */
     @Override
     public List<Version> versions() throws IOException, InterruptedException, UserException {
@@ -49,44 +49,69 @@ public final class PurpurCatalog implements ServerSource {
                 .mapToObj(index -> new Version(
                         ids.get(index),
                         index <= current,
-                        service.resolve("v2/purpur/" + Downloader.encode(ids.get(index)) + "/latest")
+                        service.resolve("v2/purpur/" + Downloader.encode(ids.get(index)))
                 ))
                 .toList()
                 .reversed();
     }
 
+    /**
+     * Failed builds have no file. The newest of the others is recommended even if it is experimental, as in the link
+     * for the latest build that the service offers.
+     */
     @Override
-    public Download download(Version version, Path directory, Progress progress)
-            throws IOException, InterruptedException, UserException {
-        JsonNode build = latestBuild(version);
-        String md5 = build.path("md5").asText("");
-        if (md5.isEmpty()) {
-            throw new IOException("Purpur: no checksum in " + version.details());
-        }
-        int javaVersion = minecraft.javaVersion(version.id());
-        // Not "latest/download", which could already be a newer build with another checksum.
-        URI file = version.details().resolve(Downloader.encode(build.path("build").asText()) + "/download");
-        // MD5 is the only checksum the service provides.
-        Path jar = downloader.server(file, directory, 0, Downloader.checksum("MD5", md5), progress);
-        return new Download(jar, javaVersion);
-    }
-
-    private JsonNode latestBuild(Version version) throws IOException, InterruptedException, UserException {
-        JsonNode build;
+    public List<Build> builds(Version version) throws IOException, InterruptedException, UserException {
+        // Without this parameter, the answer does not tell which builds failed or are experimental.
+        JsonNode answer;
         try {
-            build = downloader.json(version.details());
+            answer = downloader.json(URI.create(version.details() + "?detailed=true"));
         } catch (Downloader.StatusException e) {
             if (e.status() != 404) {
                 throw e;
             }
-            // "latest" leaves out failed and unfinished builds, so it is missing if there are no others.
             UserException failure = new UserException("error.download.no-build", version.id());
             failure.initCause(e);
             throw failure;
         }
-        if (!build.path("result").asText().equals("SUCCESS")) {
-            throw new UserException("error.download.no-build", version.id());
+        List<Build> builds = answer
+                .at("/builds/all")
+                .valueStream()
+                .filter(PurpurCatalog::isSuccessful)
+                .map(node -> new Build(
+                        node.path("build").asText(),
+                        !node.at("/metadata/type").asText().equals("experimental"),
+                        false,
+                        URI.create(version.details() + "/" + Downloader.encode(node.path("build").asText()))
+                ))
+                .toList()
+                // The service lists the oldest build first.
+                .reversed();
+        return Builds.requireAny(version, Builds.recommend(builds, 0));
+    }
+
+    private static boolean isSuccessful(JsonNode build) {
+        return build.path("result").asText().equals("SUCCESS");
+    }
+
+    @Override
+    public Download download(Version version, Build build, Path directory, Progress progress)
+            throws IOException, InterruptedException, UserException {
+        JsonNode details = Builds.request(version, build, () -> downloader.json(build.details()));
+        if (!isSuccessful(details)) {
+            throw new UserException("error.download.build-gone", build.id(), version.id());
         }
-        return build;
+        String md5 = details.path("md5").asText("");
+        if (md5.isEmpty()) {
+            throw new IOException("Purpur: no checksum in " + build.details());
+        }
+        int javaVersion = minecraft.javaVersion(version.id());
+        URI file = URI.create(build.details() + "/download");
+        // MD5 is the only checksum the service provides.
+        Path jar = Builds.request(
+                version,
+                build,
+                () -> downloader.server(file, directory, 0, Downloader.checksum("MD5", md5), progress)
+        );
+        return new Download(jar, javaVersion);
     }
 }

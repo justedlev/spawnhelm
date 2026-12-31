@@ -2,6 +2,7 @@ package io.github.justedlev.spawnhelm.download;
 
 import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.download.FakeInstaller.Behavior;
+import io.github.justedlev.spawnhelm.download.ServerSource.Build;
 import io.github.justedlev.spawnhelm.download.ServerSource.Version;
 import io.github.justedlev.spawnhelm.files.LocalSystem;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
@@ -25,6 +26,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -117,17 +119,49 @@ class NeoForgeCatalogTest {
                 versions.stream().filter(Version::stable).map(Version::id).toList()
         );
         // A stable build is chosen even if a beta build is newer.
-        assertEquals(service.uri().resolve(INSTALLER), version("1.21.1").details());
+        assertEquals(
+                service.uri().resolve(INSTALLER),
+                TestBuilds.recommended(version("1.21.1").builds()).details()
+        );
         assertEquals(
                 service.uri().resolve(REPOSITORY + "20.3.10-beta/neoforge-20.3.10-beta-installer.jar"),
-                version("1.20.3").details()
+                TestBuilds.recommended(version("1.20.3").builds()).details()
         );
+    }
+
+    @Test
+    void offersBuildsForVersion() throws Exception {
+        List<Build> builds = catalog.builds(version("1.21.1"));
+        assertEquals(List.of("21.1.300-beta", "21.1.268", "21.1.100", "21.1.99"), TestBuilds.ids(builds));
+        assertEquals(List.of("21.1.268", "21.1.100", "21.1.99"), TestBuilds.stable(builds));
+    }
+
+    @Test
+    void neverReplacesMissingBuild() throws Exception {
+        serveInstaller();
+        Version version = version("1.21.1");
+        Build build = TestBuilds.find(catalog, version, "21.1.100");
+        UserException failure = assertThrows(
+                UserException.class,
+                () -> catalog.download(
+                        version,
+                        build,
+                        directory,
+                        share -> {
+                        }
+                )
+        );
+        assertEquals("error.download.build-gone", failure.key());
+        assertNull(service.received(INSTALLER));
+        assertTrue(service.requests().contains(REPOSITORY + "21.1.100/neoforge-21.1.100-installer.jar.sha256"));
+        assertFalse(Files.exists(directory));
     }
 
     @Test
     void installsServerThatIsRecognized() throws Exception {
         serveInstaller();
-        var download = catalog.download(
+        var download = TestBuilds.download(
+                catalog,
                 version("1.21.1"),
                 directory,
                 share -> {
@@ -148,7 +182,8 @@ class NeoForgeCatalogTest {
         Version version = version("1.21.1");
         UserException failure = assertThrows(
                 UserException.class,
-                () -> catalog.download(
+                () -> TestBuilds.download(
+                        catalog,
                         version,
                         directory,
                         share -> {

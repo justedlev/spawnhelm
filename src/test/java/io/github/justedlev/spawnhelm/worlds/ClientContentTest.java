@@ -195,7 +195,7 @@ class ClientContentTest {
         assertEquals(List.of("Newest", "Older", "Unknown"), content.worlds().stream().map(ClientWorld::name).toList());
         assertEquals(List.of("damaged"), content.damaged());
         assertFalse(content.hasMods());
-        assertEquals(new GameSetup(Loader.FABRIC, "1.21.4"), content.setup());
+        assertEquals(new GameSetup(Loader.FABRIC, "1.21.4", "0.15.11"), content.setup());
         assertEquals(content, ClientContent.of(saves));
         assertEquals(before, TestWorlds.state(client));
     }

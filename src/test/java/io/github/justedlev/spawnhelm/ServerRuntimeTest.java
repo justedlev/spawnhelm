@@ -114,6 +114,7 @@ class ServerRuntimeTest {
             Path folder = directory.resolve("new server");
             Future<?> download = work(() -> runtime.catalog().download(
                     new ServerSource.Version("test", true, address.resolve("details.json")),
+                    null,
                     folder,
                     share -> received.countDown()
             ));
