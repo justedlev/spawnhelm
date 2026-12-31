@@ -641,11 +641,9 @@ such as `latest.log.1`.
 **Log folder.** The log files are in `logs` in the data folder. Only the installed version on Linux keeps them in
 `~/.local/state/spawnhelm/logs`, because the XDG Base Directory Specification has a place of its own for them.
 
-`LogFolder` uses the folder only if it was empty or missing, and marks it with the file `.spawnhelm-logs`. The names of
-the files cannot show whose folder it is, because Minecraft also writes `latest.log`. If something else is there, the
-log goes to `spawnhelm-logs` next to it. A link does not count as an own folder, because the lock does not protect its
-target. If neither folder can be used, `Startup` logs a warning, and the application starts without a log file.
-`LogArchives` lists only the log folder, and in it only names that it creates itself.
+`AppStorage.prepareLogDirectory` refuses a link, because the lock does not protect its target. If the folder cannot be
+used, `Startup` logs a warning, and the application starts without a log file. `LogArchives` lists only the log folder,
+and in it only names that it creates itself, so other files there stay.
 
 Log files with the names from before (`spawnhelm.N.log` in version 1.2.1, and `spawnkeeper.N.log` until 1.2.0) stay
 untouched. They can still be needed to report a problem from before the update, and they do not grow any more. The same

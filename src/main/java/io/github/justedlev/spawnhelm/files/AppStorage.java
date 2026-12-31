@@ -22,6 +22,7 @@ import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.List;
@@ -170,13 +171,19 @@ public class AppStorage {
      * Returns the folder where {@link LogSystem} writes its files, and creates it if it does not exist. Call it after
      * {@link #lock}.
      *
-     * @throws IOException if there is no folder that belongs only to the log
+     * @throws IOException if the folder cannot be used
      */
     public Path prepareLogDirectory() throws IOException {
         // Linux has a separate place for configuration, which is not meant for log files.
-        return LogFolder.prepare(portableRoot == null && !isWindows()
+        Path folder = portableRoot == null && !isWindows()
                 ? home().resolve(".local").resolve("state").resolve("spawnhelm").resolve("logs")
-                : directory.resolve("logs"));
+                : directory.resolve("logs");
+        Files.createDirectories(folder);
+        // The lock does not protect the target of a link, which another copy could use too.
+        if (!FileTree.isRealDirectory(folder)) {
+            throw new NotDirectoryException(folder.toString());
+        }
+        return folder;
     }
 
     /**
@@ -184,7 +191,7 @@ public class AppStorage {
      * not distinguish upper and lower case.
      */
     static boolean isDataFile(String name) {
-        return Stream.of(SERVERS, BACKUPS, SETTINGS, LOCK, Configuration.FILE, LogFolder.MARK)
+        return Stream.of(SERVERS, BACKUPS, SETTINGS, LOCK, Configuration.FILE)
                 .anyMatch(name::equalsIgnoreCase)
                 || OldData.isFile(name);
     }

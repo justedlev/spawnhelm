@@ -332,14 +332,12 @@ class SpawnhelmApplicationTest {
 
     @Test
     void startsWithoutLogFolder() throws Exception {
-        // Files in place of the folders fail on every system, also for administrators.
+        // A file in place of the folder fails on every system, also for administrators.
         Path logs = logs(false);
         Files.createDirectories(logs.getParent());
         Files.writeString(logs, "file");
-        Files.writeString(logs.resolveSibling("spawnhelm-logs"), "other");
         assertEquals(Optional.empty(), tryStart(AppStorage.inHome(home)));
         assertEquals("file", Files.readString(logs));
-        assertEquals("other", Files.readString(logs.resolveSibling("spawnhelm-logs")));
     }
 
     /**

@@ -874,10 +874,8 @@ text editor. [Where your data is](#where-your-data-is) shows the folder. Add the
 reports are public. Spawnhelm leaves out console commands, server output, player names, IP addresses, server names,
 and folders, but lines from older versions can contain folder names, which often include your user name.
 
-**If the folder already has other files.** Spawnhelm never writes its log to a folder that already has files of another
-program, or to a link. It then uses `spawnhelm-logs` next to it. An empty file with the name `.spawnhelm-logs` marks the
-folder of the log, so do not delete it while other files are there. If neither folder can be used, Spawnhelm starts
-without a log file.
+**If there is no log file.** Spawnhelm starts without one if it cannot use the folder, for example because `logs` is a
+file or a link. Remove it or give it another name, then start Spawnhelm again.
 
 **Read older messages.** When `latest.log` reaches about 1 MB, Spawnhelm compresses it into an archive, such as
 `spawnhelm-2026-01-15-1.log.gz`, and starts a new file. The name shows the day on which the file was full, and a number
