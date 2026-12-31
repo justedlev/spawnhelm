@@ -711,6 +711,10 @@ What happens then depends on how you installed Spawnhelm:
 | Linux package | The system asks for the password of an administrator and installs the package. Spawnhelm then closes and starts again |
 | Portable version | Spawnhelm closes and starts again with the new version. See [below](#portable-version) |
 
+You can still cancel while Spawnhelm prepares the installation or the system asks for the password. Spawnhelm then stays
+open, and the version does not change. A Linux package whose installation has already begun is installed completely.
+Spawnhelm tells you so, and uses the new version from its next start on.
+
 Servers, worlds, and settings stay as they are. If something fails, the version you have keeps working, and the message
 has a link to the page of the new version, where you can download it yourself.
 

@@ -26,9 +26,12 @@ import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -135,7 +138,7 @@ class UpdaterTest {
     @CsvSource({
             "DEB, apt-get, install -y --no-remove -o DPkg::Lock::Timeout=60",
             "RPM, dnf, install -y",
-            "RPM, rpm, --upgrade"
+            "RPM, rpm, --upgrade --replacepkgs"
     })
     @EnabledOnOs(OS.LINUX)
     void installsPackageWithAdministratorRights(PackageType type, String manager, String options) throws Exception {
@@ -206,9 +209,66 @@ class UpdaterTest {
                 Files.writeString(Files.createDirectory(temporary.resolve("changed")).resolve("a.deb"), "other"),
                 programs
         );
-        assertEquals("error.download.checksum", assertThrows(UserException.class, changed::begin).key());
+        assertEquals("error.update.changed", assertThrows(UserException.class, changed::begin).key());
+        // The user can press the button again.
+        assertEquals("error.update.changed", assertThrows(UserException.class, changed::begin).key());
+        assertFalse(changed.isInstalled());
         assertNull(Programs.arguments(pkexec));
         assertFalse(Files.exists(temporary.resolve("changed")));
+    }
+
+    /**
+     * The question for the password closes, and nothing is installed.
+     */
+    @Test
+    @EnabledOnOs(OS.LINUX)
+    void cancelingClosesQuestion() throws Exception {
+        Path question = Programs.script(programs.resolve("pkexec"), "touch \"$0.asks\"\nexec sleep 60\n");
+        Path manager = program("apt-get", 0);
+        PreparedUpdate update = prepare(PackageType.DEB, PACKAGE);
+        FutureTask<UserException> failure =
+                new FutureTask<>(() -> assertThrows(UserException.class, update::begin));
+        Thread.ofPlatform().daemon().start(failure);
+        while (Files.notExists(question.resolveSibling("pkexec.asks"))) {
+            Thread.sleep(20);
+        }
+        update.cancel();
+        assertNotNull(failure.get(20, TimeUnit.SECONDS));
+        assertFalse(update.isInstalled());
+        assertNull(Programs.arguments(manager));
+    }
+
+    /**
+     * The package manager has the rights already, so it finishes its work.
+     */
+    @Test
+    @EnabledOnOs(OS.LINUX)
+    void cancelingTooLateInstallsPackage() throws Exception {
+        Path pkexec = Programs.script(
+                programs.resolve("pkexec"),
+                """
+                trap '' TERM
+                touch "$0.begun"
+                while [ ! -e "$0.canceled" ]; do sleep 0.05; done
+                sleep 0.5
+                """
+        );
+        PreparedUpdate update = prepare(PackageType.DEB, PACKAGE);
+        FutureTask<Void> work = new FutureTask<>(() -> {
+            update.begin();
+            return null;
+        });
+        Thread.ofPlatform().daemon().start(work);
+        while (Files.notExists(pkexec.resolveSibling("pkexec.begun"))) {
+            Thread.sleep(20);
+        }
+        assertFalse(update.isInstalled());
+        update.cancel();
+        Files.createFile(pkexec.resolveSibling("pkexec.canceled"));
+        work.get(20, TimeUnit.SECONDS);
+        assertTrue(update.isInstalled());
+        update.discard();
+        assertTrue(update.isInstalled());
     }
 
     /**

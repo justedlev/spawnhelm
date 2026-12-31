@@ -16,7 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -106,6 +106,7 @@ public final class Relaunch {
 
     private static final String READY = "spawnhelm-update: ready";
     private static final Duration START_LIMIT = Duration.ofSeconds(60);
+    private static final Duration CANCEL_INTERVAL = Duration.ofMillis(100);
     private static final int SHOWN_LINES = 6;
 
     /**
@@ -139,10 +140,12 @@ public final class Relaunch {
      * Installs a package on Linux, and then waits for the end of a process. This has no time limit, because the user
      * may have to enter a password.
      *
-     * @param app     the process to wait for
-     * @param command installs the package. Empty if there is none.
+     * @param app      the process to wait for
+     * @param command  installs the package. Empty if there is none.
+     * @param canceled whether the user does not want the installation anymore. A package manager that has already begun
+     *                 finishes its work, and this method returns normally then.
      */
-    static Relaunch onLinux(long app, Path launcher, List<String> command)
+    static Relaunch onLinux(long app, Path launcher, List<String> command, BooleanSupplier canceled)
             throws IOException, InterruptedException, UserException, InstallException {
         List<String> arguments = new ArrayList<>(List.of(
                 "/bin/sh",
@@ -153,7 +156,7 @@ public final class Relaunch {
                 launcher.toString()
         ));
         arguments.addAll(command);
-        return start(new ProcessBuilder(arguments), launcher, command.isEmpty() ? START_LIMIT : null);
+        return start(new ProcessBuilder(arguments), launcher, command.isEmpty() ? START_LIMIT : null, canceled);
     }
 
     /**
@@ -183,13 +186,13 @@ public final class Relaunch {
             variables.put("SPAWNHELM_INSTALLER", installer.toString());
             variables.put("SPAWNHELM_DOWNLOAD", installer.getParent().toString());
         }
-        return start(builder, launcher, START_LIMIT);
+        return start(builder, launcher, START_LIMIT, () -> false);
     }
 
     /**
      * @param limit how long the process may take until it waits, or null
      */
-    private static Relaunch start(ProcessBuilder builder, Path launcher, Duration limit)
+    private static Relaunch start(ProcessBuilder builder, Path launcher, Duration limit, BooleanSupplier canceled)
             throws IOException, InterruptedException, UserException, InstallException {
         cleanEnvironment(builder.environment(), launcher);
         // Not the folder of the application, which Windows could not replace then.
@@ -202,7 +205,12 @@ public final class Relaunch {
             List<String> output = new ArrayList<>();
             Thread reader = Thread.ofPlatform().daemon().name("update-output").start(() -> read(process, output));
             if (limit == null) {
-                reader.join();
+                while (!reader.join(CANCEL_INTERVAL)) {
+                    // Again each time, because the program that asks may not have started before.
+                    if (canceled.getAsBoolean()) {
+                        endQuestion(process);
+                    }
+                }
             } else {
                 reader.join(limit);
             }
@@ -218,11 +226,19 @@ public final class Relaunch {
             return new Relaunch(process);
         } finally {
             if (!waiting) {
-                // Closes the question for the password too. A package manager that already has administrator rights
-                // cannot be ended, and must not be: it finishes its work.
-                process.descendants().forEach(ProcessHandle::destroy);
+                endQuestion(process);
                 process.destroy();
             }
+        }
+    }
+
+    /**
+     * Closes the question for the password. A package manager that already has administrator rights must finish its
+     * work. This user cannot end it, except for the administrator, who is never asked.
+     */
+    private static void endQuestion(Process process) {
+        if (!System.getProperty("user.name").equals("root")) {
+            process.descendants().forEach(ProcessHandle::destroy);
         }
     }
 

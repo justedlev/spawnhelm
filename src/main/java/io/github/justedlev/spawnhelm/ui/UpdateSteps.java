@@ -30,14 +30,17 @@ final class UpdateSteps {
     }
 
     void install(Release release, PreparedUpdate update) {
-        boolean begun = new InstallUpdateDialog(context, release, update, busy).showAndWait().orElse(false);
-        if (!begun) {
-            discard(update);
-        } else if (busy.getAsBoolean()) {
-            discard(update);
-            context.dialogs().info(context.texts().get("update.busy"));
-        } else {
+        InstallUpdateDialog dialog = new InstallUpdateDialog(context, release, update, busy);
+        boolean begun = dialog.showAndWait().orElse(false);
+        if (begun && !dialog.canceled() && !busy.getAsBoolean()) {
             finish(update);
+            return;
+        }
+        discard(update);
+        if (update.isInstalled()) {
+            context.dialogs().info(context.texts().get("update.installed", release.version()));
+        } else if (begun && !dialog.canceled()) {
+            context.dialogs().info(context.texts().get("update.busy"));
         }
     }
 

@@ -151,7 +151,12 @@ final class PortableArchive {
         if (!safe) {
             throw unsafe();
         }
-        return target.resolve(path.substring(PREFIX.length()));
+        // Checked once more in the usual way, in case the system understands a name differently.
+        Path resolved = target.resolve(path.substring(PREFIX.length())).normalize();
+        if (!resolved.startsWith(target.normalize())) {
+            throw unsafe();
+        }
+        return resolved;
     }
 
     private boolean isWanted(Path path) {

@@ -41,6 +41,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
@@ -66,6 +67,7 @@ class UpdateStepsTest {
         private IOException finishFailure;
         private Runnable duringBegin = () -> {
         };
+        private volatile boolean installed;
 
         @Override
         public void begin() throws UserException {
@@ -74,6 +76,17 @@ class UpdateStepsTest {
             if (beginFailure != null) {
                 throw beginFailure;
             }
+        }
+
+        @Override
+        public void cancel() {
+            steps.add("cancel");
+            continued.countDown();
+        }
+
+        @Override
+        public boolean isInstalled() {
+            return installed;
         }
 
         @Override
@@ -98,6 +111,10 @@ class UpdateStepsTest {
     private final BlockingQueue<String> steps = new LinkedBlockingQueue<>();
     private final BlockingQueue<String> opened = new LinkedBlockingQueue<>();
     private final FakeUpdate update = new FakeUpdate();
+    /**
+     * Lets the installation wait until the user has canceled it.
+     */
+    private final CountDownLatch continued = new CountDownLatch(1);
     private volatile boolean busy;
     private FakeService service;
     private Path file;
@@ -310,6 +327,70 @@ class UpdateStepsTest {
         press("update.install");
         TestWindow.answerMessage(texts.get("update.busy"), texts.get("action.close"));
         assertSteps("begin", "discard");
+    }
+
+    /**
+     * The next start uses the new version then, so the user must not start the update again.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "ru"})
+    void busyAfterInstallationExplainsNextStart(String language) throws Exception {
+        prepare(language, PackageType.DEB);
+        update.duringBegin = () -> {
+            busy = true;
+            update.installed = true;
+        };
+        install();
+        press("update.install");
+        TestWindow.answerMessage(texts.get("update.installed", "1.1.0"), texts.get("action.close"));
+        assertSteps("begin", "discard");
+    }
+
+    /**
+     * Canceling cannot always stop the installation, but Spawnhelm must never close after it.
+     */
+    @ParameterizedTest
+    @CsvSource({"en, EXE, false", "ru, PORTABLE_LINUX, false", "en, DEB, true", "ru, RPM, true"})
+    void cancelingKeepsApplicationOpen(String language, PackageType type, boolean installed) throws Exception {
+        prepare(language, type);
+        update.duringBegin = () -> {
+            awaitCancellation();
+            update.installed = installed;
+        };
+        install();
+        press("update.install");
+        assertEquals("begin", steps.poll(20, TimeUnit.SECONDS));
+        press("action.cancel");
+        if (installed) {
+            TestWindow.answerMessage(texts.get("update.installed", "1.1.0"), texts.get("action.close"));
+        }
+        assertSteps("cancel", "discard");
+        TestWindow.awaitNoDialogs();
+    }
+
+    /**
+     * As if the system had asked for the password until then.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "ru"})
+    void cancelingWhileSystemAsksInstallsNothing(String language) throws Exception {
+        prepare(language, PackageType.DEB);
+        update.duringBegin = this::awaitCancellation;
+        update.beginFailure = new UserException("error.update.failed", "-");
+        install();
+        press("update.install");
+        assertEquals("begin", steps.poll(20, TimeUnit.SECONDS));
+        press("action.cancel");
+        assertSteps("cancel", "discard");
+        TestWindow.awaitNoDialogs();
+    }
+
+    private void awaitCancellation() {
+        try {
+            assertTrue(continued.await(20, TimeUnit.SECONDS));
+        } catch (InterruptedException e) {
+            throw new AssertionError(e);
+        }
     }
 
     @ParameterizedTest

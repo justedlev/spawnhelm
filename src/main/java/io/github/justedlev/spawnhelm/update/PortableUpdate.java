@@ -127,7 +127,7 @@ final class PortableUpdate implements PreparedUpdate {
         try {
             relaunch = copy.type().isWindows()
                     ? Relaunch.onWindows(app, copy.launcher(), copy.folder(), null, version)
-                    : Relaunch.onLinux(app, copy.launcher(), List.of());
+                    : Relaunch.onLinux(app, copy.launcher(), List.of(), () -> false);
         } catch (Relaunch.InstallException e) {
             throw new UserException("error.update.process");
         }

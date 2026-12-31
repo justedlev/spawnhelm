@@ -18,6 +18,21 @@ public interface PreparedUpdate {
     void begin() throws IOException, InterruptedException, UserException;
 
     /**
+     * Ends {@link #begin} sooner if this is safe. Called by another thread while it runs. It can still succeed, so call
+     * {@link #discard} after it in any case.
+     */
+    default void cancel() {
+    }
+
+    /**
+     * Whether the system has already replaced the files of the running version. Neither canceling nor {@link #discard}
+     * can undo this, so the next start uses the new version.
+     */
+    default boolean isInstalled() {
+        return false;
+    }
+
+    /**
      * The last step before the application ends. If it fails, the running version stays.
      */
     void finish() throws IOException;

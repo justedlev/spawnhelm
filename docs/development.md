@@ -801,6 +801,9 @@ and `Updater` does the work. The rules:
   before the download, before the installation, and once more before the application ends.
 - **Steps.** `PreparedUpdate.begin` does everything that can fail while the window is open, `finish` is the last step
   before the application ends, and `discard` undoes the preparation.
+- **Canceling.** After the user has canceled `begin`, the application never ends by itself, also if `begin` succeeds.
+  `cancel` closes the question of `pkexec`, but a package manager that already has administrator rights finishes its
+  work. `isInstalled` then tells that the next start uses the new version.
 - **No commands from data.** The scripts in `Relaunch` are constants. Paths and versions are arguments on Linux and
   environment variables on Windows. Programs that get administrator rights come from `/usr/bin`, not from `PATH`.
 

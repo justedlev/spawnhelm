@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -43,6 +44,7 @@ final class PackageUpdate implements PreparedUpdate {
      * Null until the beginning.
      */
     private Relaunch relaunch;
+    private volatile boolean canceled;
 
     /**
      * Fails if the user could not be asked for administrator rights. Call it before the download.
@@ -56,12 +58,16 @@ final class PackageUpdate implements PreparedUpdate {
     @Override
     public void begin() throws IOException, InterruptedException, UserException {
         // Again, because some time has passed since the download.
-        if (!Checksums.of(file, "SHA-256").equals(expected.sha256())) {
+        // Another try cannot succeed after a change, because the file is deleted, and says the same again.
+        if (Files.notExists(file) || !Checksums.of(file, "SHA-256").equals(expected.sha256())) {
             discard();
-            throw new UserException("error.download.checksum");
+            throw new UserException("error.update.changed");
         }
         if (copy.isUsedByOthers()) {
             throw new UserException("error.update.in-use", copy.folder());
+        }
+        if (canceled) {
+            throw new InterruptedIOException("Canceled by the user");
         }
         long app = ProcessHandle.current().pid();
         try {
@@ -69,13 +75,26 @@ final class PackageUpdate implements PreparedUpdate {
                 relaunch = Relaunch.onWindows(app, copy.launcher(), copy.folder(), file, version);
             } else {
                 openLibraries();
-                relaunch = Relaunch.onLinux(app, copy.launcher(), installCommand());
+                relaunch = Relaunch.onLinux(app, copy.launcher(), installCommand(), () -> canceled);
                 LOG.info("Version {} was installed", version);
             }
         } catch (Relaunch.InstallException e) {
             LOG.warn("Version {} was not installed, exit code {}", version, e.exitCode);
             throw failure(e);
         }
+    }
+
+    /**
+     * Only has an effect as long as the system asks for the password.
+     */
+    @Override
+    public void cancel() {
+        canceled = true;
+    }
+
+    @Override
+    public boolean isInstalled() {
+        return relaunch != null && !copy.type().isWindows();
     }
 
     private UserException failure(Relaunch.InstallException e) {
@@ -114,7 +133,8 @@ final class PackageUpdate implements PreparedUpdate {
         if (Files.isExecutable(programs.resolve("dnf"))) {
             return List.of(program("dnf"), "install", "-y");
         }
-        return List.of(program("rpm"), "--upgrade");
+        // Unlike the others, rpm refuses a version that is already installed. The user may have canceled the restart.
+        return List.of(program("rpm"), "--upgrade", "--replacepkgs");
     }
 
     private String program(String name) {

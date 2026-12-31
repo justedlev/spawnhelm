@@ -56,7 +56,7 @@ class RelaunchTest {
     private Relaunch relaunch() throws Exception {
         return LocalSystem.isWindows()
                 ? Relaunch.onWindows(app.pid(), launcher, folder, null, "1.0.0")
-                : Relaunch.onLinux(app.pid(), launcher, List.of());
+                : Relaunch.onLinux(app.pid(), launcher, List.of(), () -> false);
     }
 
     @Test
@@ -111,7 +111,7 @@ class RelaunchTest {
     @EnabledOnOs(OS.LINUX)
     void installsWhileRunningOnLinux() throws Exception {
         Path manager = Programs.create(folder, "manager", 0);
-        Relaunch.onLinux(app.pid(), launcher, List.of(manager.toString(), "install", "$(touch x)"));
+        Relaunch.onLinux(app.pid(), launcher, List.of(manager.toString(), "install", "$(touch x)"), () -> false);
         assertEquals("install $(touch x)", Programs.arguments(manager));
         assertNull(Programs.arguments(launcher));
         app.destroyForcibly().waitFor();
@@ -124,7 +124,7 @@ class RelaunchTest {
         Path manager = Programs.create(folder, "manager", 7);
         Relaunch.InstallException failure = assertThrows(
                 Relaunch.InstallException.class,
-                () -> Relaunch.onLinux(app.pid(), launcher, List.of(manager.toString()))
+                () -> Relaunch.onLinux(app.pid(), launcher, List.of(manager.toString()), () -> false)
         );
         assertEquals(7, failure.exitCode);
         assertEquals("message of manager", failure.output);
@@ -152,7 +152,7 @@ class RelaunchTest {
         List<String> command = List.of("/bin/sh", script.toString(), temporary.toString());
         Thread caller = Thread.ofPlatform().daemon().start(() -> assertThrows(
                 InterruptedException.class,
-                () -> Relaunch.onLinux(app.pid(), launcher, command)
+                () -> Relaunch.onLinux(app.pid(), launcher, command, () -> false)
         ));
         awaitFile("begun");
         caller.interrupt();
