@@ -18,6 +18,7 @@ import io.github.justedlev.spawnhelm.model.BackupSchedule;
 import io.github.justedlev.spawnhelm.model.BackupSchedule.Mode;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
 import io.github.justedlev.spawnhelm.model.Theme;
+import io.github.justedlev.spawnhelm.mods.local.TestMods;
 import io.github.justedlev.spawnhelm.server.FakeServer;
 import io.github.justedlev.spawnhelm.server.PlayerAddress;
 import io.github.justedlev.spawnhelm.server.ProcessGate;
@@ -25,6 +26,7 @@ import io.github.justedlev.spawnhelm.server.Server;
 import io.github.justedlev.spawnhelm.server.ServerState;
 import io.github.justedlev.spawnhelm.server.Workers;
 import io.github.palexdev.materialfx.controls.MFXToggleButton;
+import io.github.palexdev.mfxresources.fonts.MFXFontIcon;
 import javafx.application.ColorScheme;
 import javafx.application.Platform;
 import javafx.css.PseudoClass;
@@ -2583,8 +2585,13 @@ class InterfaceTest {
             window.awaitText("serverName", "First");
             window.awaitText("stateLabel", texts.get("state.RUNNING"));
             List<String> descriptions = List.of(
-                    texts.get("sidebar.server", "First", texts.get("state.RUNNING")),
-                    texts.get("sidebar.server", "Second world", texts.get("state.STOPPED"))
+                    texts.get("sidebar.server", "First", texts.get("type.unknown"), texts.get("state.RUNNING")),
+                    texts.get(
+                            "sidebar.server",
+                            "Second world",
+                            texts.get("type.unknown"),
+                            texts.get("state.STOPPED")
+                    )
             );
             TestWindow.awaitTrue(
                     "The servers are not described",
@@ -2598,7 +2605,10 @@ class InterfaceTest {
             window.await("tabs", Region.class, tabs -> Math.abs(tabs.getWidth() - width) <= 1);
             assertServersShown(window, texts, true);
             assertEquals(descriptions, serverCells(window).stream().map(Node::getAccessibleText).toList());
-            assertTrue(serverCells(window).stream().allMatch(cell -> cell.getTooltip() == null));
+            assertEquals(
+                    descriptions,
+                    serverCells(window).stream().map(cell -> cell.getTooltip().getText()).toList()
+            );
             assertTrue(AppStorage.inHome(home).loadSettings().showServers());
             window.click("serversButton");
         }
@@ -2641,6 +2651,85 @@ class InterfaceTest {
             assertEquals(shown, button.getTooltip() == null);
             assertTrue(shown || button.getText().equals(button.getTooltip().getText()));
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                    "en",
+                    "ru"
+            }
+    )
+    void showsTypesOfServers(String language) throws Exception {
+        Texts texts = new Texts(language);
+        prepare(language, "First", "Second");
+        FakeServer.createFoliaJar(servers.resolve("First"));
+        Path vanilla = servers.resolve("First").resolve("vanilla.jar");
+        TestMods.write(
+                vanilla,
+                TestMods.jar(Map.of(
+                        "META-INF/MANIFEST.MF",
+                        "Manifest-Version: 1.0\r\nMain-Class: net.minecraft.bundler.Main\r\n\r\n"
+                ))
+        );
+        try (TestWindow window = TestWindow.open(home)) {
+            awaitTypes(window, texts, "Folia", texts.get("type.unknown"));
+            window.click("dashboardButton");
+            window.awaitText("serverType", "Folia");
+            assertDashboardType(window, ServerType.FOLIA.icon(), "Folia");
+            window.selectServer("Second");
+            window.awaitText("serverType", "\u2013");
+            assertDashboardType(window, ServerType.UNKNOWN_ICON, texts.get("type.unknown"));
+
+            window.selectServer("First");
+            window.click("manageButton");
+            window.selectTab("settingsTab");
+            window.read(
+                    "jar",
+                    TextInputControl.class,
+                    field -> {
+                        // The dialog for the file belongs to the operating system.
+                        field.setText("vanilla.jar");
+                        return null;
+                    }
+            );
+            window.click("saveButton");
+            awaitTypes(window, texts, "Vanilla", texts.get("type.unknown"));
+            window.click("serversButton");
+            awaitTypes(window, texts, "Vanilla", texts.get("type.unknown"));
+
+            // Somebody replaces the file, and then selects the server again.
+            Files.delete(vanilla);
+            window.selectServer("Second");
+            window.selectServer("First");
+            awaitTypes(window, texts, texts.get("type.unknown"), texts.get("type.unknown"));
+        }
+    }
+
+    private static void awaitTypes(TestWindow window, Texts texts, String first, String second) throws Exception {
+        List<String> descriptions = List.of(
+                texts.get("sidebar.server", "First", first, texts.get("state.STOPPED")),
+                texts.get("sidebar.server", "Second", second, texts.get("state.STOPPED"))
+        );
+        TestWindow.awaitTrue(
+                "The types are not " + first + " and " + second,
+                () -> descriptions.equals(serverCells(window).stream().map(Node::getAccessibleText).toList())
+        );
+    }
+
+    private static void assertDashboardType(TestWindow window, String icon, String name) throws Exception {
+        assertEquals(
+                List.of(icon, name, name),
+                window.read(
+                        "serverType",
+                        Label.class,
+                        label -> List.of(
+                                ((MFXFontIcon) label.getGraphic()).getDescription(),
+                                label.getTooltip().getText(),
+                                label.getAccessibleText()
+                        )
+                )
+        );
     }
 
     /**

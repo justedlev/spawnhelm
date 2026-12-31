@@ -618,4 +618,14 @@ class ClientImportDialogTest {
         assertEquals("0.30.2", chosenBuild());
         assertEquals(List.of(), manager.servers());
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "ru"})
+    @SuppressWarnings("unchecked")
+    void showsIconsOfTypes(String language) throws Exception {
+        Texts texts = new Texts(language);
+        open(texts);
+        ComboBox<ServerType> types = TestWindow.onInterface(() -> find("clientType", ComboBox.class));
+        TypeLists.assertIcons(types, texts);
+    }
 }

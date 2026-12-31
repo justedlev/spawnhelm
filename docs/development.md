@@ -786,6 +786,21 @@ content. The rows and the parts above and below the list must keep their heights
 button below the list, give it an icon and pass it to `showText`, which hides the text in the bar and shows it as a
 tooltip. A new state of a server needs an icon in `ServerCell.badgeIcon`, because colors alone are not enough.
 
+**Types of servers.** `ServerTypes` remembers the type of each server in the list. `ServerSoftware.detect` reads files,
+so it runs through `Background`. `MainController` polls `refresh`, and `ServerCell` only calls `get`, which never reads
+anything.
+
+- **When it reads.** For a new server, for another folder or server file, after other work with the server has ended,
+  when it starts, and when the user selects it or saves its settings. Nothing else begins a reading, also not after a
+  failure. A file that something else replaces is only noticed at the next of these moments.
+- **Late results.** Each reading has an identity. The result for a previous file or a removed server is ignored.
+- **Slow drives.** At most `AT_ONCE` readings run for all servers together, also counting those whose result is not
+  needed anymore. Drives that do not answer therefore never take the threads of other work, but other servers can have to wait
+  for their icons.
+- **Icons.** `ServerType.icon` names a general symbol from Font Awesome for each type, and `ServerTypeCell` shows it in
+  the dialogs. Do not use the logos of the projects: they belong to them, and each has its own rules. A new type needs a
+  symbol with a different shape that is clear at 10 pixels, and a row in the user guide.
+
 **Menu of a server.** `ServerContextMenu` repeats the items of the **Server** menu in `main.fxml`, so add a new action
 only there. If it is not always possible, add its rule to `MainController.rules`, which both menus use. The actions work
 on the shown server. The context menu therefore shows the clicked server first, and stops if the user cancels. The

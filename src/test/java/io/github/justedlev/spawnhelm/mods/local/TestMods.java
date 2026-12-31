@@ -19,7 +19,7 @@ import java.util.zip.ZipOutputStream;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class TestMods {
 
-    static byte[] jar(Map<String, ?> files) throws IOException {
+    public static byte[] jar(Map<String, ?> files) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
             for (Map.Entry<String, ?> file : files.entrySet()) {
@@ -32,7 +32,7 @@ public final class TestMods {
         return bytes.toByteArray();
     }
 
-    static Path write(Path file, byte[] content) throws IOException {
+    public static Path write(Path file, byte[] content) throws IOException {
         Files.createDirectories(file.getParent());
         return Files.write(file, content);
     }
