@@ -10,6 +10,8 @@
 # - ClearFolder clears the property, because the user can choose a folder that has other files.
 # - ForgetOldFolder deletes the path of version 1.2.1 before this version is removed. Its installation folder is the
 #   data folder of newer versions, so installing it again and then updating would delete the list of servers.
+# - INSTALLDIR is the folder that the user has chosen for the previous version. An update from inside the application
+#   does not ask for it again, and would otherwise use the default folder. Version 1.2.1 and earlier did not save it.
 # - ProgramsFolder removes the folder Programs if it is empty. Windows Installer needs such an entry for each folder in
 #   the home folder, but jpackage only adds them for the installation folder and those in it.
 set -euo pipefail
@@ -34,6 +36,9 @@ cp "$1" "$file"
 # Windows replaces a property that does not exist, such as SpawnhelmNoFolder, with nothing.
 add '<UIRef Id="JpUI"/>' << EOF
     <PropertyRef Id="$property"/>
+    <Property Id="INSTALLDIR">
+      <RegistrySearch Id="PreviousFolder" Root="HKCU" Key="Software\justedlev\Spawnhelm" Name="Folder" Type="raw"/>
+    </Property>
     <CustomAction Id="ClearFolder" Property="$property" Value="[SpawnhelmNoFolder]"/>
     <CustomAction Id="SetForgetOldFolder" Property="WixQuietExecCmdLine"
       Value="&quot;[SystemFolder]reg.exe&quot; delete HKCU\Software\justedlev\Spawnhelm\1.2.1 /v $property /f"/>
@@ -43,6 +48,7 @@ add '<UIRef Id="JpUI"/>' << EOF
       <Component Id="ProgramsFolder" Guid="*">
         <RegistryValue Root="HKCU" Key="Software\justedlev\Spawnhelm" Name="ProgramsFolder" Type="string" Value="1"
           KeyPath="yes"/>
+        <RegistryValue Root="HKCU" Key="Software\justedlev\Spawnhelm" Name="Folder" Type="string" Value="[INSTALLDIR]"/>
         <RemoveFolder Id="ProgramsFolder" On="uninstall"/>
       </Component>
     </DirectoryRef>

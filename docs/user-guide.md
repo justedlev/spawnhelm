@@ -684,8 +684,8 @@ The theme changes at once. Unsaved changes stay in their fields, and running ser
 ## New versions
 
 When Spawnhelm starts, it asks GitHub whether a newer version was released. If so, a link to it appears below the list
-of servers. Spawnhelm never downloads or installs a new version by itself. Without an internet connection, nothing
-happens.
+of servers, and an **Update** button next to it. Spawnhelm never downloads or installs a new version without asking.
+Without an internet connection, nothing happens.
 
 The check is on by default because only the latest version gets security fixes, and you would not learn about them
 otherwise. The request contains no information about you, your computer, your servers, or your version of Spawnhelm.
@@ -694,6 +694,38 @@ As with any website, GitHub sees your IP address.
 To turn the check off, open the application menu and clear **Help** > **Check for new versions**. Spawnhelm then does
 not contact GitHub at all, unless you open a link. This choice is saved together with the language. **Help** > **About
 Spawnhelm** shows the version you have.
+
+### Update Spawnhelm
+
+1. Stop all servers, and wait until backups and other work have finished. Spawnhelm does not stop anything for you and
+   refuses the update until then.
+2. Click **Update**. The window shows what is new and how large the file is. Click **Download**. You can cancel the
+   download, which leaves nothing behind.
+3. When the file is ready, click **Install and restart**. Until then, nothing has changed.
+
+What happens then depends on how you installed Spawnhelm:
+
+| Installation | What happens |
+|---|---|
+| Windows | Spawnhelm closes, its installer runs without questions, and Spawnhelm starts again. The new version goes to the same folder. Only if you chose another folder for version 1.2.1 or earlier, it moves to the usual one |
+| Linux package | The system asks for the password of an administrator and installs the package. Spawnhelm then closes and starts again |
+| Portable version | Spawnhelm closes and starts again with the new version. See [below](#portable-version) |
+
+You can still cancel while Spawnhelm prepares the installation or the system asks for the password. Spawnhelm then stays
+open, and the version does not change. A Linux package whose installation has already begun is installed completely.
+Spawnhelm tells you so, and uses the new version from its next start on.
+
+Servers, worlds, and settings stay as they are. If something fails, the version you have keeps working, and the message
+has a link to the page of the new version, where you can download it yourself.
+
+The **Update** button is missing if the release has no file for your installation, which is normal for some minutes
+after a release, or if you built Spawnhelm yourself. Version 1.2.1 and earlier do not have it either: install the next
+version yourself once.
+
+**How the file is checked.** GitHub publishes a checksum (SHA-256) of each file. Spawnhelm compares it with the
+downloaded file, and deletes the file if they differ. This finds damaged and incomplete downloads. It does not protect
+you if someone gains control over the releases of Spawnhelm, because they could change both the file and its checksum.
+The download comes from GitHub and tells it the same as the check: your IP address and that Spawnhelm is asking.
 
 ## If you used Spawnkeeper
 
@@ -823,8 +855,13 @@ The portable version runs without installation and keeps its data in its own fol
 working, also when the drive letter changes. Those in other places stay where they are. Start scripts contain the full
 path, so create them again. The folder works only on the operating system it was made for.
 
-**Update it.** Close Spawnhelm, extract the new version to another place, and move the `data` and `servers` folders from
-the old version to the new one, along with anything else you added.
+**Update it.** Click [**Update**](#update-spawnhelm). Spawnhelm puts the new version into the `versions` folder and starts
+it from then on, with the same `Spawnhelm.exe` or `bin/Spawnhelm`. It deletes the files of the old version after the
+next start, but only those that came with Spawnhelm. If the update is interrupted, the old version still starts. The
+included Java moves with each update, so create start scripts that use it again.
+
+You can also update by hand: close Spawnhelm, extract the new version to another place, and move the `data` and `servers`
+folders from the old version to the new one, along with anything else you added.
 
 The portable version does not see the servers of an installed version. Click **Add existing** to add them, but do not run
 the same server from both at once.
@@ -924,6 +961,14 @@ only one entry is left. Your other servers work as usual.
 **Spawnhelm is already open.** Another copy uses the same data. Look for its window, also on other desktops. A copy that
 is still stopping its servers counts as open. If there is no window, end the Spawnhelm process in Task Manager on
 Windows or the system monitor on Linux, or restart the computer. You do not need to delete any file.
+
+**The update was not installed.** The version you have still works, and your servers and settings have not changed. Click
+**Update** to try again, or open the page of the new version, download the file for your system, and install it yourself.
+On Linux, Spawnhelm needs the program `pkexec` to ask for the password of an administrator. Some systems have it in a
+package of its own, for example `pkexec` or `polkit`.
+
+**"Another program is still using files of Spawnhelm."** Usually, this is a server that was started with a start script
+and uses the Java that Spawnhelm includes. Stop this server, then update again.
 
 **Spawnhelm cannot save its data in this folder.** The portable version is in a protected place, such as `Program Files`
 or a read-only drive. Move its folder to a place where you can create files. For the installed version, check that your

@@ -175,6 +175,7 @@ class ClientImportDialogTest {
                     },
                     themes,
                     null,
+                    null,
                     false
             ));
             dialog.show();

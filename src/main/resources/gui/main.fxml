@@ -117,6 +117,7 @@
             </HBox>
             <ListView fx:id="serverList" VBox.vgrow="ALWAYS"/>
             <Hyperlink fx:id="newVersionLink" onAction="#openNewVersion" maxWidth="Infinity" alignment="CENTER"><graphic><MFXFontIcon description="fas-circle-up" size="14"/></graphic></Hyperlink>
+            <MFXButton fx:id="updateButton" text="%sidebar.update" onAction="#update" maxWidth="Infinity"><graphic><MFXFontIcon description="fas-download" size="14"/></graphic></MFXButton>
             <MFXButton fx:id="newServerButton" text="%sidebar.create" onAction="#createServer" maxWidth="Infinity" styleClass="button, mfx-button, primary"><graphic><MFXFontIcon description="fas-plus" size="14"/></graphic></MFXButton>
             <MFXButton fx:id="addExistingButton" text="%sidebar.import" onAction="#importServer" maxWidth="Infinity"><graphic><MFXFontIcon description="fas-file-import" size="14"/></graphic></MFXButton>
             <MFXButton fx:id="fromClientButton" text="%sidebar.client" onAction="#importFromClient" maxWidth="Infinity"><graphic><MFXFontIcon description="fas-gamepad" size="14"/></graphic></MFXButton>

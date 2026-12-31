@@ -35,6 +35,7 @@ final class ArchitectureRules {
             "model",
             "files",
             "download",
+            "update",
             "mods.local",
             "worlds",
             "server",

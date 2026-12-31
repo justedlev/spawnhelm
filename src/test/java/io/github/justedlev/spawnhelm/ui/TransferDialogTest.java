@@ -113,6 +113,7 @@ class TransferDialogTest {
                 },
                 themes,
                 null,
+                null,
                 false
         );
     }

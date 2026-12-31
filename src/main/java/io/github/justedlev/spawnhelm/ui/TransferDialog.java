@@ -138,6 +138,13 @@ abstract class TransferDialog<T> extends Dialog<T> {
     }
 
     /**
+     * Shown from the cancellation until the work has ended.
+     */
+    String cancelingMessage() {
+        return texts.get("transfer.canceling");
+    }
+
+    /**
      * Shows the next step, which reports its own progress or none. Can be called in the background.
      */
     void showStep(String message) {
@@ -184,7 +191,7 @@ abstract class TransferDialog<T> extends Dialog<T> {
         canceled = true;
         interrupt();
         cancelButton.setDisable(true);
-        showStatus(texts.get("transfer.canceling"));
+        showStatus(cancelingMessage());
     }
 
     private void setBusy(boolean busy) {

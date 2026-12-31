@@ -12,6 +12,9 @@ on:
       - '.mvn/**'
       - '.gitattributes'
       - '.github/workflows/installers.yml'
+      # These parts work with real packages, which the other tests replace
+      - 'src/main/java/io/github/justedlev/spawnhelm/update/**'
+      - 'src/test/java/io/github/justedlev/spawnhelm/update/InstalledUpdate.java'
   workflow_dispatch:
 
 permissions:
@@ -57,7 +60,7 @@ jobs:
 
       - name: Build installer
         env:
-          # Also builds a newer version of the Windows installer, for the test of an update
+          # Also builds a newer version, for the test of an update
           UPDATE_TEST_VERSION: 99.0.0
         run: packaging/build-installer.sh ${{ matrix.type }}
 
@@ -86,6 +89,31 @@ jobs:
           test -s ~/.local/state/spawnhelm/logs/latest.log
           test ! -e ~/.spawnkeeper
 
+      - name: Update from inside the application
+        if: matrix.type == 'deb'
+        timeout-minutes: 10
+        run: |
+          sudo apt-get install -y policykit-1
+          update() {
+            xvfb-run -a packaging/test-update.sh /opt/spawnhelm target/update-test/*.deb 99.0.0 \
+              ~/.config/spawnhelm/servers.json ~/.local/state/spawnhelm/logs/latest.log "$1"
+          }
+          installed() { dpkg-query -W -f '${Version}' spawnhelm; }
+          before="$(installed)"
+          # Nobody can enter a password here, so the first attempt is refused
+          update refused
+          test "$(installed)" = "$before"
+          sudo tee /etc/polkit-1/localauthority/50-local.d/spawnhelm-test.pkla > /dev/null <<EOF
+          [Test of an update]
+          Identity=unix-user:$(id -un)
+          Action=org.freedesktop.policykit.exec
+          ResultAny=yes
+          ResultInactive=yes
+          ResultActive=yes
+          EOF
+          update updated
+          test "$(installed)" = 99.0.0
+
       - name: Install and start the application
         if: matrix.type == 'rpm'
         timeout-minutes: 15
@@ -95,7 +123,8 @@ jobs:
           # The last version with the old name, which the package must replace
           gh release download v1.2.0 --pattern '*.rpm' --dir "$RUNNER_TEMP/old"
           # Ubuntu cannot install the package, because the names of its dependencies are different
-          docker run --rm -i -v "$PWD/target/installer:/installer:ro" -v "$RUNNER_TEMP/old:/old:ro" fedora:latest bash -euxo pipefail <<'EOF'
+          docker run --rm -i -v "$PWD/target/installer:/installer:ro" -v "$RUNNER_TEMP/old:/old:ro" \
+            -v "$PWD:/project:ro" fedora:latest bash -euxo pipefail <<'EOF'
           # The package adds a menu entry, which needs this folder; it exists on every system with a desktop
           mkdir -p /usr/share/desktop-directories
           # Without the weak dependencies, a dependency that the package does not name is missing here too
@@ -121,6 +150,13 @@ jobs:
           test "$(cat ~/.config/spawnhelm/servers.json)" = '[]'
           test -s ~/.local/state/spawnhelm/logs/latest.log
           test ! -e ~/.spawnkeeper
+          # The container has no service that could ask for a password, so this program only runs the command
+          test ! -e /usr/bin/pkexec
+          printf '#!/bin/sh\nshift\nexec "$@"\n' > /usr/bin/pkexec
+          chmod +x /usr/bin/pkexec
+          xvfb-run -a /project/packaging/test-update.sh /opt/spawnhelm /project/target/update-test/*.rpm 99.0.0 \
+            ~/.config/spawnhelm/servers.json ~/.local/state/spawnhelm/logs/latest.log updated < /dev/null
+          test "$(rpm -q --qf '%{VERSION}' spawnhelm)" = 99.0.0
           EOF
 
       - name: Install and start the application
@@ -236,6 +272,50 @@ jobs:
           $starts = @(Select-String ' started, Java ' "$data\logs\latest.log").Count
           if ($starts -ne 2) { throw "The log has $starts starts instead of 2" }
 
+      - name: Update from inside the application
+        if: matrix.type == 'exe'
+        shell: pwsh
+        timeout-minutes: 15
+        run: |
+          function Get-Installed {
+            $keys = 'HKCU:', 'HKLM:' | ForEach-Object { "$_\Software\Microsoft\Windows\CurrentVersion\Uninstall" }
+            Get-ChildItem ($keys | Where-Object { Test-Path $_ }) |
+              Where-Object { $_.GetValue('DisplayName') -eq 'Spawnhelm' }
+          }
+          function Run($program, $arguments) {
+            $process = Start-Process $program $arguments -PassThru
+            if (-not $process.WaitForExit(300000)) { throw "$program did not finish in 5 minutes" }
+            if ($process.ExitCode -ne 0) { throw "$program exited with code $($process.ExitCode)" }
+          }
+          function Assert-Version($version) {
+            $found = @(Get-Installed | ForEach-Object { $_.GetValue('DisplayVersion') }) -join ', '
+            if ($found -ne $version) { throw "Installed versions: $found, expected: $version" }
+            if (-not (Test-Path "$folder\Spawnhelm.exe")) { throw 'The application is not in the chosen folder' }
+          }
+          function Update($file, $result) {
+            $data = "$env:LOCALAPPDATA\Spawnhelm"
+            & 'C:\Program Files\Git\bin\bash.exe' packaging/test-update.sh $folder $file 99.0.0 `
+              "$data\servers.json" "$data\logs\latest.log" $result
+            if ($LASTEXITCODE -ne 0) { throw 'The update did not work as expected' }
+          }
+          $log = "$env:RUNNER_TEMP\update-inside"
+          Run 'msiexec' '/x', (Get-Installed).PSChildName, '/qn', '/norestart', '/l*v', "$log-1.log"
+          # The update must stay in the folder that the user has chosen, without asking again
+          $folder = "$env:RUNNER_TEMP\chosen\Spawnhelm"
+          $installer = Get-Item target/installer/*.exe
+          $version = $installer.BaseName -replace '^Spawnhelm-', ''
+          Run $installer.FullName "INSTALLDIR=$folder", '/qn', '/norestart', '/l*v', "$log-2.log"
+          Assert-Version $version
+
+          # Windows cannot run this file, so the current version must start again
+          $broken = New-Item -ItemType Directory "$env:RUNNER_TEMP\broken"
+          Set-Content "$broken\Spawnhelm-99.0.0.exe" 'broken'
+          Update "$broken\Spawnhelm-99.0.0.exe" failed
+          Assert-Version $version
+
+          Update (Get-Item target/update-test/*.exe).FullName updated
+          Assert-Version '99.0.0'
+
       - name: Show the logs of the installer
         if: failure() && matrix.type == 'exe'
         shell: pwsh
@@ -266,6 +346,23 @@ jobs:
           test ! -e ~/.spawnkeeper
           test ! -e ~/.openjfx
 
+      - name: Update the portable application
+        if: matrix.type == 'tar.gz'
+        timeout-minutes: 10
+        run: |
+          folder="$RUNNER_TEMP/portable folder/Spawnhelm"
+          printf '[]' > "$folder/data/servers.json"
+          mkdir -p "$folder/servers/first"
+          echo world > "$folder/servers/first/world.txt"
+          echo mine > "$folder/lib/app/mine.txt"
+          xvfb-run -a packaging/test-update.sh "$folder" target/update-test/*.tar.gz 99.0.0 \
+            "$folder/data/servers.json" "$folder/data/logs/latest.log" updated
+          test -d "$folder/versions/99.0.0"
+          # The new version deletes the old one, but nothing that the user has added
+          test ! -e "$folder/lib/runtime"
+          test "$(cat "$folder/servers/first/world.txt")" = world
+          test "$(cat "$folder/lib/app/mine.txt")" = mine
+
       - name: Start the portable application
         if: matrix.type == 'zip'
         shell: pwsh
@@ -284,6 +381,23 @@ jobs:
           foreach ($name in $others) {
             if (Test-Path "$HOME\$name") { throw "The application created $name in the home folder" }
           }
+
+      - name: Update the portable application
+        if: matrix.type == 'zip'
+        timeout-minutes: 10
+        run: |
+          folder="$(cygpath -u "$RUNNER_TEMP")/portable folder/Spawnhelm"
+          printf '[]' > "$folder/data/servers.json"
+          mkdir -p "$folder/servers/first"
+          echo world > "$folder/servers/first/world.txt"
+          echo mine > "$folder/app/mine.txt"
+          packaging/test-update.sh "$folder" target/update-test/*.zip 99.0.0 \
+            "$folder/data/servers.json" "$folder/data/logs/latest.log" updated
+          test -d "$folder/versions/99.0.0"
+          # The new version deletes the old one, but nothing that the user has added
+          test ! -e "$folder/runtime"
+          test "$(cat "$folder/servers/first/world.txt")" = world
+          test "$(cat "$folder/app/mine.txt")" = mine
 
       - name: Upload installer
         uses: actions/upload-artifact@v7

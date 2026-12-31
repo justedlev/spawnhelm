@@ -1,5 +1,6 @@
 package io.github.justedlev.spawnhelm.ui;
 
+import io.github.justedlev.spawnhelm.download.Release;
 import io.github.justedlev.spawnhelm.files.Eula;
 import io.github.justedlev.spawnhelm.files.FolderOpener;
 import io.github.justedlev.spawnhelm.files.NewProfile;
@@ -15,7 +16,7 @@ import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
-import javafx.beans.property.ReadOnlyStringProperty;
+import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.css.PseudoClass;
 import javafx.fxml.FXML;
 import javafx.scene.Node;
@@ -63,6 +64,7 @@ public class MainController {
     // Server threads update their own state; the window reads it at a fixed rate, however much a server logs.
     private final Timeline refresh = new Timeline(new KeyFrame(Duration.millis(200), event -> refresh()));
     private final ExitSteps exit;
+    private final UpdateSteps updates;
     private List<ServerState> shownStates = List.of();
     private List<Boolean> shownBackupProblems = List.of();
     /**
@@ -156,6 +158,8 @@ public class MainController {
     @FXML
     private Hyperlink newVersionLink;
     @FXML
+    private MFXButton updateButton;
+    @FXML
     private Label unprotectedNotice;
     @FXML
     private VBox emptyPane;
@@ -210,6 +214,7 @@ public class MainController {
         this.context = context;
         this.texts = context.texts();
         this.exit = new ExitSteps(context.manager(), context.dialogs(), texts, Platform::exit);
+        this.updates = new UpdateSteps(context, this::isBusy, Platform::exit);
     }
 
     @FXML
@@ -345,13 +350,19 @@ public class MainController {
     }
 
     private void showNewVersion() {
-        ReadOnlyStringProperty version = context.releaseNotice().newVersion();
+        ReadOnlyObjectProperty<Release> release = context.releaseNotice().newRelease();
         newVersionLink.textProperty().bind(Bindings.createStringBinding(
-                () -> version.get() == null ? "" : texts.get("sidebar.new-version", version.get()),
-                version
+                () -> release.get() == null ? "" : texts.get("sidebar.new-version", release.get().version()),
+                release
         ));
-        newVersionLink.visibleProperty().bind(version.isNotNull());
+        newVersionLink.visibleProperty().bind(release.isNotNull());
         newVersionLink.managedProperty().bind(newVersionLink.visibleProperty());
+        // Without a file for this installation, the user can still open the page of the release.
+        updateButton.visibleProperty().bind(Bindings.createBooleanBinding(
+                () -> release.get() != null && context.updater().find(release.get()).isPresent(),
+                release
+        ));
+        updateButton.managedProperty().bind(updateButton.visibleProperty());
         checkReleasesItem.setSelected(context.releaseNotice().enabled());
         context.releaseNotice().start();
     }
@@ -629,7 +640,7 @@ public class MainController {
     private void showServers(boolean shown) {
         serversShown = shown;
         sidebar.pseudoClassStateChanged(COLLAPSED, !shown);
-        Stream.of(newServerButton, addExistingButton, fromClientButton, newVersionLink)
+        Stream.of(newServerButton, addExistingButton, fromClientButton, newVersionLink, updateButton)
                 .forEach(button -> showText(button, shown));
         String action = texts.get(shown ? "sidebar.collapse" : "sidebar.expand");
         serversItem.setText(action);
@@ -710,7 +721,37 @@ public class MainController {
 
     @FXML
     void openNewVersion() {
-        context.openDocument().accept(PROJECT + "/releases/tag/v" + context.releaseNotice().newVersion().get());
+        context.openDocument().accept(releasePage(context.releaseNotice().newRelease().get().version()));
+    }
+
+    static String releasePage(String version) {
+        return PROJECT + "/releases/tag/v" + version;
+    }
+
+    @FXML
+    void update() {
+        unsavedChanges.leave(() -> updates.run(context.releaseNotice().newRelease().get()));
+    }
+
+    /**
+     * Whether closing now would interrupt anything.
+     */
+    private boolean isBusy() {
+        return context.manager().hasUnfinishedWork() || context.background().hasHeavyWork()
+                || context.manager().servers().stream().anyMatch(starts::isStarting);
+    }
+
+    /**
+     * Tells that the installer has not replaced this version. Only Windows installs after the application has closed.
+     */
+    public void showFailedUpdate(String version) {
+        if (context.dialogs().confirm(
+                texts.get("update.failed", version),
+                texts.get("update.page"),
+                texts.get("action.close")
+        )) {
+            context.openDocument().accept(releasePage(version));
+        }
     }
 
     /**

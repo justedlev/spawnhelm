@@ -6,6 +6,8 @@ import javafx.application.Platform;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 
+import java.util.HashSet;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Future;
@@ -28,6 +30,10 @@ public final class Background {
      * Runs the actions that receive the results.
      */
     private final Executor interfaceThread;
+    /**
+     * Heavy work whose end was not reported yet. Only used on the interface thread.
+     */
+    private final Set<Task<?>> heavy = new HashSet<>();
 
     /**
      * @param workers runs the work. Whoever has created it also shuts it down.
@@ -69,12 +75,20 @@ public final class Background {
             Runnable onCanceled
     ) {
         Task<T> task = new Task<>(work, onWaiting, onSuccess, onError, onCanceled);
+        heavy.add(task);
         start(task, workers::runHeavy);
         if (workers.isWaiting(task)) {
             task.waited = true;
             onWaiting.accept(true);
         }
         return task;
+    }
+
+    /**
+     * Whether any heavy work is running or waiting. Call this on the interface thread.
+     */
+    boolean hasHeavyWork() {
+        return !heavy.isEmpty();
     }
 
     private void start(Task<?> task, Consumer<FutureTask<?>> runner) {
@@ -188,6 +202,7 @@ public final class Background {
         }
 
         private void finish() {
+            heavy.remove(this);
             if (canceled) {
                 onCanceled.run();
             } else if (state() == State.SUCCESS) {
