@@ -87,7 +87,9 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.time.DayOfWeek;
 import java.time.Instant;
@@ -1745,7 +1747,7 @@ class InterfaceTest {
                 gate.awaitReached();
                 window.selectServer("Second");
                 window.awaitText("serverName", "Second");
-                Files.delete(servers.resolve("First").resolve("my server.jar"));
+                deleteWhenUnused(servers.resolve("First").resolve("my server.jar"));
                 gate.open();
                 TestWindow.answer(texts.get("error.title"), texts.get("action.close"));
                 window.awaitText("serverName", "Second");
@@ -2699,11 +2701,30 @@ class InterfaceTest {
             awaitTypes(window, texts, "Vanilla", texts.get("type.unknown"));
 
             // Somebody replaces the file, and then selects the server again.
-            Files.delete(vanilla);
+            deleteWhenUnused(vanilla);
             window.selectServer("Second");
             window.selectServer("First");
             awaitTypes(window, texts, texts.get("type.unknown"), texts.get("type.unknown"));
         }
+    }
+
+    /**
+     * The window reads the type of a server in the background, and Windows cannot delete a file while it is read.
+     */
+    private static void deleteWhenUnused(Path file) throws Exception {
+        TestWindow.awaitTrue(
+                "The file is still used: " + file,
+                () -> {
+                    try {
+                        Files.delete(file);
+                        return true;
+                    } catch (NoSuchFileException e) {
+                        throw e;
+                    } catch (FileSystemException _) {
+                        return false;
+                    }
+                }
+        );
     }
 
     private static void awaitTypes(TestWindow window, Texts texts, String first, String second) throws Exception {
