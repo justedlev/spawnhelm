@@ -10,7 +10,7 @@ The project includes the Maven Wrapper, which downloads the right Maven version 
 <!-- x-release-please-start-version -->
 ```bash
 ./mvnw package
-java -jar target/spawnhelm-1.2.1.jar
+java -jar target/spawnhelm-1.3.0.jar
 ```
 <!-- x-release-please-end -->
 
@@ -29,7 +29,7 @@ To keep test data away from your own servers, use another home folder:
 
 <!-- x-release-please-start-version -->
 ```bash
-java -Duser.home=/tmp/spawnhelm-test -jar target/spawnhelm-1.2.1.jar
+java -Duser.home=/tmp/spawnhelm-test -jar target/spawnhelm-1.3.0.jar
 ```
 <!-- x-release-please-end -->
 
