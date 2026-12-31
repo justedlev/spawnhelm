@@ -38,6 +38,8 @@ public class FakeServer {
                 return;
             } else if (line.equals("save later")) {
                 Thread.ofVirtual().start(FakeServer::saveLater);
+            } else if (line.equals("print many brackets")) {
+                System.out.println("[mod] ".repeat(20_000));
             } else if (line.equals("crash")) {
                 System.exit(3);
             } else if (line.equals("ignore saves")) {
