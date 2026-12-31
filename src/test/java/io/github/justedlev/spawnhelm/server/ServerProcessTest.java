@@ -104,6 +104,20 @@ class ServerProcessTest {
         assertTrue(server.process().players().isEmpty());
     }
 
+    /**
+     * Mods can print anything, also a long list that looks like the beginning of a log line. The console must go on.
+     */
+    @Test
+    void readsOnAfterLineWithManyBrackets() throws Exception {
+        server.start();
+        awaitState(ServerState.RUNNING);
+        server.process().send("print many brackets");
+        server.process().send("Steve joined the game");
+        await(() -> server.process().players().equals(List.of("Steve")));
+        server.process().stop();
+        awaitState(ServerState.STOPPED);
+    }
+
     @Test
     void measuresRunningServerOnly() throws Exception {
         UsageHistory history = server.usage();

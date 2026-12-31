@@ -14,8 +14,9 @@ import java.util.regex.Pattern;
 final class LogEvents {
 
     // Matches "[12:00:00] [Server thread/INFO]: " and "[12:00:00 INFO]: ". Chat messages never match the
-    // patterns below, because they start with the "<player>" prefix.
-    private static final String PREFIX = "^(?:\\[[^\\]]*\\]\\s*)+: ";
+    // patterns below, because they start with the "<player>" prefix. The quantifiers never go back ("++"): otherwise, a
+    // long line with thousands of brackets causes a stack overflow, and nothing reads the console anymore.
+    private static final String PREFIX = "^(?:\\[[^\\]]*+\\]\\s*+)++: ";
     private static final Pattern READY = Pattern.compile(PREFIX + "Done \\([^)]*\\)! For help.*");
     // The first join after a name change reads "NewName (formerly known as OldName) joined the game".
     private static final Pattern PLAYER = Pattern.compile(PREFIX
