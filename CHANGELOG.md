@@ -8,12 +8,10 @@
 * choose the loader version or build when creating a server ([#307](https://github.com/justedlev/spawnhelm/issues/307)) ([ed55892](https://github.com/justedlev/spawnhelm/commit/ed558921f20e9c4f4f2ff0451849e9c4273d3c12)), refs [#288](https://github.com/justedlev/spawnhelm/issues/288)
 * compress application logs and limit archive age and size ([#273](https://github.com/justedlev/spawnhelm/issues/273)) ([9b9cb03](https://github.com/justedlev/spawnhelm/commit/9b9cb036d95a5f9fa50990cd59c2c5738fc0bfea)), refs [#213](https://github.com/justedlev/spawnhelm/issues/213)
 * keep the server list and settings in .config/spawnhelm ([#282](https://github.com/justedlev/spawnhelm/issues/282)) ([ad5ef2b](https://github.com/justedlev/spawnhelm/commit/ad5ef2b9fa0a9685ae47da8db92e820674688c36)), refs [#216](https://github.com/justedlev/spawnhelm/issues/216)
-* limit how much heavy work runs at the same time ([91591b7](https://github.com/justedlev/spawnhelm/commit/91591b74caa24b626a6c9bb4a28430f115cf61fd))
 * limit how much heavy work runs at the same time ([30b7b73](https://github.com/justedlev/spawnhelm/commit/30b7b73e20e398fb6d03c35b879c017d21652f00)), refs [#221](https://github.com/justedlev/spawnhelm/issues/221)
 * name the current log file latest.log ([#268](https://github.com/justedlev/spawnhelm/issues/268)) ([43c5bba](https://github.com/justedlev/spawnhelm/commit/43c5bba044044e6e3e063d90bf128842dd2a5a34)), refs [#212](https://github.com/justedlev/spawnhelm/issues/212)
 * separate the application, its data, and its log files ([#285](https://github.com/justedlev/spawnhelm/issues/285)) ([778e130](https://github.com/justedlev/spawnhelm/commit/778e13024ce740e120f77474d7dea788943f3ceb))
 * show an icon for the type of each server ([#309](https://github.com/justedlev/spawnhelm/issues/309)) ([9fb4957](https://github.com/justedlev/spawnhelm/commit/9fb4957110334eba41682268f4efa5cc5df9ea71))
-* show colors in the terminal log and name the server in more messages ([b1b346d](https://github.com/justedlev/spawnhelm/commit/b1b346d8b4567037c937357cdb6a1aafa52adc11))
 * show colors in the terminal log and name the server in more messages ([7afcaeb](https://github.com/justedlev/spawnhelm/commit/7afcaeb2525ff1e2dc134274f2f87f169e4e743d)), refs [#224](https://github.com/justedlev/spawnhelm/issues/224)
 * update Spawnhelm from inside the application ([#304](https://github.com/justedlev/spawnhelm/issues/304)) ([c9b22ed](https://github.com/justedlev/spawnhelm/commit/c9b22edecd3db0715dc0d807701b585b55048708))
 
@@ -45,7 +43,6 @@
 * lock the data folder without a separate interface ([#271](https://github.com/justedlev/spawnhelm/issues/271)) ([28e5ea6](https://github.com/justedlev/spawnhelm/commit/28e5ea66a6fbc4b0e6fcfd109ad5656dd97341e4))
 * read the memory of new Forge servers outside the model ([#295](https://github.com/justedlev/spawnhelm/issues/295)) ([acb34ab](https://github.com/justedlev/spawnhelm/commit/acb34ab8f520eecb6e090ce8790f905f20fd5e47)), refs [#230](https://github.com/justedlev/spawnhelm/issues/230)
 * remove the dependencies of lower packages on the launch command ([#296](https://github.com/justedlev/spawnhelm/issues/296)) ([bc5f3d0](https://github.com/justedlev/spawnhelm/commit/bc5f3d0d964a99378d1a8c18128586dcdd918ab7)), refs [#230](https://github.com/justedlev/spawnhelm/issues/230)
-* separate the start and restart of a server from the main window ([85197c3](https://github.com/justedlev/spawnhelm/commit/85197c35e22fc69fb16708cc32d5e71553bd323f))
 * separate the start and restart of a server from the main window ([edf54ef](https://github.com/justedlev/spawnhelm/commit/edf54efadfdcfa78a22160855a4fa475d65a02f7)), refs [#232](https://github.com/justedlev/spawnhelm/issues/232)
 * separate the state and restart rules from the server process ([#298](https://github.com/justedlev/spawnhelm/issues/298)) ([b44940c](https://github.com/justedlev/spawnhelm/commit/b44940cf71c889533d4140d3c8dcb96e01e6d63f)), refs [#231](https://github.com/justedlev/spawnhelm/issues/231)
 
