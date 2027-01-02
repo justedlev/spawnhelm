@@ -2,6 +2,7 @@ package io.github.justedlev.spawnhelm.mods.catalog;
 
 import java.net.URI;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 
@@ -11,8 +12,8 @@ import java.util.Set;
  * @param file the file to install, or null if the version has none that can be verified
  */
 public record ModVersion(
-        String id,
-        String projectId,
+        ModId id,
+        ModId projectId,
         String number,
         Set<String> gameVersions,
         Set<String> loaders,
@@ -25,14 +26,21 @@ public record ModVersion(
 
     /**
      * The name comes from the internet, so it is only used through {@link ModFolder}.
+     *
+     * @param uri       where the file is, or null if it can only be downloaded from the page of the mod
+     * @param algorithm how the checksum is calculated, as the source publishes it
      */
-    public record File(String name, URI uri, String sha512, long size) {
+    public record File(String name, URI uri, String algorithm, String checksum, long size) {
+
+        boolean isDownloadable() {
+            return uri != null;
+        }
     }
 
     /**
      * At least one of the ids can be null.
      */
-    public record Dependency(String projectId, String versionId, Type type) {
+    public record Dependency(ModId projectId, ModId versionId, Type type) {
 
         public enum Type {
             REQUIRED, INCOMPATIBLE, OTHER
@@ -41,6 +49,15 @@ public record ModVersion(
         boolean matches(ModVersion version) {
             return versionId != null ? versionId.equals(version.id()) : version.projectId().equals(projectId);
         }
+    }
+
+    /**
+     * Releases first, then versions made for the loader itself, then the newest.
+     */
+    static Comparator<ModVersion> bestFirst(ModTarget target) {
+        return Comparator.comparing(ModVersion::release)
+                .thenComparing((ModVersion version) -> version.isPreferred(target))
+                .thenComparing(ModVersion::published).reversed();
     }
 
     boolean fits(ModTarget target) {

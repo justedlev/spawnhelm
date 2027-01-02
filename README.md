@@ -41,7 +41,7 @@ It finds the usual folders of the official launcher, Prism Launcher, MultiMC, th
 - **Eight server types.** Create a Vanilla, Paper, Folia, Purpur, Fabric, Quilt, Forge, or NeoForge server, or add
   one you already have.
 - **World backups.** Back up while the server is running, also on a schedule, and restore a world when you need it.
-- **Mods.** Find mods on Modrinth and install them on a Fabric, Quilt, Forge, or NeoForge server, with the mods
+- **Mods.** Find mods on Modrinth and CurseForge and install them on a Fabric, Quilt, Forge, or NeoForge server, with the mods
   they need. Copy the ones that players need to your own game.
 - **Live console.** Start, stop, and restart servers, send commands, and restart automatically after a crash.
 - **Players.** See who is online, and kick, ban, or promote them.

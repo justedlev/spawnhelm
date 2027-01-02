@@ -447,6 +447,7 @@ class ConfigurationTest {
                     "logs\\\\secret.log", "C:secret.log", "secret?.log", "secret*.log", "<secret>.log", "secret|.log",
                     "\"secret\".log", "CON", "con.log", "Nul.secret.log", "aux .log", "prn", "COM1", "lpt9.log",
                     "com\\u00B9.log", "CONOUT$", "servers.json", "Servers.JSON", "backups.json", "settings.json",
+                    "curseforge.key",
                     "spawnhelm.lock", "spawnhelm.properties", "spawnhelm.0.log", "Spawnhelm.1.LOG", "spawnkeeper.0.log",
                     "Spawnkeeper.12.Log", "spawnkeeper.properties", "Spawnkeeper.lock",
                     "spawnhelm-2026-01-15-1.log", "Spawnhelm-2026-01-15-12.LOG.gz",

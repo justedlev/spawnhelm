@@ -791,6 +791,43 @@ public class MainController {
         context.dialogs().show(texts.get("help.shortcuts"), new ShortcutsPane(context, appMenu.getItems(), shortcuts));
     }
 
+    /**
+     * Lets the user choose where mods come from, and shows the mods again if something has changed.
+     */
+    @FXML
+    void showModSources() {
+        context.background().run(
+                () -> context.modSources().key().load().isPresent(),
+                hasKey -> {
+                    ModSourcesPane pane = new ModSourcesPane(context, hasKey);
+                    if (context.dialogs().confirm(
+                            texts.get("sources.title"),
+                            pane,
+                            texts.get("action.save"),
+                            pane.invalidProperty()
+                    )) {
+                        saveModSources(pane);
+                    }
+                },
+                context.dialogs()::error
+        );
+    }
+
+    private void saveModSources(ModSourcesPane pane) {
+        context.background().run(
+                () -> {
+                    pane.saveKey(context.modSources().key());
+                    return null;
+                },
+                saved -> {
+                    if (context.saveModSources().test(pane.chosen())) {
+                        modsController.refresh(isOpen(modsTab));
+                    }
+                },
+                context.dialogs()::error
+        );
+    }
+
     @FXML
     void showThirdParty() {
         context.dialogs().show(texts.get("help.third-party"), InfoPanes.thirdParty(context));

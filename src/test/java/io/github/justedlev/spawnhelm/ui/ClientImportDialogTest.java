@@ -175,6 +175,8 @@ class ClientImportDialogTest {
                     temporary.resolve("servers"),
                     new VersionCatalog(downloads),
                     null,
+                    null,
+                    null,
                     new Background(new Workers()),
                     texts,
                     new Dialogs(null, texts, themes),

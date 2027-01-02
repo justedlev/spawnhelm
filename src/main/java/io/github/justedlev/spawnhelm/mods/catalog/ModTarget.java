@@ -39,7 +39,7 @@ public record ModTarget(Loader loader, String gameVersion) {
     }
 
     /**
-     * The names on Modrinth of the loaders whose mods the server can load, the preferred one first.
+     * The names of the loaders whose mods the server can load, the preferred one first. Modrinth uses the same names.
      */
     List<String> loaderIds() {
         return loader == Loader.QUILT ? List.of(id(Loader.QUILT), id(Loader.FABRIC)) : List.of(id(loader));

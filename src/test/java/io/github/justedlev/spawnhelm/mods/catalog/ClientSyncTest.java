@@ -94,7 +94,7 @@ class ClientSyncTest {
         // The server does not have the two client mods, so they come from the catalog.
         assertEquals(List.of("Mod A", "Mod B", "Mod C", "Mod E"), plan.items().stream().map(Item::title).toList());
         assertTrue(plan.items().stream().allMatch(item -> item.need() == ClientNeed.REQUIRED));
-        assertEquals(Set.of("B", "C"), item(plan, "Mod A").requires());
+        assertEquals(Set.of("MODRINTH:B", "MODRINTH:C"), item(plan, "Mod A").requires());
         assertEquals(List.of("catalog.sync.dependency"), plan.notices().stream().map(InstallPlan.Notice::key).toList());
 
         assertEquals(
@@ -267,7 +267,7 @@ class ClientSyncTest {
         Plan plan = sync.plan(server, client);
         assertEquals(List.of(), plan.notices());
         assertEquals(2, plan.items().size());
-        assertEquals(Set.of(QuiltLibraries.QUILTED_FABRIC_API), item(plan, "Mod A").requires());
+        assertEquals(Set.of("MODRINTH:" + QuiltLibraries.QUILTED_FABRIC_API), item(plan, "Mod A").requires());
         Item library = item(plan, "Mod " + QuiltLibraries.QUILTED_FABRIC_API);
         assertEquals(State.CONFLICT, library.state());
         sync.apply(

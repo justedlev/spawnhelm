@@ -2,6 +2,8 @@ package io.github.justedlev.spawnhelm.ui;
 
 import io.github.justedlev.spawnhelm.download.DownloadSettings;
 import io.github.justedlev.spawnhelm.download.VersionCatalog;
+import io.github.justedlev.spawnhelm.model.ModSource;
+import io.github.justedlev.spawnhelm.mods.catalog.ModSources;
 import io.github.justedlev.spawnhelm.mods.catalog.ServerMods;
 import io.github.justedlev.spawnhelm.server.ServerBackups;
 import io.github.justedlev.spawnhelm.server.ServerManager;
@@ -10,8 +12,10 @@ import io.github.justedlev.spawnhelm.update.Updater;
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * Services shared by the controllers.
@@ -21,6 +25,7 @@ import java.util.function.Consumer;
  * @param folderTimeout    how long to wait on Linux for the program that opens a folder
  * @param backups          everything that the user can do with backups
  * @param serversDirectory where new servers are created by default
+ * @param saveModSources   saves and uses other sources of mods, and returns whether this worked
  * @param shortcuts        changed keyboard shortcuts by menu item
  * @param wrapLines        whether long lines in the console wrap
  * @param showPlayers      whether the list of players next to the console is open
@@ -39,6 +44,8 @@ public record UiContext(
         Path serversDirectory,
         VersionCatalog catalog,
         ServerMods mods,
+        ModSources modSources,
+        Predicate<List<ModSource>> saveModSources,
         Background background,
         Texts texts,
         Dialogs dialogs,

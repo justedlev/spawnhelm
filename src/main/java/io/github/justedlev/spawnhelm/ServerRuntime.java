@@ -3,6 +3,7 @@ package io.github.justedlev.spawnhelm;
 import io.github.justedlev.spawnhelm.download.VersionCatalog;
 import io.github.justedlev.spawnhelm.files.AppStorage;
 import io.github.justedlev.spawnhelm.mods.catalog.ModCatalog;
+import io.github.justedlev.spawnhelm.mods.catalog.ModSources;
 import io.github.justedlev.spawnhelm.mods.catalog.ServerMods;
 import io.github.justedlev.spawnhelm.server.BackupScheduler;
 import io.github.justedlev.spawnhelm.server.ServerBackups;
@@ -65,6 +66,8 @@ final class ServerRuntime implements AutoCloseable {
     @Getter
     private final VersionCatalog catalog;
     @Getter
+    private final ModSources modSources;
+    @Getter
     private final ServerMods mods;
     private final Clock clock;
     private final BackupScheduler scheduler;
@@ -110,7 +113,8 @@ final class ServerRuntime implements AutoCloseable {
         this.limits = limits;
         this.clock = clock;
         catalog = new VersionCatalog(configuration().downloads());
-        mods = new ServerMods(new ModCatalog(configuration().downloads()));
+        modSources = new ModSources(storage().curseForgeKey());
+        mods = new ServerMods(new ModCatalog(configuration().downloads(), modSources));
         scheduler = new BackupScheduler(clock, configuration().servers().backupRetryDelay());
         this.backupCheckInterval = backupCheckInterval;
     }
@@ -140,6 +144,7 @@ final class ServerRuntime implements AutoCloseable {
         try {
             startup.checkReserved();
             AppStorage.Settings settings = storage().loadSettings();
+            modSources.enable(settings.modSources());
             manager = new ServerManager(storage(), configuration().servers());
             backups = new ServerBackups(manager, clock);
             usage = new UsageMonitor(configuration().servers().usageInterval(), manager::servers);

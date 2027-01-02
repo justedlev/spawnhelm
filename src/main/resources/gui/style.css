@@ -139,7 +139,11 @@
 .mfx-text-field.invalid, .mfx-text-field.invalid:focus-within { -fx-border-color: -sk-danger; }
 .mfx-text-field .text-field { -fx-highlight-fill: -fx-accent; -fx-prompt-text-fill: -sk-prompt; }
 /* The standard text fields of the World & rules tab look the same. */
-.text-field.mfx-text-field { -fx-highlight-fill: -fx-accent; -fx-highlight-text-fill: -sk-text; }
+.text-field.mfx-text-field {
+    -fx-highlight-fill: -fx-accent;
+    -fx-highlight-text-fill: -sk-text;
+    -fx-prompt-text-fill: -sk-prompt;
+}
 .text-field.mfx-text-field:disabled > * { -fx-opacity: -sk-disabled-part; }
 .mfx-text-field:disabled { -fx-opacity: 0.5; }
 /* The parts of a disabled control are dimmed again by the styles of JavaFX. */

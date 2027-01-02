@@ -94,6 +94,7 @@
                         <SeparatorMenuItem/>
                         <Menu fx:id="languageMenu" text="%menu.language"/>
                         <Menu fx:id="themeMenu" text="%menu.theme"/>
+                        <MenuItem id="modSources" text="%sources.menu" onAction="#showModSources"/>
                         <Menu text="%menu.help">
                             <MenuItem id="openGuide" text="%help.guide" onAction="#openGuide"/>
                             <MenuItem id="showShortcuts" text="%help.shortcuts" accelerator="F1" onAction="#showShortcuts"/>

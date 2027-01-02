@@ -92,6 +92,8 @@ class TransferDialogTest {
                 temporary.resolve("servers"),
                 null,
                 null,
+                null,
+                null,
                 background,
                 texts,
                 new Dialogs(null, texts, themes),

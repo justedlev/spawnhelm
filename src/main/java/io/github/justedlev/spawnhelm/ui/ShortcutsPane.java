@@ -45,12 +45,13 @@ final class ShortcutsPane extends VBox {
         rows.getStyleClass().add("rows");
         for (MenuItem item : menu) {
             if (item instanceof Menu submenu && submenu.getItems().stream().anyMatch(entry -> entry.getId() != null)) {
-                Label title = new Label(submenu.getText());
-                title.getStyleClass().add("section");
-                rows.getChildren().add(title);
+                rows.getChildren().add(section(submenu));
                 submenu.getItems().stream()
                         .filter(entry -> entry.getId() != null)
                         .forEach(entry -> rows.getChildren().add(row(entry)));
+            } else if (item.getId() != null && !(item instanceof Menu)) {
+                // An action that is not in a submenu is a section of its own.
+                rows.getChildren().addAll(section(item), row(item));
             }
         }
         MFXScrollPane scroll = new MFXScrollPane(rows);
@@ -85,6 +86,12 @@ final class ShortcutsPane extends VBox {
                 }
         );
         update();
+    }
+
+    private static Label section(MenuItem item) {
+        Label title = new Label(item.getText());
+        title.getStyleClass().add("section");
+        return title;
     }
 
     private Node row(MenuItem item) {

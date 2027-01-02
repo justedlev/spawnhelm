@@ -45,7 +45,7 @@ All packages are inside `io.github.justedlev.spawnhelm`:
 | `files` | Reading and writing files: application data, `server.properties`, `eula.txt`, backups, exported servers, and deleting a server. `LocalSystem` tells the operating system and the Java of this application |
 | `download` | Version lists, server downloads, new versions of the application, and running the installers of Quilt, Forge, and NeoForge |
 | `update` | Installing a new version of the application: the packages, the portable version, and the process that starts it again |
-| `mods.catalog` | Finding mods on Modrinth, installing them on a server, and copying them to a client |
+| `mods.catalog` | Finding mods on Modrinth and CurseForge, installing them on a server, and copying them to a client |
 | `mods.local` | Reading mod files of clients and servers, and comparing them |
 | `worlds` | Reading single-player worlds of a client |
 | `ui` | JavaFX controllers and dialogs |
@@ -638,8 +638,8 @@ such as `spawnhelm-2026-01-15-1.log`, and compresses it in the background into a
   `UserException` is logged as its text key, without a stack trace.
 - **Private data.** Users attach this file to public reports. Never log passwords, console commands, server output,
   player names, IP addresses, server names, or paths. Use `LogScope` for a server, `ServerProfile.logName` for a message
-  about several, and `Backups.logName` for a backup, and only names from Modrinth for mods. Nothing checks the text of a
-  message or a value in the MDC, so check each one that you add. The same rules apply to the standard error stream.
+  about several, and `Backups.logName` for a backup, and only names from the sources for mods. Nothing checks the text
+  of a message or a value in the MDC, so check each one that you add. The same rules apply to the standard error stream.
 - **Threads.** The log contains only the names of threads that `logback.xml` lists, and `other` for the rest. Add the
   name of a new thread there and to `LogSystemTest`.
 - **Messages of exceptions.** `SafeThrowableConverter` leaves them out, also those of causes and suppressed exceptions.
@@ -923,7 +923,8 @@ Most controls come from [MaterialFX](https://github.com/palexdev/MaterialFX), wi
 **Mods.** `ModTarget` is the loader and the Minecraft version that mods must fit. It uses `ServerSetup.detectCertain`,
 which reads only the chosen server file and what it starts, and fails if they are not certain. `ServerSetup.detect` also
 guesses from other files in the folder, which is only good enough for warnings. To support another loader, `ServerSetup`
-must recognize it, and `ModTarget.SUPPORTED` must contain it. Its name in `Loader` must be the one that Modrinth uses.
+must recognize it, and `ModTarget.SUPPORTED` must contain it. Its name in `Loader` must be the one that Modrinth uses,
+and `CurseForgeCatalog` needs its number there.
 
 **Quilt** also loads mods for Fabric. `ModTarget.loaderIds` therefore has two loaders for it, and versions made for
 Quilt come first. An installed version for Quilt is only updated to another one for Quilt. Quilted Fabric API contains
@@ -933,19 +934,39 @@ already, and replaces the one of Fabric if a mod needs the one of Quilt. `QuiltL
 starts the official server from `server.jar` or the file named in `quilt-server-launcher.properties`, so `ServerSetup`
 reads the Minecraft version there.
 
-`ModCatalog` is the only class that talks to Modrinth. It treats the answers as untrusted: it checks ids, accepts files
-only from Modrinth's own file server and with a SHA-512 checksum, and checks again that a version fits the server.
+**Sources.** `ModSource` lists the places where mods come from, and each has its own `SourceCatalog`: `ModrinthCatalog`
+and `CurseForgeCatalog`. `ModCatalog` is in front of them. It asks only the ones that the user has turned on, which are
+in `ModSources`, and collects failures in `SourceFailures`, so that one source can fail without the others. To add a
+source, add it to `ModSource`, implement `SourceCatalog`, and add its texts `sources.sent.*`.
+
+Each catalog treats the answers as untrusted: it checks ids, accepts files only from the file servers of its source and
+with a checksum, and checks again that a version fits the server. Modrinth has SHA-512. CurseForge only has SHA-1 and
+MD5, so SHA-1 is used there.
+
+A `ModId` is the source and the id there, so ids of different sources never match by accident. The same mod can be in
+both. `ModProject.isSame` decides this by the title and the address of the source code, because one repository can have
+several mods. This is not certain, so `DuplicateMods` compares the ids inside the `.jar` files before the server
+changes.
+
+**CurseForge** needs a key of the user, and its terms do not allow an application to ship one in its source code.
+`KeyFile` saves it, readable only by the owner where the file system supports that. The key must not get into logs or to
+other servers. The HTTP client of Java would send the header along with a redirect, so `Downloader.Access` decides for
+each address and the redirects are followed one by one. CurseForge recognizes files by a fingerprint without whitespace
+(`Fingerprint`), which is no proof, so the SHA-1 checksum must match too. A file without a download address can only be
+downloaded from its page, which `PageOnlyException` tells the interface.
+
 `InstallPlanner` adds dependencies without changing anything, so the interface can show the plan first. `ServerMods`
 downloads to a temporary folder and reserves the server only for the final change. `ModFolder` makes that change, checks
 the file names, and restores the previous files if a step fails.
 
 There is no list of installed mods. They are recognized by their checksums, so files that the user adds or removes by
 hand cannot get out of step. Modrinth requires a `User-Agent` that identifies the application, so ours is `Spawnhelm`.
-It contains nothing about the user. In tests, `FakeModrinth` imitates Modrinth on a local web server.
+It contains nothing about the user. In tests, `FakeModrinth` and `FakeCurseForge` imitate the sources on local web
+servers.
 
 **Client sync.** `ClientSync` compares the mods of a server with a client folder and makes a plan. The interface lets
 the user choose from it, and never selects a replacement by itself. Files that the server has are copied from there, so
-both sides get the same version. Mods needed only in the game come from Modrinth.
+both sides get the same version. Mods needed only in the game come from their source.
 
 ## Mods from a client
 
