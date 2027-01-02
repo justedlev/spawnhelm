@@ -1,5 +1,7 @@
 package io.github.justedlev.spawnhelm.ui;
 
+import io.github.justedlev.spawnhelm.model.ModSource;
+import io.github.justedlev.spawnhelm.mods.catalog.ModCatalog.SearchResult;
 import io.github.justedlev.spawnhelm.mods.catalog.ModProject;
 import io.github.justedlev.spawnhelm.mods.catalog.ModTarget;
 import io.github.justedlev.spawnhelm.mods.catalog.ServerMods.Overview;
@@ -13,6 +15,7 @@ import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
@@ -24,10 +27,12 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.Future;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Finds mods for a server. The result is what the user wants to install.
@@ -37,9 +42,10 @@ final class ModSearchDialog extends Dialog<List<ModProject>> {
     private final UiContext context;
     private final Texts texts;
     private final Overview overview;
-    private final Set<String> installed;
     private final MFXTextField query = new MFXTextField();
     private final MFXButton search = new MFXButton();
+    private final Set<ModSource> sources;
+    private final ComboBox<Set<ModSource>> source = new ComboBox<>();
     private final ListView<ModProject> results = new ListView<>();
     private final Label status = new Label();
     private Future<?> work;
@@ -48,10 +54,8 @@ final class ModSearchDialog extends Dialog<List<ModProject>> {
         this.context = context;
         this.texts = context.texts();
         this.overview = overview;
-        installed = overview.mods().stream()
-                .filter(mod -> mod.isKnown())
-                .map(mod -> mod.version().projectId())
-                .collect(Collectors.toSet());
+        sources = EnumSet.noneOf(ModSource.class);
+        sources.addAll(context.mods().catalog().sources());
         ButtonType install = new ButtonType(texts.get("catalog.search.choose"), ButtonBar.ButtonData.OK_DONE);
         setTitle(texts.get("catalog.add"));
         setHeaderText(null);
@@ -75,8 +79,29 @@ final class ModSearchDialog extends Dialog<List<ModProject>> {
 
     private List<ModProject> selected() {
         return results.getSelectionModel().getSelectedItems().stream()
-                .filter(project -> project != null && !installed.contains(project.id()))
+                .filter(project -> project != null && !isInstalled(project))
                 .toList();
+    }
+
+    private boolean isInstalled(ModProject project) {
+        return overview.mods().stream().anyMatch(mod -> mod.is(project));
+    }
+
+    /**
+     * Limits the search to one source. Only shown if there is a choice.
+     */
+    private void initializeSource() {
+        source.setId("modSource");
+        source.setAccessibleText(texts.get("catalog.search.source"));
+        source.setConverter(new DisplayConverter<>(
+                chosen -> chosen.size() > 1 ? texts.get("catalog.search.all-sources")
+                        : chosen.iterator().next().title()
+        ));
+        source.getItems().add(sources);
+        sources.forEach(one -> source.getItems().add(Set.of(one)));
+        source.setValue(sources);
+        source.setMinWidth(ComboBox.USE_PREF_SIZE);
+        source.setOnAction(event -> search());
     }
 
     private Node content() {
@@ -98,6 +123,7 @@ final class ModSearchDialog extends Dialog<List<ModProject>> {
         search.addEventHandler(ActionEvent.ACTION, event -> search());
         search.addEventHandler(KeyEvent.KEY_PRESSED, Event::consume);
         HBox.setHgrow(query, Priority.ALWAYS);
+        results.setId("modResults");
         results.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
         results.setPlaceholder(new Label());
         results.setCellFactory(list -> new ProjectCell());
@@ -111,7 +137,12 @@ final class ModSearchDialog extends Dialog<List<ModProject>> {
         hint.setMinHeight(Label.USE_PREF_SIZE);
         hint.setPrefWidth(620);
         hint.getStyleClass().add("muted");
-        return new VBox(10, new HBox(8, query, search), hint, results, status);
+        HBox row = new HBox(8, query, search);
+        if (sources.size() > 1) {
+            initializeSource();
+            row.getChildren().add(1, source);
+        }
+        return new VBox(10, row, hint, results, status);
     }
 
     private String hint(ModTarget target) {
@@ -125,15 +156,16 @@ final class ModSearchDialog extends Dialog<List<ModProject>> {
         }
         status.setText(texts.get("catalog.search.running"));
         String text = query.getText();
+        Set<ModSource> chosen = sources.size() > 1 ? source.getValue() : sources;
         Future<?>[] started = new Future<?>[1];
         started[0] = context.background().run(
-                () -> context.mods().catalog().search(overview.target(), text),
+                () -> context.mods().catalog().search(overview.target(), text, chosen),
                 found -> {
                     // An earlier search may end later.
                     if (work == started[0]) {
-                        results.getItems().setAll(found);
+                        results.getItems().setAll(found.projects());
                         results.scrollTo(0);
-                        status.setText(found.isEmpty() ? texts.get("catalog.search.none") : "");
+                        status.setText(describe(found));
                     }
                 },
                 error -> {
@@ -143,6 +175,23 @@ final class ModSearchDialog extends Dialog<List<ModProject>> {
                 }
         );
         work = started[0];
+    }
+
+    private String describe(SearchResult found) {
+        String failures = found.failures().entrySet().stream()
+                .map(failure -> texts.get(
+                        "catalog.source-failed",
+                        failure.getKey().title(),
+                        texts.describe(failure.getValue())
+                ))
+                .collect(Collectors.joining("\n"));
+        return failures.isEmpty() && found.projects().isEmpty() ? texts.get("catalog.search.none") : failures;
+    }
+
+    private static String titles(ModProject project) {
+        return Stream.concat(Stream.of(project.id()), project.others().stream())
+                .map(id -> id.source().title())
+                .collect(Collectors.joining(", "));
     }
 
     private final class ProjectCell extends ListCell<ModProject> {
@@ -168,9 +217,10 @@ final class ModSearchDialog extends Dialog<List<ModProject>> {
             setGraphic(empty ? null : content);
             if (!empty) {
                 title.setText(project.title());
-                author.setText(texts.get("catalog.search.by", project.author(), project.downloads()));
+                String by = texts.get("catalog.search.by", project.author(), project.downloads());
+                author.setText(sources.size() > 1 ? by + "  \u00b7  " + titles(project) : by);
                 description.setText(project.description());
-                mark.setVisible(installed.contains(project.id()));
+                mark.setVisible(isInstalled(project));
             }
         }
     }

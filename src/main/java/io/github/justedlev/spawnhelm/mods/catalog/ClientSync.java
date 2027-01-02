@@ -110,15 +110,17 @@ public final class ClientSync {
     public Plan plan(Server server, Path clientFolder) throws IOException, InterruptedException, UserException {
         Path folder = modsFolder(server, clientFolder);
         ModTarget target = ModTarget.detect(server.profile());
-        List<InstalledMod> serverMods = ServerMods.identify(catalog, ServerMods.folder(server).list());
-        List<InstalledMod> clientMods = ServerMods.identify(catalog, new ModFolder(folder).list());
+        SourceFailures failures = new SourceFailures();
+        List<InstalledMod> serverMods = ServerMods.identify(catalog, ServerMods.folder(server).list(), failures);
+        List<InstalledMod> clientMods = ServerMods.identify(catalog, new ModFolder(folder).list(), failures);
         ModLookup lookup = new ModLookup(catalog, target);
         lookup.know(serverMods);
         lookup.know(clientMods);
+        failures.all().keySet().forEach(source -> lookup.notice("catalog.notice.source-failed", source.title()));
 
         Map<String, Draft> drafts = new LinkedHashMap<>();
         List<String> serverOnly = new ArrayList<>();
-        Set<String> settled = new HashSet<>();
+        Set<ModId> settled = new HashSet<>();
         for (InstalledMod mod : serverMods) {
             ClientNeed need = mod.isKnown() ? mod.version().side().clientNeed() : ClientNeed.UNKNOWN;
             if (need == ClientNeed.NONE) {
@@ -126,19 +128,22 @@ public final class ClientSync {
                 settled.add(mod.version().projectId());
             } else {
                 String checksum = mod.entry().sha512();
-                String key = mod.isKnown() && !drafts.containsKey(mod.version().projectId())
-                        ? mod.version().projectId() : checksum;
+                String key = mod.isKnown() && !drafts.containsKey(key(mod.version().projectId()))
+                        ? key(mod.version().projectId()) : checksum;
                 drafts.put(key, new Draft(mod.title(), mod.entry(), mod.version(), need));
             }
         }
         clientMods.stream()
                 .filter(mod -> mod.isKnown() && mod.version().fits(target))
-                .forEach(mod -> settled.add(mod.version().projectId()));
+                .forEach(mod -> {
+                    settled.add(mod.version().projectId());
+                    settled.addAll(mod.others());
+                });
         addDependencies(drafts, settled, target, lookup);
         requireDependencies(drafts);
 
         List<Item> items = new ArrayList<>();
-        drafts.forEach((key, draft) -> items.add(item(key, draft, clientMods, target)));
+        drafts.forEach((key, draft) -> items.add(item(key, draft, clientMods, target, lookup)));
         addWarnings(items, clientMods, target, lookup);
         if (!Files.isDirectory(folder)) {
             lookup.notice("catalog.sync.no-folder");
@@ -160,7 +165,7 @@ public final class ClientSync {
     /**
      * Adds mods that are needed only in the game, so the server does not have them.
      */
-    private void addDependencies(Map<String, Draft> drafts, Set<String> settled, ModTarget target, ModLookup lookup)
+    private void addDependencies(Map<String, Draft> drafts, Set<ModId> settled, ModTarget target, ModLookup lookup)
             throws IOException, InterruptedException, UserException {
         Deque<Draft> open = new ArrayDeque<>(drafts.values());
         while (!open.isEmpty()) {
@@ -169,36 +174,53 @@ public final class ClientSync {
                 continue;
             }
             for (Dependency dependency : draft.version.dependencies(Dependency.Type.REQUIRED)) {
-                Optional<String> known = lookup.project(dependency);
+                Optional<ModId> known = lookup.project(dependency);
                 if (known.isEmpty()) {
-                    lookup.notice("catalog.notice.external", draft.title);
+                    lookup.notice("catalog.notice.external", draft.title, draft.version.projectId().source().title());
                     continue;
                 }
-                String project = known.get();
-                Optional<String> chosen = drafts.keySet().stream().filter(key -> key.equals(project)
-                        || QuiltLibraries.replaces(target, key, project)).findFirst();
+                ModId project = known.get();
+                lookup.prepare(List.of(project));
+                Optional<String> chosen = drafts.entrySet().stream()
+                        .filter(entry -> entry.getValue().version != null)
+                        .filter(entry -> covers(entry.getValue().version.projectId(), project, target, lookup))
+                        .map(Map.Entry::getKey)
+                        .findFirst();
                 if (chosen.isPresent()) {
                     draft.requires.add(chosen.get());
-                } else if (settled.stream().noneMatch(id -> id.equals(project)
-                        || QuiltLibraries.replaces(target, id, project))) {
+                } else if (settled.stream().noneMatch(id -> covers(id, project, target, lookup))) {
                     // The library of Quilt cannot be next to the one of Fabric that the server uses.
-                    boolean excluded = drafts.keySet().stream()
-                            .anyMatch(key -> QuiltLibraries.exclude(target, key, project));
+                    boolean excluded = drafts.values().stream()
+                            .filter(other -> other.version != null)
+                            .anyMatch(other -> QuiltLibraries.exclude(target, other.version.projectId(), project));
                     List<ModVersion> candidates = excluded ? List.of() : lookup.candidates(project, dependency);
                     Optional<ModVersion> added = candidates.stream()
                             .filter(version -> version.side().clientNeed() != ClientNeed.NONE)
                             .findFirst();
                     if (added.isEmpty()) {
                         lookup.notice("catalog.sync.dependency", draft.title, lookup.title(project));
+                    } else if (!added.get().file().isDownloadable()) {
+                        lookup.notice("catalog.notice.page-only", lookup.title(project), project.source().title());
                     } else {
                         Draft needed = new Draft(lookup.title(project), null, added.get(), ClientNeed.OPTIONAL);
-                        drafts.put(project, needed);
-                        draft.requires.add(project);
+                        drafts.put(key(project), needed);
+                        draft.requires.add(key(project));
                         open.add(needed);
                     }
                 }
             }
         }
+    }
+
+    private static String key(ModId project) {
+        return project.source() + ":" + project.value();
+    }
+
+    /**
+     * Whether the mod is the needed one or takes its place.
+     */
+    private static boolean covers(ModId mod, ModId needed, ModTarget target, ModLookup lookup) {
+        return lookup.isSame(mod, needed) || QuiltLibraries.replaces(target, mod, needed);
     }
 
     /**
@@ -219,12 +241,18 @@ public final class ClientSync {
         }
     }
 
-    private static Item item(String key, Draft draft, List<InstalledMod> clientMods, ModTarget target) {
-        String checksum = draft.source != null ? draft.source.sha512() : draft.version.file().sha512();
+    private static Item item(
+            String key,
+            Draft draft,
+            List<InstalledMod> clientMods,
+            ModTarget target,
+            ModLookup lookup
+    ) {
         String name = draft.source != null ? draft.source.fileName() : draft.version.file().name();
-        boolean present = clientMods.stream().anyMatch(mod -> mod.entry().sha512().equals(checksum));
+        boolean present = clientMods.stream().anyMatch(mod -> isPresent(mod, draft));
         List<InstalledMod> replaced = present ? List.of() : clientMods.stream()
                 .filter(mod -> draft.version != null && mod.isKnown() && (mod.isProject(draft.version.projectId())
+                        || lookup.isSame(mod.version().projectId(), draft.version.projectId())
                         || QuiltLibraries.exclude(target, mod.version().projectId(), draft.version.projectId()))
                         || mod.entry().fileName().equalsIgnoreCase(name))
                 .toList();
@@ -239,6 +267,15 @@ public final class ClientSync {
                 replaced,
                 Set.copyOf(draft.requires)
         );
+    }
+
+    private static boolean isPresent(InstalledMod mod, Draft draft) {
+        if (draft.source != null) {
+            return mod.entry().sha512().equals(draft.source.sha512());
+        }
+        // Not every source publishes the checksum that is known for the files of the client.
+        return mod.entry().sha512().equals(draft.version.file().checksum())
+                || mod.isKnown() && mod.version().id().equals(draft.version.id());
     }
 
     private static void addWarnings(
@@ -294,11 +331,13 @@ public final class ClientSync {
         Path kept = plan.folder().resolveSibling("mods-replaced-" + LocalDateTime.now().format(TIME));
         try (ServerMods.Downloads files = new ServerMods.Downloads(catalog, size, progress)) {
             for (Item item : changes) {
-                additions.add(item.source() == null ? files.add(item.version().file())
+                additions.add(item.source() == null ? files.add(item.version())
                         : copy(ServerMods.folder(server), item.source(), files.next()));
                 item.replaced().forEach(mod -> removals.add(mod.entry()));
             }
-            new ModFolder(plan.folder()).change(List.copyOf(removals), additions, kept);
+            ModFolder folder = new ModFolder(plan.folder());
+            ServerMods.checkDuplicates(catalog, plan.target(), folder, removals, additions);
+            folder.change(List.copyOf(removals), additions, kept);
         }
         try (var _ = LogScope.of(server.profile())) {
             LOG.info("mods copied to a client: {}, replaced there: {}", additions.size(), removals.size());

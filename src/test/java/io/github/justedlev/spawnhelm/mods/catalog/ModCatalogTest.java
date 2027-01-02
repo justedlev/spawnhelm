@@ -1,6 +1,7 @@
 package io.github.justedlev.spawnhelm.mods.catalog;
 
 import io.github.justedlev.spawnhelm.UserException;
+import io.github.justedlev.spawnhelm.model.ModSource;
 import io.github.justedlev.spawnhelm.mods.local.Loader;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -12,6 +13,7 @@ import java.nio.channels.ClosedByInterruptException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -49,11 +51,11 @@ class ModCatalogTest {
     @Test
     void stopsStalledDownload() throws Exception {
         ModCatalog catalog = modrinth.catalog(SHORT);
-        ModVersion.File file = catalog.versions("A", TARGET).get(0).file();
+        ModVersion version = catalog.versions(FakeModrinth.id("A"), TARGET).get(0);
         modrinth.stalled = "/files/";
         Path target = directory.resolve("0.jar");
         assertStalls(() -> catalog.download(
-                file,
+                version,
                 target,
                 count -> {
                 }
@@ -65,7 +67,7 @@ class ModCatalogTest {
     void stopsStalledAnswer() {
         ModCatalog catalog = modrinth.catalog(SHORT);
         modrinth.stalled = "/v2/";
-        assertStalls(() -> catalog.search(TARGET, ""));
+        assertStalls(() -> catalog.search(TARGET, "", Set.of(ModSource.MODRINTH)));
     }
 
     private static void assertStalls(Executable action) {
@@ -79,14 +81,14 @@ class ModCatalogTest {
     void rejectsLongerFileThanAnnounced() throws Exception {
         modrinth.version("b1", "B").file("size", 3);
         ModCatalog catalog = modrinth.catalog();
-        ModVersion.File file = catalog.versions("B", TARGET).get(0).file();
+        ModVersion version = catalog.versions(FakeModrinth.id("B"), TARGET).get(0);
         Path target = directory.resolve("0.jar");
         assertEquals(
                 "error.download.checksum",
                 assertThrows(
                         UserException.class,
                         () -> catalog.download(
-                                file,
+                                version,
                                 target,
                                 count -> {
                                 }
@@ -99,7 +101,7 @@ class ModCatalogTest {
     @Test
     void cancelsStalledDownload() throws Exception {
         ModCatalog catalog = modrinth.catalog();
-        ModVersion.File file = catalog.versions("A", TARGET).get(0).file();
+        ModVersion version = catalog.versions(FakeModrinth.id("A"), TARGET).get(0);
         modrinth.stalled = "/files/";
         Path target = directory.resolve("0.jar");
         CountDownLatch started = new CountDownLatch(1);
@@ -110,7 +112,7 @@ class ModCatalogTest {
             // The interface cancels its work in the same way.
             Future<?> work = executor.submit(() -> {
                 try {
-                    catalog.download(file, target, count -> started.countDown());
+                    catalog.download(version, target, count -> started.countDown());
                 } catch (Exception e) {
                     error.set(e);
                 } finally {

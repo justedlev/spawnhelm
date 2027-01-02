@@ -22,6 +22,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -46,10 +48,24 @@ public final class Downloader {
 
     private static final int MAX_ANSWER = 32 * 1024 * 1024;
     private static final ObjectMapper MAPPER = new ObjectMapper();
-    private static final HttpClient CLIENT = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(15))
-            .followRedirects(HttpClient.Redirect.NORMAL)
-            .build();
+    private static final Set<Integer> REDIRECTS = Set.of(301, 302, 303, 307, 308);
+    private static final int MAX_REDIRECTS = 5;
+    private static final HttpClient CLIENT = client(HttpClient.Redirect.NORMAL);
+    private static final HttpClient WITHOUT_REDIRECTS = client(HttpClient.Redirect.NEVER);
+
+    /**
+     * Decides about each address, also those of redirects. The HTTP client itself would send a key to any of them.
+     */
+    @FunctionalInterface
+    public interface Access {
+
+        /**
+         * Returns the headers for this address.
+         *
+         * @throws IOException if the address must not be opened
+         */
+        Map<String, String> headers(URI uri) throws IOException, UserException;
+    }
 
     /**
      * Decides whether a downloaded file is complete and is the expected one.
@@ -73,11 +89,16 @@ public final class Downloader {
 
         private final int status;
         private final URI uri;
+        /**
+         * Where the service redirects to, or null.
+         */
+        private final String location;
 
-        private StatusException(int status, URI uri) {
+        private StatusException(int status, URI uri, String location) {
             super("HTTP " + status + ": " + uri);
             this.status = status;
             this.uri = uri;
+            this.location = location;
         }
     }
 
@@ -86,9 +107,21 @@ public final class Downloader {
      * How long to wait for more data. The total time of a download is not limited.
      */
     private final Duration stallTimeout;
+    /**
+     * Null if all addresses are allowed and need no more headers.
+     */
+    private final Access access;
 
     Downloader(Duration stallTimeout) {
         this(USER_AGENT, stallTimeout);
+    }
+
+    public Downloader(String userAgent, Duration stallTimeout) {
+        this(userAgent, stallTimeout, null);
+    }
+
+    private static HttpClient client(HttpClient.Redirect redirects) {
+        return HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).followRedirects(redirects).build();
     }
 
     public JsonNode json(URI uri) throws IOException, InterruptedException, UserException {
@@ -198,9 +231,38 @@ public final class Downloader {
     }
 
     private Body open(HttpRequest.Builder builder) throws IOException, InterruptedException, UserException {
+        if (access == null) {
+            return open(CLIENT, builder);
+        }
+        HttpRequest.Builder next = builder;
+        for (int i = 0; i < MAX_REDIRECTS; i++) {
+            HttpRequest request = next.build();
+            access.headers(request.uri()).forEach(next::setHeader);
+            try {
+                return open(WITHOUT_REDIRECTS, next);
+            } catch (StatusException e) {
+                if (!REDIRECTS.contains(e.status) || e.location == null || !request.method().equals("GET")) {
+                    throw e;
+                }
+                next = HttpRequest.newBuilder(target(request.uri(), e.location));
+            }
+        }
+        throw new IOException("Too many redirects");
+    }
+
+    private static URI target(URI uri, String location) throws IOException {
+        try {
+            return uri.resolve(location);
+        } catch (IllegalArgumentException e) {
+            throw new IOException("Invalid redirect", e);
+        }
+    }
+
+    private Body open(HttpClient client, HttpRequest.Builder builder)
+            throws IOException, InterruptedException, UserException {
         HttpRequest httpRequest = builder.header("User-Agent", userAgent).build();
         // HttpRequest.timeout is not used, because since Java 26 it limits the total time of the download.
-        CompletableFuture<HttpResponse<Flow.Publisher<List<ByteBuffer>>>> request = CLIENT.sendAsync(
+        CompletableFuture<HttpResponse<Flow.Publisher<List<ByteBuffer>>>> request = client.sendAsync(
                 httpRequest,
                 HttpResponse.BodyHandlers.ofPublisher()
         );
@@ -219,7 +281,11 @@ public final class Downloader {
         response.body().subscribe(body);
         if (response.statusCode() != 200) {
             body.close();
-            throw new StatusException(response.statusCode(), httpRequest.uri());
+            throw new StatusException(
+                    response.statusCode(),
+                    httpRequest.uri(),
+                    response.headers().firstValue("Location").orElse(null)
+            );
         }
         return body;
     }

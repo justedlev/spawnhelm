@@ -1,9 +1,11 @@
 package io.github.justedlev.spawnhelm.ui;
 
+import io.github.justedlev.spawnhelm.model.ModSource;
 import io.github.justedlev.spawnhelm.mods.catalog.ClientSync;
 import io.github.justedlev.spawnhelm.mods.catalog.InstallPlan;
 import io.github.justedlev.spawnhelm.mods.catalog.InstalledMod;
 import io.github.justedlev.spawnhelm.mods.catalog.ModVersion;
+import io.github.justedlev.spawnhelm.mods.catalog.PageOnlyException;
 import io.github.justedlev.spawnhelm.mods.catalog.ServerMods;
 import io.github.justedlev.spawnhelm.mods.catalog.ServerMods.Overview;
 import io.github.justedlev.spawnhelm.mods.local.ClientFolder;
@@ -32,6 +34,7 @@ import javafx.stage.DirectoryChooser;
 import java.io.File;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Future;
@@ -71,6 +74,8 @@ public class ModsController {
     private MFXProgressBar progress;
     @FXML
     private ListView<InstalledMod> modList;
+    @FXML
+    private Label hint;
 
     public ModsController(UiContext context) {
         this.context = context;
@@ -87,6 +92,7 @@ public class ModsController {
         showNotice("");
         modList.setPlaceholder(new Label());
         modList.setCellFactory(list -> new ModCell());
+        showSources();
     }
 
     /**
@@ -164,6 +170,7 @@ public class ModsController {
         Server target = server;
         loaded = true;
         overview = null;
+        showSources();
         run(
                 "catalog.loading",
                 () -> context.mods().load(target),
@@ -180,7 +187,30 @@ public class ModsController {
         overview = result;
         ((Label) modList.getPlaceholder()).setText(texts.get("catalog.none"));
         modList.getItems().setAll(result.mods());
-        showNotice(result.problem() == null ? "" : texts.get("catalog.offline", texts.describe(result.problem())));
+        showNotice(result.problem() == null ? describe(result.failures())
+                : texts.get("catalog.offline", texts.describe(result.problem())));
+    }
+
+    private String describe(Map<ModSource, Exception> failures) {
+        return failures.entrySet().stream()
+                .map(failure -> texts.get(
+                        "catalog.source-failed",
+                        failure.getKey().title(),
+                        texts.describe(failure.getValue())
+                ))
+                .collect(Collectors.joining("\n"));
+    }
+
+    /**
+     * Tells where the mods come from and what is sent there.
+     */
+    private void showSources() {
+        String names = sourceNames();
+        hint.setText(names.isEmpty() ? texts.get("catalog.hint.off") : texts.get("catalog.hint", names));
+    }
+
+    private String sourceNames() {
+        return context.mods().catalog().sources().stream().map(ModSource::title).collect(Collectors.joining(", "));
     }
 
     @FXML
@@ -216,8 +246,19 @@ public class ModsController {
                         change("catalog.installing", () -> context.mods().apply(target, plan, this::showProgress));
                     }
                 },
-                context.dialogs()::error
+                this::showPlanError
         );
+    }
+
+    /**
+     * Offers the page of a mod that can only be downloaded there.
+     */
+    private void showPlanError(Throwable error) {
+        if (!(error instanceof PageOnlyException onlyOnPage)) {
+            context.dialogs().error(error);
+        } else if (context.dialogs().confirm(texts.describe(error), texts.get("catalog.page.open"))) {
+            context.openDocument().accept(onlyOnPage.project().page());
+        }
     }
 
     private void showProgress(double value) {
@@ -456,7 +497,7 @@ public class ModsController {
         private final Label title = new Label();
         private final Label details = new Label();
         private final MFXButton update = button("fas-circle-up", "catalog.update");
-        private final MFXButton page = button("fas-arrow-up-right-from-square", "catalog.page");
+        private final MFXButton page = button("fas-arrow-up-right-from-square", "catalog.page", "");
         private final MFXButton remove = button("fas-trash", "catalog.remove");
         private final HBox content;
 
@@ -471,16 +512,15 @@ public class ModsController {
             // Long names are shortened instead of adding a scroll bar.
             setPrefWidth(0);
             update.setOnAction(event -> update(List.of(getItem())));
-            page.setOnAction(event -> context.openDocument().accept(
-                    "https://modrinth.com/mod/" + getItem().version().projectId()));
+            page.setOnAction(event -> context.openDocument().accept(getItem().version().projectId().page()));
             remove.setOnAction(event -> remove(getItem()));
         }
 
-        private MFXButton button(String icon, String key) {
+        private MFXButton button(String icon, String key, Object... arguments) {
             MFXButton button = new MFXButton("");
             button.setGraphic(new MFXFontIcon(icon, 14));
-            button.setAccessibleText(texts.get(key));
-            button.setTooltip(new Tooltip(texts.get(key)));
+            button.setAccessibleText(texts.get(key, arguments));
+            button.setTooltip(new Tooltip(texts.get(key, arguments)));
             button.setMinWidth(USE_PREF_SIZE);
             return button;
         }
@@ -496,12 +536,18 @@ public class ModsController {
             boolean blocked = modList.getProperties().containsKey("blocked");
             title.setText(mod.title());
             if (mod.isKnown()) {
+                String source = mod.version().projectId().source().title();
+                page.setAccessibleText(texts.get("catalog.page", source));
+                page.getTooltip().setText(texts.get("catalog.page", source));
                 details.setText(newer.map(ModVersion::number)
                         .map(number -> texts.get("catalog.update.available", mod.version().number(), number))
                         .orElseGet(() -> mod.version().number() + "  \u00b7  "
-                                + texts.get("catalog.client." + mod.version().side().clientNeed())));
+                                + texts.get("catalog.client." + mod.version().side().clientNeed()))
+                        + (context.mods().catalog().sources().size() > 1 ? "  \u00b7  " + source : ""));
             } else {
-                details.setText(texts.get("catalog.unknown", mod.entry().fileName()));
+                String names = sourceNames();
+                details.setText(names.isEmpty() ? texts.get("catalog.unchecked", mod.entry().fileName())
+                        : texts.get("catalog.unknown", names, mod.entry().fileName()));
             }
             update.setVisible(newer.isPresent());
             update.setManaged(newer.isPresent());

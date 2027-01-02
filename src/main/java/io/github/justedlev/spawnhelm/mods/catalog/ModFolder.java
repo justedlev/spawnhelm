@@ -26,7 +26,7 @@ import java.util.stream.Stream;
 public record ModFolder(Path directory) {
 
     /**
-     * Modrinth finds versions by this checksum.
+     * Identifies files here. Modrinth also finds versions by this checksum.
      */
     static final String ALGORITHM = "SHA-512";
 
@@ -36,7 +36,11 @@ public record ModFolder(Path directory) {
      */
     private static final Pattern DEVICE = Pattern.compile("(?i)(con|prn|aux|nul|com\\d|lpt\\d) *\\..*");
 
-    public record Entry(String fileName, String sha512) {
+    public record Entry(Path file, String sha512) {
+
+        public String fileName() {
+            return file.getFileName().toString();
+        }
     }
 
     /**
@@ -49,20 +53,22 @@ public record ModFolder(Path directory) {
      * Returns the mods in the folder. Disabled mods, which have another extension, are left out.
      */
     List<Entry> list() throws IOException {
+        List<Entry> entries = new ArrayList<>();
+        for (Path file : files()) {
+            entries.add(new Entry(file, checksum(file)));
+        }
+        return entries;
+    }
+
+    List<Path> files() throws IOException {
         if (!Files.isDirectory(directory)) {
             return List.of();
         }
-        List<Path> files;
         try (Stream<Path> all = Files.list(directory)) {
-            files = all.filter(file -> isMod(file.getFileName().toString()) && Files.isRegularFile(file))
+            return all.filter(file -> isMod(file.getFileName().toString()) && Files.isRegularFile(file))
                     .sorted()
                     .toList();
         }
-        List<Entry> entries = new ArrayList<>();
-        for (Path file : files) {
-            entries.add(new Entry(file.getFileName().toString(), checksum(file)));
-        }
-        return entries;
     }
 
     private static boolean isMod(String name) {

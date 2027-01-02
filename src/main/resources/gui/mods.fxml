@@ -24,5 +24,5 @@
         <MFXButton text="%action.cancel" onAction="#cancel" minWidth="-Infinity"/>
     </HBox>
     <ListView fx:id="modList" VBox.vgrow="ALWAYS"/>
-    <Label text="%catalog.hint" styleClass="muted" wrapText="true" minHeight="-Infinity"/>
+    <Label fx:id="hint" styleClass="muted" wrapText="true" minHeight="-Infinity"/>
 </VBox>

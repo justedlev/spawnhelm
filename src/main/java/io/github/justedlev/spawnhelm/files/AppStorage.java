@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.justedlev.spawnhelm.Configuration;
 import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.model.BackupSchedule;
+import io.github.justedlev.spawnhelm.model.ModSource;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
 import io.github.justedlev.spawnhelm.model.Theme;
 import lombok.AccessLevel;
@@ -28,6 +29,7 @@ import java.nio.file.StandardOpenOption;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.UnaryOperator;
@@ -60,6 +62,7 @@ public class AppStorage {
      */
     static final String BACKUPS = "backups.json";
     static final String SETTINGS = "settings.json";
+    static final String CURSEFORGE_KEY = "curseforge.key";
     static final String LOCK = "spawnhelm.lock";
 
     /**
@@ -70,6 +73,7 @@ public class AppStorage {
      * @param wrapLines     whether long lines in the console continue on the next row
      * @param showPlayers   whether the list of players next to the console is open
      * @param showServers   whether the list of servers is open, and not only a narrow bar
+     * @param modSources    where mods are searched. Names from a newer version are left out
      */
     @With
     @JsonIgnoreProperties(ignoreUnknown = true)
@@ -80,7 +84,8 @@ public class AppStorage {
             @JsonFormat(with = JsonFormat.Feature.READ_UNKNOWN_ENUM_VALUES_AS_NULL) Theme theme,
             Boolean wrapLines,
             Boolean showPlayers,
-            Boolean showServers
+            Boolean showServers,
+            @JsonFormat(with = JsonFormat.Feature.READ_UNKNOWN_ENUM_VALUES_AS_NULL) List<ModSource> modSources
     ) {
 
         public Settings {
@@ -91,6 +96,8 @@ public class AppStorage {
             wrapLines = wrapLines == null || wrapLines;
             showPlayers = showPlayers == null || showPlayers;
             showServers = showServers == null || showServers;
+            modSources = modSources == null ? List.of(ModSource.MODRINTH)
+                    : modSources.stream().filter(Objects::nonNull).toList();
         }
     }
 
@@ -191,7 +198,7 @@ public class AppStorage {
      * not distinguish upper and lower case.
      */
     static boolean isDataFile(String name) {
-        return Stream.of(SERVERS, BACKUPS, SETTINGS, LOCK, Configuration.FILE)
+        return Stream.of(SERVERS, BACKUPS, SETTINGS, CURSEFORGE_KEY, LOCK, Configuration.FILE)
                 .anyMatch(name::equalsIgnoreCase)
                 || OldData.isFile(name);
     }
@@ -376,11 +383,18 @@ public class AppStorage {
         Path file = directory.resolve(SETTINGS);
         return exists(file)
                 ? MAPPER.readValue(file.toFile(), Settings.class)
-                : new Settings(Locale.getDefault().toLanguageTag(), Map.of(), true, Theme.DARK, true, true, true);
+                : new Settings(Locale.getDefault().toLanguageTag(), Map.of(), true, Theme.DARK, true, true, true, null);
     }
 
     public void saveSettings(Settings settings) throws IOException {
         write(SETTINGS, settings);
+    }
+
+    /**
+     * Not in the settings, because other users of the computer may read those.
+     */
+    public KeyFile curseForgeKey() {
+        return new KeyFile(directory.resolve(CURSEFORGE_KEY));
     }
 
     private void write(String name, Object value) throws IOException {

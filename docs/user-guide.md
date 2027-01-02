@@ -605,9 +605,10 @@ backup is planned.
 
 ## Mods
 
-The **Mods** tab installs, updates, and removes mods from [Modrinth](https://modrinth.com). It works with Fabric,
-Quilt, Forge, and NeoForge servers, both those that you create in Spawnhelm and those that you add with **Add
-existing**.
+The **Mods** tab installs, updates, and removes mods from [Modrinth](https://modrinth.com) and, if you turn it on,
+[CurseForge](https://www.curseforge.com/minecraft). It works with Fabric, Quilt, Forge, and NeoForge servers, both
+those that you create in Spawnhelm and those that you add with **Add existing**. To choose where mods come from, see
+[Mod sources](#mod-sources).
 
 On a Quilt server, Spawnhelm offers mods for Quilt and for Fabric, because Quilt can load both:
 
@@ -636,12 +637,49 @@ the installer created. For Quilt, this is `quilt-server-launch.jar`. For Forge a
 Spawnhelm prefers releases over test versions. If an update is available, the mod shows it, and the button with the
 arrow installs it. **Update all** installs all of them. The previous file is deleted.
 
-Spawnhelm finds required mods in the information on Modrinth, which authors sometimes leave incomplete. If the server
+Spawnhelm finds required mods in the information of the source, which authors sometimes leave incomplete. If the server
 does not start and its console names a missing mod, install that one too. Many mods for Fabric need **Fabric API**.
 
-You can also copy files to the `mods` folder yourself. To recognize them, Spawnhelm sends their checksums to
-Modrinth, but not the files or their names. Mods that Modrinth does not know are shown with their file name, and are not
-updated.
+You can also copy files to the `mods` folder yourself. To recognize them, Spawnhelm sends their checksums to the sources
+that are turned on, but not the files or their names. Mods that no source knows are shown with their file name, and are
+not updated.
+
+### Mod sources
+
+Open the application menu and click **Mod sources** to choose where mods come from. At first, only Modrinth is turned
+on. The choice applies to all servers and is kept after a restart.
+
+| Source | What it receives |
+|---|---|
+| Modrinth | The text that you search for, the loader and Minecraft version of the server, and the checksums of the files in the `mods` folder |
+| CurseForge | The same, with fingerprints instead of checksums, and your API key |
+
+Both also receive the ids of the mods that you look at, install, or update, and, like every website, your IP address. A
+source that is turned off receives nothing. The names of your files and servers are never sent.
+
+**The key for CurseForge.** CurseForge only answers applications with an API key, and its terms do not let you share
+yours. To get a key, sign in at [console.curseforge.com](https://console.curseforge.com/). CurseForge may review your
+request first. Then paste the key in **Mod sources**. Spawnhelm saves it in the file `curseforge.key` in its
+[data folder](#where-your-data-is). The file is **not encrypted**, so do not share it or a copy of the folder. On
+Linux, only your user can read it. Spawnhelm sends the key only to CurseForge and never writes it to its log. **Delete
+the key** in the same window removes the file.
+
+With both sources turned on:
+
+- **Searching** shows the mods of both, and where each one comes from. To search only one, choose it next to the search
+  box. A mod appears once if its name and the address of its source code are the same in both. Otherwise it appears
+  twice.
+- **Required mods** come from the source of the mod that needs them, unless the server already has them from the other
+  one. Before it changes the server, Spawnhelm also checks that no two files contain the same mod.
+- **Updates** come from the source that has the installed file. If both have it, Spawnhelm uses Modrinth.
+- **If one source does not answer,** you still see the mods of the other, and a message names the one that failed.
+
+Some authors on CurseForge do not let other applications download their mods. Spawnhelm says so and offers to open the
+page of the mod. Download the file there, copy it to the `mods` folder, and click **Reload**. Spawnhelm then recognizes
+it. When you update such a mod, delete its old file yourself.
+
+CurseForge often does not say whether the client needs a mod, so more mods than usual are in the group "Not known if the
+client needs them" when you copy mods to your client.
 
 ### Copy mods to your client
 
@@ -657,7 +695,7 @@ To join a server with mods, your own game usually needs some of them too, in the
 |---|---|
 | Needed to join the server | Selected for you, together with the mods that they require |
 | Optional | Work without the client. Select them if you want them in the game too. |
-| Not known if the client needs them | Modrinth does not say it, or does not know the mod. See the page of the mod. |
+| Not known if the client needs them | The source does not say it, or no source knows the mod. See the page of the mod. |
 | Skipped | Only the server needs them |
 
 If the client has another version of a mod, or another file with the same name, it is not selected. If you select it, the
@@ -705,6 +743,7 @@ The button on the right side of the title bar opens the application menu.
 | Window | Minimize and maximize |
 | Language | The available languages |
 | Theme | The look of Spawnhelm: **System**, **Light**, or **Dark** |
+| Mod sources | [Where mods come from](#mod-sources) and the key for CurseForge |
 | Help | This guide, keyboard shortcuts, releases, the check for new versions, problem reports, third-party software, and a description of Spawnhelm with its version |
 
 | Shortcut | Action |
@@ -809,6 +848,7 @@ import servers that Spawnhelm has exported. Spawnhelm can import those from Spaw
 | Data | Windows | Linux | Portable version |
 |---|---|---|---|
 | List of servers, language, theme, and shortcuts | `AppData\Local\Spawnhelm` | `.config/spawnhelm` | `data` |
+| API key for CurseForge, if you enter one | `AppData\Local\Spawnhelm` | `.config/spawnhelm` | `data` |
 | Settings of automatic backups | `AppData\Local\Spawnhelm` | `.config/spawnhelm` | `data` |
 | Technical settings, if you create the file | `AppData\Local\Spawnhelm` | `.config/spawnhelm` | `data` |
 | Log files of Spawnhelm | `AppData\Local\Spawnhelm\logs` | `.local/state/spawnhelm/logs` | `data/logs` |
@@ -896,7 +936,8 @@ another file of Spawnhelm, such as `servers.json` or a log archive. After you ch
 stays, and you can delete it. The names of the archives do not change.
 
 **Only enter addresses you trust.** The services decide which server files are downloaded, and these programs run on
-your computer. Addresses must start with `https://`. Mod files always come from Modrinth's own file server.
+your computer. Addresses must start with `https://`. Mod files always come from the file
+servers of their source. The address of CurseForge cannot be changed.
 
 ## Portable version
 

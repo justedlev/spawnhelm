@@ -1,5 +1,6 @@
 package io.github.justedlev.spawnhelm.mods.local;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.Set;
@@ -25,11 +26,21 @@ public record ModFile(
         Set<String> dependencies
 ) {
 
+    /**
+     * Reads what a file says about itself.
+     *
+     * @param loader the loader whose description is used if the file has several
+     * @throws IOException if the file is not a readable archive
+     */
+    public static ModFile read(Path file, Loader loader) throws IOException {
+        return ModReader.read(file, loader);
+    }
+
     public String fileName() {
         return file.getFileName().toString();
     }
 
-    boolean sharesIdWith(ModFile other) {
+    public boolean sharesIdWith(ModFile other) {
         return !Collections.disjoint(ids, other.ids);
     }
 }

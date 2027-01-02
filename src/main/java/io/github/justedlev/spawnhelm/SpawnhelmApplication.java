@@ -3,6 +3,7 @@ package io.github.justedlev.spawnhelm;
 import io.github.justedlev.spawnhelm.download.ReleaseCheck;
 import io.github.justedlev.spawnhelm.files.AppStorage;
 import io.github.justedlev.spawnhelm.files.LogSystem;
+import io.github.justedlev.spawnhelm.model.ModSource;
 import io.github.justedlev.spawnhelm.model.Theme;
 import io.github.justedlev.spawnhelm.ui.Background;
 import io.github.justedlev.spawnhelm.ui.Dialogs;
@@ -160,7 +161,7 @@ public class SpawnhelmApplication extends Application {
         return Try.of(runtime.storage()::loadSettings)
                 .recover(
                         IOException.class,
-                        e -> new AppStorage.Settings("en", Map.of(), true, Theme.DARK, true, true, true)
+                        e -> new AppStorage.Settings("en", Map.of(), true, Theme.DARK, true, true, true, null)
                 )
                 .get();
     }
@@ -188,6 +189,8 @@ public class SpawnhelmApplication extends Application {
                 runtime.storage().serversDirectory(),
                 runtime.catalog(),
                 runtime.mods(),
+                runtime.modSources(),
+                this::changeModSources,
                 background,
                 texts,
                 new Dialogs(stage, texts, themes),
@@ -226,6 +229,20 @@ public class SpawnhelmApplication extends Application {
             Texts texts = new Texts(language);
             new Dialogs(stage, texts, themes).error(texts.describe(e));
         }
+    }
+
+    /**
+     * Uses the sources only after they are saved, so that they are the same after a restart.
+     */
+    private boolean changeModSources(List<ModSource> sources) {
+        try {
+            save(settings.withModSources(sources));
+        } catch (IOException e) {
+            new Dialogs(stage, new Texts(settings.language()), themes).error(e);
+            return false;
+        }
+        runtime.modSources().enable(sources);
+        return true;
     }
 
     private void saveOrShowError(AppStorage.Settings changed) {

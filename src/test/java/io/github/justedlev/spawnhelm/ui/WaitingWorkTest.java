@@ -7,6 +7,7 @@ import io.github.justedlev.spawnhelm.files.Eula;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
 import io.github.justedlev.spawnhelm.model.Theme;
 import io.github.justedlev.spawnhelm.mods.catalog.ModCatalog;
+import io.github.justedlev.spawnhelm.mods.catalog.ModSources;
 import io.github.justedlev.spawnhelm.mods.catalog.ServerMods;
 import io.github.justedlev.spawnhelm.server.FakeServer;
 import io.github.justedlev.spawnhelm.server.Server;
@@ -98,6 +99,7 @@ class WaitingWorkTest {
                     }
             );
             Configuration defaults = Configuration.defaults();
+            ModSources sources = new ModSources(AppStorage.inHome(directory).curseForgeKey());
             UiContext context = new UiContext(
                     defaults.downloads(),
                     defaults.servers(),
@@ -106,7 +108,9 @@ class WaitingWorkTest {
                     new ServerBackups(manager, Clock.systemDefaultZone()),
                     directory,
                     null,
-                    new ServerMods(new ModCatalog(defaults.downloads())),
+                    new ServerMods(new ModCatalog(defaults.downloads(), sources)),
+                    sources,
+                    chosen -> true,
                     background,
                     texts,
                     new Dialogs(new Stage(), texts, themes),

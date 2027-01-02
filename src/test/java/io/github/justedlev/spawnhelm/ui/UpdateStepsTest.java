@@ -169,6 +169,8 @@ class UpdateStepsTest {
                 temporary,
                 null,
                 null,
+                null,
+                null,
                 background,
                 texts,
                 new Dialogs(null, texts, themes),

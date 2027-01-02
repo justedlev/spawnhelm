@@ -4,6 +4,7 @@ import io.github.justedlev.spawnhelm.Configuration;
 import io.github.justedlev.spawnhelm.UserException;
 import io.github.justedlev.spawnhelm.files.AppStorage;
 import io.github.justedlev.spawnhelm.files.LogFile;
+import io.github.justedlev.spawnhelm.model.ModSource;
 import io.github.justedlev.spawnhelm.model.ServerProfile;
 import io.github.justedlev.spawnhelm.mods.catalog.ServerMods.Overview;
 import io.github.justedlev.spawnhelm.mods.local.Loader;
@@ -38,6 +39,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ServerModsTest {
 
+    private static final Set<ModSource> MODRINTH = Set.of(ModSource.MODRINTH);
+
     @TempDir
     Path directory;
 
@@ -65,7 +68,9 @@ class ServerModsTest {
     @Test
     void searchesWithoutIdentifyingUser() throws Exception {
         modrinth.version("a1", "A");
-        List<ModProject> found = service.catalog().search(new ModTarget(Loader.FABRIC, "1.21.1"), "any thing&x=y");
+        List<ModProject> found = service.catalog()
+                .search(new ModTarget(Loader.FABRIC, "1.21.1"), "any thing&x=y", MODRINTH)
+                .projects();
         assertEquals("Mod A", found.get(0).title());
         assertEquals(List.of("Spawnhelm"), modrinth.userAgents);
     }
@@ -82,7 +87,10 @@ class ServerModsTest {
         modrinth.version("c2", "C");
 
         InstallPlan plan = install("A");
-        assertEquals(List.of("a2", "b1", "c1"), plan.changes().stream().map(change -> change.version().id()).toList());
+        assertEquals(
+                List.of("a2", "b1", "c1"),
+                plan.changes().stream().map(change -> change.version().id().value()).toList()
+        );
         assertEquals(List.of(false, true, true), plan.changes().stream().map(InstallPlan.Change::dependency).toList());
         assertEquals("Mod B", plan.changes().get(1).title());
         assertFalse(Files.exists(mods));
@@ -109,7 +117,7 @@ class ServerModsTest {
     @EnumSource(names = {"FABRIC", "FORGE", "NEOFORGE"})
     void searchesForLoaderOfServer(Loader loader) throws Exception {
         modrinth.version("a1", "A");
-        service.catalog().search(new ModTarget(loader, "1.21.1"), "");
+        service.catalog().search(new ModTarget(loader, "1.21.1"), "", MODRINTH);
         String facets = modrinth.searches.get(0).get("facets");
         assertTrue(facets.contains("[\"categories:" + loader.name().toLowerCase(Locale.ROOT) + "\"]"), facets);
         assertTrue(facets.contains("[\"versions:1.21.1\"]"), facets);
@@ -118,7 +126,7 @@ class ServerModsTest {
     @Test
     void searchesForModsOfQuiltAndFabric() throws Exception {
         modrinth.version("a1", "A");
-        service.catalog().search(new ModTarget(Loader.QUILT, "1.21.1"), "");
+        service.catalog().search(new ModTarget(Loader.QUILT, "1.21.1"), "", MODRINTH);
         String facets = modrinth.searches.get(0).get("facets");
         assertTrue(facets.contains("[\"categories:quilt\",\"categories:fabric\"]"), facets);
     }
@@ -224,7 +232,10 @@ class ServerModsTest {
         assertEquals(List.of("c1"), ids(install("C")));
         assertProblem("error.catalog.incompatible", () -> install(fabric));
         Overview overview = service.load(server);
-        InstalledMod library = overview.mods().stream().filter(mod -> mod.isProject(quilt)).findFirst().orElseThrow();
+        InstalledMod library = overview.mods().stream()
+                .filter(mod -> mod.isProject(FakeModrinth.id(quilt)))
+                .findFirst()
+                .orElseThrow();
         assertEquals(
                 List.of("Mod A", "Mod B"),
                 ServerMods.dependents(overview, library).stream()
@@ -297,7 +308,7 @@ class ServerModsTest {
         modrinth.version("a5", "A");
         Overview overview = service.load(server);
         InstallPlan plan = service.planUpdate(overview, overview.mods());
-        assertEquals(List.of("a4"), plan.changes().stream().map(change -> change.version().id()).toList());
+        assertEquals(List.of("a4"), plan.changes().stream().map(change -> change.version().id().value()).toList());
         service.apply(
                 server,
                 plan,
@@ -403,7 +414,7 @@ class ServerModsTest {
 
         Overview overview = service.load(server);
         assertNull(overview.problem());
-        assertEquals("a2", overview.update(overview.mods().get(0)).orElseThrow().id());
+        assertEquals("a2", overview.update(overview.mods().get(0)).orElseThrow().id().value());
         assertEquals(Optional.empty(), overview.update(overview.mods().get(1)));
         assertFalse(overview.mods().get(2).isKnown());
 
@@ -427,7 +438,7 @@ class ServerModsTest {
 
         ModTargetTest.launcher(directory.resolve("server"), "1.20.1");
         Overview overview = service.load(server);
-        assertEquals("a1", overview.update(overview.mods().get(0)).orElseThrow().id());
+        assertEquals("a1", overview.update(overview.mods().get(0)).orElseThrow().id().value());
     }
 
     @Test
@@ -533,7 +544,7 @@ class ServerModsTest {
                             "updated a mod to A-a2.jar from A-a1.jar",
                             "installed the mod B-b1.jar",
                             "removed the mod A-a2.jar",
-                            "removed the mod (unknown to Modrinth)",
+                            "removed the mod (not found in any source)",
                             "removed the mod B-b1.jar"
                     ),
                     messages
@@ -542,18 +553,20 @@ class ServerModsTest {
     }
 
     private static List<String> ids(InstallPlan plan) {
-        return plan.changes().stream().map(change -> change.version().id()).toList();
+        return plan.changes().stream().map(change -> change.version().id().value()).toList();
     }
 
     private Set<String> updates() throws Exception {
-        return service.load(server).updates().values().stream().map(ModVersion::id).collect(Collectors.toSet());
+        return service.load(server).updates().values().stream()
+                .map(version -> version.id().value())
+                .collect(Collectors.toSet());
     }
 
     private InstallPlan install(String... projects) throws Exception {
         return service.planInstall(
                 service.load(server),
                 List.of(projects).stream()
-                        .map(id -> new ModProject(id, "Mod " + id, "", "", 0))
+                        .map(FakeModrinth::project)
                         .toList()
         );
     }

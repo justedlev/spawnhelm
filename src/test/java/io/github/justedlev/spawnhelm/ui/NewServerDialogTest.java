@@ -187,6 +187,8 @@ class NewServerDialogTest {
                     servers,
                     new VersionCatalog(downloads),
                     null,
+                    null,
+                    null,
                     background,
                     texts,
                     new Dialogs(null, texts, themes),

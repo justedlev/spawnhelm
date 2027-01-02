@@ -6,6 +6,7 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import io.github.justedlev.spawnhelm.Configuration;
 import io.github.justedlev.spawnhelm.download.Downloader;
+import io.github.justedlev.spawnhelm.model.ModSource;
 
 import java.io.IOException;
 import java.net.InetAddress;
@@ -43,6 +44,11 @@ final class FakeModrinth implements AutoCloseable {
      */
     final List<Map<String, String>> searches = new CopyOnWriteArrayList<>();
     final List<String> userAgents = new CopyOnWriteArrayList<>();
+    /**
+     * Names and source code of mods, if a test needs others.
+     */
+    final Map<Object, String> titles = new HashMap<>();
+    final Map<Object, String> repositories = new HashMap<>();
     int status = 200;
     /**
      * Answers whose path starts with this stop after their first byte, until this server is closed.
@@ -62,11 +68,23 @@ final class FakeModrinth implements AutoCloseable {
     }
 
     ModCatalog catalog(Duration stallTimeout) {
-        return new ModCatalog(
+        return new ModCatalog(new ModSources(null), Map.of(ModSource.MODRINTH, source(stallTimeout)));
+    }
+
+    SourceCatalog source(Duration stallTimeout) {
+        return new ModrinthCatalog(
                 URI.create(base + "v2/"),
                 URI.create(base),
-                new Downloader(ModCatalog.USER_AGENT, stallTimeout)
+                new Downloader(SourceRequests.USER_AGENT, stallTimeout)
         );
+    }
+
+    static ModId id(String value) {
+        return new ModId(ModSource.MODRINTH, value);
+    }
+
+    static ModProject project(String id) {
+        return new ModProject(id(id), "Mod " + id, "", "", 0, null, List.of());
     }
 
     /**
@@ -179,11 +197,29 @@ final class FakeModrinth implements AutoCloseable {
                     versions.values().stream()
                             .map(version -> version.get("project_id"))
                             .distinct()
-                            .map(id -> Map.of("project_id", id, "title", "Mod\n" + id, "author", "A", "downloads", 5))
+                            .map(id -> Map.of(
+                                    "project_id",
+                                    id,
+                                    "title",
+                                    titles.getOrDefault(id, "Mod\n" + id),
+                                    "author",
+                                    "A",
+                                    "downloads",
+                                    5
+                            ))
                             .toList()
             );
         } else if (path.equals("/v2/projects")) {
-            return ids(query).stream().map(id -> Map.of("id", id, "title", "Mod " + id)).toList();
+            return ids(query).stream()
+                    .map(id -> Map.of(
+                            "id",
+                            id,
+                            "title",
+                            titles.getOrDefault(id, "Mod " + id),
+                            "source_url",
+                            repositories.getOrDefault(id, "")
+                    ))
+                    .toList();
         } else if (path.equals("/v2/versions")) {
             return ids(query).stream().filter(versions::containsKey).map(versions::get).toList();
         } else if (path.startsWith("/v2/project/")) {

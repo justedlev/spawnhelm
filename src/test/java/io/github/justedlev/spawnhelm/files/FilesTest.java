@@ -1,6 +1,7 @@
 package io.github.justedlev.spawnhelm.files;
 
 import io.github.justedlev.spawnhelm.UserException;
+import io.github.justedlev.spawnhelm.model.ModSource;
 import io.github.justedlev.spawnhelm.model.Theme;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -130,19 +131,37 @@ class FilesTest {
         AppStorage storage = AppStorage.inHome(home);
         assertEquals(Map.of(), storage.loadSettings().shortcuts());
         assertTrue(storage.loadSettings().checkReleases());
-        var settings = new AppStorage.Settings("ru", Map.of("start", "F5"), false, Theme.LIGHT, false, false, false);
+        assertEquals(List.of(ModSource.MODRINTH), storage.loadSettings().modSources());
+        var settings = new AppStorage.Settings(
+                "ru",
+                Map.of("start", "F5"),
+                false,
+                Theme.LIGHT,
+                false,
+                false,
+                false,
+                List.of(ModSource.CURSEFORGE)
+        );
         storage.saveSettings(settings);
         assertEquals(settings, storage.loadSettings());
         Files.writeString(DataFolder.of(home).resolve("settings.json"), "{\"language\":\"ru\"}");
         assertEquals(
-                new AppStorage.Settings("ru", Map.of(), true, Theme.DARK, true, true, true),
+                new AppStorage.Settings("ru", Map.of(), true, Theme.DARK, true, true, true, null),
                 storage.loadSettings()
         );
         // A newer version may have more themes.
         Files.writeString(DataFolder.of(home).resolve("settings.json"), "{\"language\":\"ru\",\"theme\":\"OCEAN\"}");
         assertEquals(
-                new AppStorage.Settings("ru", Map.of(), true, Theme.DARK, true, true, true),
+                new AppStorage.Settings("ru", Map.of(), true, Theme.DARK, true, true, true, null),
                 storage.loadSettings()
         );
+        // The user can turn off every source, and a newer version may have more.
+        Files.writeString(DataFolder.of(home).resolve("settings.json"), "{\"modSources\":[]}");
+        assertEquals(List.of(), storage.loadSettings().modSources());
+        Files.writeString(
+                DataFolder.of(home).resolve("settings.json"),
+                "{\"modSources\":[\"CURSEFORGE\",\"OTHER\"]}"
+        );
+        assertEquals(List.of(ModSource.CURSEFORGE), storage.loadSettings().modSources());
     }
 }

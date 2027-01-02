@@ -23,14 +23,14 @@ final class ModLookup {
 
     private final ModCatalog catalog;
     private final ModTarget target;
-    private final Map<String, String> titles = new HashMap<>();
-    private final Map<String, ModVersion> pinned = new HashMap<>();
+    private final Map<ModId, ModProject> projects = new HashMap<>();
+    private final Map<ModId, ModVersion> pinned = new HashMap<>();
     private final List<Notice> notices = new ArrayList<>();
 
     /**
      * Returns the project a dependency belongs to, or nothing if it is not in the catalog.
      */
-    Optional<String> project(Dependency dependency) throws IOException, InterruptedException, UserException {
+    Optional<ModId> project(Dependency dependency) throws IOException, InterruptedException, UserException {
         if (dependency.projectId() != null || dependency.versionId() == null) {
             return Optional.ofNullable(dependency.projectId());
         }
@@ -40,7 +40,7 @@ final class ModLookup {
     /**
      * Returns the versions of the dependency that fit: the one its author chose, or else all, best first.
      */
-    List<ModVersion> candidates(String project, Dependency dependency)
+    List<ModVersion> candidates(ModId project, Dependency dependency)
             throws IOException, InterruptedException, UserException {
         Optional<ModVersion> chosen = pinned(dependency)
                 .filter(version -> version.projectId().equals(project) && version.file() != null
@@ -56,7 +56,7 @@ final class ModLookup {
      */
     private Optional<ModVersion> pinned(Dependency dependency)
             throws IOException, InterruptedException, UserException {
-        String id = dependency.versionId();
+        ModId id = dependency.versionId();
         if (id == null) {
             return Optional.empty();
         }
@@ -67,22 +67,50 @@ final class ModLookup {
     }
 
     void know(Collection<InstalledMod> mods) {
-        mods.stream().filter(InstalledMod::isKnown).forEach(mod -> know(mod.version().projectId(), mod.title()));
+        mods.stream()
+                .filter(mod -> mod.project() != null)
+                .forEach(mod -> know(mod.project()));
     }
 
-    void know(String project, String title) {
-        titles.put(project, title);
+    void know(ModProject project) {
+        projects.put(project.id(), project);
     }
 
-    String title(String project) throws IOException, InterruptedException, UserException {
-        loadTitles(Set.of(project));
-        return titles.get(project);
+    String title(ModId project) throws IOException, InterruptedException, UserException {
+        load(Set.of(project));
+        return projects.get(project).title();
     }
 
-    void loadTitles(Set<String> projects) throws IOException, InterruptedException, UserException {
-        Set<String> missing = projects.stream().filter(id -> !titles.containsKey(id)).collect(Collectors.toSet());
-        Map<String, ModProject> loaded = catalog.projects(missing);
-        missing.forEach(id -> titles.put(id, loaded.containsKey(id) ? loaded.get(id).title() : id));
+    /**
+     * Whether both are the same mod. Ids from different sources are only recognized after {@link #prepare}.
+     */
+    boolean isSame(ModId project, ModId other) {
+        if (project.source() == other.source()) {
+            return project.equals(other);
+        }
+        ModProject details = projects.get(project);
+        ModProject others = projects.get(other);
+        return QuiltLibraries.isSame(project, other)
+                || details != null && others != null && details.isSame(others);
+    }
+
+    /**
+     * Loads what is needed to compare these mods with those from other sources.
+     */
+    void prepare(Collection<ModId> ids) throws IOException, InterruptedException, UserException {
+        if (catalog.isMixed()) {
+            load(ids);
+        }
+    }
+
+    void load(Collection<ModId> ids) throws IOException, InterruptedException, UserException {
+        Set<ModId> missing = ids.stream().filter(id -> !projects.containsKey(id)).collect(Collectors.toSet());
+        Map<ModId, ModProject> loaded = catalog.projects(missing);
+        missing.forEach(id -> projects.put(id, loaded.getOrDefault(id, unknown(id))));
+    }
+
+    private static ModProject unknown(ModId id) {
+        return new ModProject(id, id.value(), "", "", 0, null, List.of());
     }
 
     void notice(String key, String... arguments) {
